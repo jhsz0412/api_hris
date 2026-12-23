@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Offboarding.Application/Offboarding.Application.csproj" />
+    <ProjectReference Include="../Offboarding.Domain/Offboarding.Domain.csproj" />
+  </ItemGroup>
+</Project>

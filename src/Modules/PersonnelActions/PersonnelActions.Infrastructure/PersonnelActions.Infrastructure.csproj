@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../PersonnelActions.Application/PersonnelActions.Application.csproj" />
+    <ProjectReference Include="../PersonnelActions.Domain/PersonnelActions.Domain.csproj" />
+  </ItemGroup>
+</Project>

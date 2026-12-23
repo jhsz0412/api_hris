@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup><UserSecretsId>HrisSys-Api-8d2ae043</UserSecretsId></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Modules/Organization/Organization.Infrastructure/Organization.Infrastructure.csproj" />
+    <ProjectReference Include="../Modules/Organization/Organization.Presentation/Organization.Presentation.csproj" />
+    <ProjectReference Include="../../src/Modules/Identity/Identity.Infrastructure/Identity.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/Modules/Identity/Identity.Presentation/Identity.Presentation.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" PrivateAssets="all" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="10.3.0" />
+  </ItemGroup>
+</Project>

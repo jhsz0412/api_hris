@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Performance.Application/Performance.Application.csproj" />
+    <ProjectReference Include="../Performance.Domain/Performance.Domain.csproj" />
+  </ItemGroup>
+</Project>

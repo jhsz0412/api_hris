@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Overtime.Application/Overtime.Application.csproj" />
+    <ProjectReference Include="../Overtime.Domain/Overtime.Domain.csproj" />
+  </ItemGroup>
+</Project>

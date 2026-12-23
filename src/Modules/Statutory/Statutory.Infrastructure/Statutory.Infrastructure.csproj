@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Statutory.Application/Statutory.Application.csproj" />
+    <ProjectReference Include="../Statutory.Domain/Statutory.Domain.csproj" />
+  </ItemGroup>
+</Project>

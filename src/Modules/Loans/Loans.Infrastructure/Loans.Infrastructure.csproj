@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Loans.Application/Loans.Application.csproj" />
+    <ProjectReference Include="../Loans.Domain/Loans.Domain.csproj" />
+  </ItemGroup>
+</Project>

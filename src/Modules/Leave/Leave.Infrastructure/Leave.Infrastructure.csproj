@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Leave.Application/Leave.Application.csproj" />
+    <ProjectReference Include="../Leave.Domain/Leave.Domain.csproj" />
+  </ItemGroup>
+</Project>

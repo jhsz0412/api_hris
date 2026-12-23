@@ -1,0 +1,136 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/HrisSys.Api/HrisSys.Api.csproj" />
+    <Project Path="src/HrisSys.DatabaseSetup/HrisSys.DatabaseSetup.csproj" />
+  </Folder>
+  <Folder Name="/src/BuildingBlocks/">
+    <Project Path="src/BuildingBlocks/BuildingBlocks.Infrastructure/BuildingBlocks.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Organization/">
+    <Project Path="src/Modules/Organization/Organization.Domain/Organization.Domain.csproj" />
+    <Project Path="src/Modules/Organization/Organization.Application/Organization.Application.csproj" />
+    <Project Path="src/Modules/Organization/Organization.Infrastructure/Organization.Infrastructure.csproj" />
+    <Project Path="src/Modules/Organization/Organization.Presentation/Organization.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Identity/">
+    <Project Path="src/Modules/Identity/Identity.Domain/Identity.Domain.csproj" />
+    <Project Path="src/Modules/Identity/Identity.Application/Identity.Application.csproj" />
+    <Project Path="src/Modules/Identity/Identity.Infrastructure/Identity.Infrastructure.csproj" />
+    <Project Path="src/Modules/Identity/Identity.Presentation/Identity.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Recruitment/">
+    <Project Path="src/Modules/Recruitment/Recruitment.Domain/Recruitment.Domain.csproj" />
+    <Project Path="src/Modules/Recruitment/Recruitment.Application/Recruitment.Application.csproj" />
+    <Project Path="src/Modules/Recruitment/Recruitment.Infrastructure/Recruitment.Infrastructure.csproj" />
+    <Project Path="src/Modules/Recruitment/Recruitment.Presentation/Recruitment.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Timekeeping/">
+    <Project Path="src/Modules/Timekeeping/Timekeeping.Domain/Timekeeping.Domain.csproj" />
+    <Project Path="src/Modules/Timekeeping/Timekeeping.Application/Timekeeping.Application.csproj" />
+    <Project Path="src/Modules/Timekeeping/Timekeeping.Infrastructure/Timekeeping.Infrastructure.csproj" />
+    <Project Path="src/Modules/Timekeeping/Timekeeping.Presentation/Timekeeping.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Scheduling/">
+    <Project Path="src/Modules/Scheduling/Scheduling.Domain/Scheduling.Domain.csproj" />
+    <Project Path="src/Modules/Scheduling/Scheduling.Application/Scheduling.Application.csproj" />
+    <Project Path="src/Modules/Scheduling/Scheduling.Infrastructure/Scheduling.Infrastructure.csproj" />
+    <Project Path="src/Modules/Scheduling/Scheduling.Presentation/Scheduling.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Leave/">
+    <Project Path="src/Modules/Leave/Leave.Domain/Leave.Domain.csproj" />
+    <Project Path="src/Modules/Leave/Leave.Application/Leave.Application.csproj" />
+    <Project Path="src/Modules/Leave/Leave.Infrastructure/Leave.Infrastructure.csproj" />
+    <Project Path="src/Modules/Leave/Leave.Presentation/Leave.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Overtime/">
+    <Project Path="src/Modules/Overtime/Overtime.Domain/Overtime.Domain.csproj" />
+    <Project Path="src/Modules/Overtime/Overtime.Application/Overtime.Application.csproj" />
+    <Project Path="src/Modules/Overtime/Overtime.Infrastructure/Overtime.Infrastructure.csproj" />
+    <Project Path="src/Modules/Overtime/Overtime.Presentation/Overtime.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Payroll/">
+    <Project Path="src/Modules/Payroll/Payroll.Domain/Payroll.Domain.csproj" />
+    <Project Path="src/Modules/Payroll/Payroll.Application/Payroll.Application.csproj" />
+    <Project Path="src/Modules/Payroll/Payroll.Infrastructure/Payroll.Infrastructure.csproj" />
+    <Project Path="src/Modules/Payroll/Payroll.Presentation/Payroll.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Statutory/">
+    <Project Path="src/Modules/Statutory/Statutory.Domain/Statutory.Domain.csproj" />
+    <Project Path="src/Modules/Statutory/Statutory.Application/Statutory.Application.csproj" />
+    <Project Path="src/Modules/Statutory/Statutory.Infrastructure/Statutory.Infrastructure.csproj" />
+    <Project Path="src/Modules/Statutory/Statutory.Presentation/Statutory.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Benefits/">
+    <Project Path="src/Modules/Benefits/Benefits.Domain/Benefits.Domain.csproj" />
+    <Project Path="src/Modules/Benefits/Benefits.Application/Benefits.Application.csproj" />
+    <Project Path="src/Modules/Benefits/Benefits.Infrastructure/Benefits.Infrastructure.csproj" />
+    <Project Path="src/Modules/Benefits/Benefits.Presentation/Benefits.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Loans/">
+    <Project Path="src/Modules/Loans/Loans.Domain/Loans.Domain.csproj" />
+    <Project Path="src/Modules/Loans/Loans.Application/Loans.Application.csproj" />
+    <Project Path="src/Modules/Loans/Loans.Infrastructure/Loans.Infrastructure.csproj" />
+    <Project Path="src/Modules/Loans/Loans.Presentation/Loans.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Performance/">
+    <Project Path="src/Modules/Performance/Performance.Domain/Performance.Domain.csproj" />
+    <Project Path="src/Modules/Performance/Performance.Application/Performance.Application.csproj" />
+    <Project Path="src/Modules/Performance/Performance.Infrastructure/Performance.Infrastructure.csproj" />
+    <Project Path="src/Modules/Performance/Performance.Presentation/Performance.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/PersonnelActions/">
+    <Project Path="src/Modules/PersonnelActions/PersonnelActions.Domain/PersonnelActions.Domain.csproj" />
+    <Project Path="src/Modules/PersonnelActions/PersonnelActions.Application/PersonnelActions.Application.csproj" />
+    <Project Path="src/Modules/PersonnelActions/PersonnelActions.Infrastructure/PersonnelActions.Infrastructure.csproj" />
+    <Project Path="src/Modules/PersonnelActions/PersonnelActions.Presentation/PersonnelActions.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/EmployeeRelations/">
+    <Project Path="src/Modules/EmployeeRelations/EmployeeRelations.Domain/EmployeeRelations.Domain.csproj" />
+    <Project Path="src/Modules/EmployeeRelations/EmployeeRelations.Application/EmployeeRelations.Application.csproj" />
+    <Project Path="src/Modules/EmployeeRelations/EmployeeRelations.Infrastructure/EmployeeRelations.Infrastructure.csproj" />
+    <Project Path="src/Modules/EmployeeRelations/EmployeeRelations.Presentation/EmployeeRelations.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Expenses/">
+    <Project Path="src/Modules/Expenses/Expenses.Domain/Expenses.Domain.csproj" />
+    <Project Path="src/Modules/Expenses/Expenses.Application/Expenses.Application.csproj" />
+    <Project Path="src/Modules/Expenses/Expenses.Infrastructure/Expenses.Infrastructure.csproj" />
+    <Project Path="src/Modules/Expenses/Expenses.Presentation/Expenses.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Offboarding/">
+    <Project Path="src/Modules/Offboarding/Offboarding.Domain/Offboarding.Domain.csproj" />
+    <Project Path="src/Modules/Offboarding/Offboarding.Application/Offboarding.Application.csproj" />
+    <Project Path="src/Modules/Offboarding/Offboarding.Infrastructure/Offboarding.Infrastructure.csproj" />
+    <Project Path="src/Modules/Offboarding/Offboarding.Presentation/Offboarding.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Approvals/">
+    <Project Path="src/Modules/Approvals/Approvals.Domain/Approvals.Domain.csproj" />
+    <Project Path="src/Modules/Approvals/Approvals.Application/Approvals.Application.csproj" />
+    <Project Path="src/Modules/Approvals/Approvals.Infrastructure/Approvals.Infrastructure.csproj" />
+    <Project Path="src/Modules/Approvals/Approvals.Presentation/Approvals.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Notifications/">
+    <Project Path="src/Modules/Notifications/Notifications.Domain/Notifications.Domain.csproj" />
+    <Project Path="src/Modules/Notifications/Notifications.Application/Notifications.Application.csproj" />
+    <Project Path="src/Modules/Notifications/Notifications.Infrastructure/Notifications.Infrastructure.csproj" />
+    <Project Path="src/Modules/Notifications/Notifications.Presentation/Notifications.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Reporting/">
+    <Project Path="src/Modules/Reporting/Reporting.Domain/Reporting.Domain.csproj" />
+    <Project Path="src/Modules/Reporting/Reporting.Application/Reporting.Application.csproj" />
+    <Project Path="src/Modules/Reporting/Reporting.Infrastructure/Reporting.Infrastructure.csproj" />
+    <Project Path="src/Modules/Reporting/Reporting.Presentation/Reporting.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/src/Modules/Audit/">
+    <Project Path="src/Modules/Audit/Audit.Domain/Audit.Domain.csproj" />
+    <Project Path="src/Modules/Audit/Audit.Application/Audit.Application.csproj" />
+    <Project Path="src/Modules/Audit/Audit.Infrastructure/Audit.Infrastructure.csproj" />
+    <Project Path="src/Modules/Audit/Audit.Presentation/Audit.Presentation.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/HrisSys.UnitTests/HrisSys.UnitTests.csproj" />
+    <Project Path="tests/HrisSys.ArchitectureTests/HrisSys.ArchitectureTests.csproj" />
+    <Project Path="tests/HrisSys.IntegrationTests/HrisSys.IntegrationTests.csproj" />
+    <Project Path="tests/HrisSys.ApiTests/HrisSys.ApiTests.csproj" />
+  </Folder>
+</Solution>

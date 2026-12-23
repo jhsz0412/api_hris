@@ -1,0 +1,232 @@
+# HrisSys backend
+
+HrisSys is a human resource information system built with ASP.NET Core 10, EF Core 10 and SQL Server. A single Web API hosts the business modules. **Identity** manages accounts and permissions. **Organization** manages employees, departments and positions. The other 18 modules are project scaffolds.
+
+[First-time setup](#first-time-setup) · [Configuration](#configuration) · [Verification](#verification) · [Deployment](#deployment) · [Architecture](#architecture) · [API reference](#api-reference) · [Troubleshooting](#troubleshooting)
+
+## Run an initialized checkout
+
+From Windows CMD, start the API and leave the window open.
+
+```cmd
+cd /d C:\Development\HrisSys
+dotnet run --project src\HrisSys.Api --launch-profile http
+```
+
+| Local service | Address | Expected result |
+| --- | --- | --- |
+| API | http://localhost:5068 | Base URL for clients |
+| Health | http://localhost:5068/health | HTTP 200 when the process is serving requests |
+| Swagger | http://localhost:5068/swagger | Interactive API documentation in Development |
+| Staff portal | http://localhost:5174 | Separate React application |
+
+The frontend has its own Git repository. Place it under `ui_hris` for the paths below. Cloning the backend alone leaves that folder absent. Use a second CMD window to run the frontend. Run `npm ci` on first checkout or after a lockfile update.
+
+```cmd
+cd /d C:\Development\HrisSys\ui_hris
+npm ci
+npm run dev
+```
+
+Sign in as `administrator` with the password chosen during setup. Check the dashboard and open **Departments**. This exercises the API, SQL connection and authorization. The health endpoint checks process availability only.
+
+## First-time setup
+
+Use the .NET 10 SDK selected by [global.json](global.json), SQL Server 2022 Developer Edition or a compatible SQL Server instance, and Windows CMD. Node.js 24 is used for the local key-generation example and the separate frontend. The default connection uses the current Windows account on `localhost`. Setup needs rights to create or migrate the target database.
+
+### 1. Restore and build
+
+```cmd
+cd /d C:\Development\HrisSys
+dotnet --version
+dotnet restore HrisSys.slnx
+dotnet build HrisSys.slnx --no-restore
+```
+
+### 2. Configure a local signing key
+
+Skip this step if the API already has a signing key. The following command generates 48 random bytes and pipes the encoded value directly to the API's .NET user secrets. Replacing a key invalidates existing JWTs. User secrets are local development storage and are unencrypted.
+
+```cmd
+node -e "process.stdout.write(JSON.stringify({Jwt:{SecretKey:require('node:crypto').randomBytes(48).toString('base64')}}))" | dotnet user-secrets set --project src\HrisSys.Api
+```
+
+### 3. Initialize the database
+
+**Confirm the target server and database before running setup.** Defaults point to `localhost` and `HrisSysDb`. If needed, set the connection override in [Configuration](#configuration) first. API startup never applies migrations.
+
+```cmd
+cd /d C:\Development\HrisSys
+SetupAdministrator.cmd
+```
+
+The [CMD wrapper](SetupAdministrator.cmd) clears the initial password variable in its own process. On first use, enter a unique 12–256 character password twice. Input stays hidden. The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization migrations before Identity, seeds reference data, creates the System Administrator role with 13 grants and links it to `ADMINISTRATOR`. This account has no employee link.
+
+Rerunning setup applies pending migrations and restores missing initial grants. It preserves existing passwords and additional grants. An interrupted first run can leave the schema and grants ready before the account exists. Rerun setup to finish.
+
+| Setup mode | Windows CMD command |
+| --- | --- |
+| Interactive administrator creation | `SetupAdministrator.cmd` |
+| Unattended setup with a securely injected `HRIS_ADMIN_PASSWORD` | `dotnet run --project src\HrisSys.DatabaseSetup` |
+| Migrations and reference data, skipping administrator creation | `dotnet run --project src\HrisSys.DatabaseSetup -- --reference-only` |
+
+Continue with [Run an initialized checkout](#run-an-initialized-checkout).
+
+## Configuration
+
+[appsettings.json](src/HrisSys.Api/appsettings.json) contains shared development defaults. The API reads standard ASP.NET Core configuration, including user secrets in Development. DatabaseSetup reads its copied appsettings file and environment variables. Use the same database target in both processes. A CMD `set` applies only to that window and processes launched from it.
+
+| Environment variable | Default or requirement |
+| --- | --- |
+| `ConnectionStrings__HrisSys` | Local SQL Server with Windows authentication. Override for both setup and API. |
+| `Jwt__SecretKey` | Required via a secure source. At least 32 UTF-8 bytes. Use a randomly generated value per environment. |
+| `Jwt__Issuer` | `HrisSys.Api` |
+| `Jwt__Audience` | `ui_hris` |
+| `Jwt__AccessTokenMinutes` | 15 by default, allowed range 1–60 |
+| `Cors__Origin` | `http://localhost:5174`. One exact frontend origin, without a trailing slash or path. |
+| `HRIS_ADMIN_PASSWORD` | Setup only, when creating the first administrator unattended. Remove it after initialization. |
+
+Example for local development only. The backend does not automatically read a `.env` file.
+
+```cmd
+set "ConnectionStrings__HrisSys=Server=localhost;Database=HrisSysDb;Trusted_Connection=True;Encrypt=True;TrustServerCertificate=True"
+set "Jwt__AccessTokenMinutes=15"
+set "Cors__Origin=http://localhost:5174"
+```
+
+## Verification
+
+```cmd
+cd /d C:\Development\HrisSys
+dotnet build HrisSys.slnx -c Release
+dotnet test HrisSys.slnx -c Release --no-build --filter Category!=SqlServer
+```
+
+Unit, architecture, in-memory API and persistence tests can run without SQL Server. To include the [live SQL integration test](tests/HrisSys.IntegrationTests/SqlServerTests.cs), first initialize a local development database. The test uses a fixed `localhost/HrisSysDb` connection and rolls back its transaction. Changing the API connection does not redirect this test. Keep production data off this test target.
+
+```cmd
+dotnet test HrisSys.slnx -c Release --no-build
+```
+
+### EF Core model checks
+
+Install the EF 10 CLI once if missing with `dotnet tool install --global dotnet-ef --version 10.0.16`. Configure the local signing key first. These checks compare each model with its migration snapshot without applying schema changes.
+
+```cmd
+dotnet ef migrations has-pending-model-changes -c OrganizationDbContext -p src\Modules\Organization\Organization.Infrastructure -s src\HrisSys.Api
+dotnet ef migrations has-pending-model-changes -c IdentityDbContext -p src\Modules\Identity\Identity.Infrastructure -s src\HrisSys.Api
+```
+
+Keep migrations and snapshots in the owning Infrastructure project's `Persistence/Migrations` folder. Review generated SQL, data transformations and the cross-schema employee foreign key before applying changes.
+
+## Deployment
+
+1. Build and test the reviewed revision in a clean workspace. Publish the API and setup console separately. Framework-dependent deployments require the .NET 10 ASP.NET Core runtime.
+2. Inspect the output for environment files and credentials. Inject production settings at runtime using the deployment platform's secret store. Use `ASPNETCORE_ENVIRONMENT=Production`, a trusted SQL Server certificate with `TrustServerCertificate=False`, a unique signing key shared by API instances and the exact HTTPS frontend origin.
+3. Back up the database and verify the restore plan. Run the published setup console once per release with migration rights. Remove the bootstrap secret after first use. Run the API under a separate least-privilege identity.
+4. Serve the API over HTTPS. If a reverse proxy terminates TLS, enforce HTTPS there and restrict direct backend access. Login throttling uses the connection IP. Verify proxy handling and per-instance limits before scaling.
+5. Check health, authenticated access, denied access and logout. Confirm Swagger is disabled. Monitor HTTP errors, login failures, lockouts and database connectivity. Keep tokens, passwords and personal data out of logs.
+6. Retain the preceding API release. Only roll back the application against a compatible schema. For incompatible changes use the reviewed database recovery plan.
+
+Build the release artifacts from the backend root with Windows CMD.
+
+```cmd
+dotnet publish src\HrisSys.Api -c Release -o artifacts\api
+dotnet publish src\HrisSys.DatabaseSetup -c Release -o artifacts\setup
+```
+
+Run `dotnet HrisSys.DatabaseSetup.dll` from the deployed setup directory after checking its target. Run `dotnet HrisSys.Api.dll` from the API directory under the service manager. Keep the setup console outside the web root.
+
+## Architecture
+
+Open `HrisSys.slnx` to browse the 20 modules under `src/Modules`. Organization and Identity are active. The other 18 are buildable project scaffolds with no API registrations, business operations or migrations.
+
+```text
+src/
+  HrisSys.Api/
+  HrisSys.DatabaseSetup/
+  BuildingBlocks/
+  Modules/
+    Organization/
+    Identity/
+    Recruitment/
+    Timekeeping/
+    Scheduling/
+    Leave/
+    Overtime/
+    Payroll/
+    Statutory/
+    Benefits/
+    Loans/
+    Performance/
+    PersonnelActions/
+    EmployeeRelations/
+    Expenses/
+    Offboarding/
+    Approvals/
+    Notifications/
+    Reporting/
+    Audit/
+tests/
+```
+
+Each module owns four .NET 10 projects. Domain holds business rules. Application references Domain and defines use cases and contracts. Infrastructure references Application and Domain to implement persistence and integrations. Presentation references Application for HTTP endpoints. Keep cross-module adapters in the API host.
+
+[Program.cs](src/HrisSys.Api/Program.cs) registers modules, controller assemblies and authentication. Identity and Organization have independent EF contexts and SQL schemas in the same database. The [employee adapter](src/HrisSys.Api/Integrations/EmployeeDirectory.cs) supplies employment eligibility and current department data to Identity.
+
+## API reference
+
+### Identity and access
+
+- Use Swagger to POST `/api/users/login` with `username` and `password`. Paste the returned access token into **Authorize**. Never share tokens. Login is limited to 20 attempts per IP per minute. Five consecutive incorrect passwords lock the account for 15 minutes and invalidate its sessions. This is separate from administrative deactivation. Accounts marked MustChangePassword have no permission grants until the password changes.
+- GET `/api/users/me` returns the current profile. POST `/api/users/logout` revokes just that JWT. POST `/api/users/change-password` accepts `currentPassword` and `newPassword` and invalidates all sessions.
+- The API checks token signature, expiration, issuer, audience, token ID, active status and user and role versions on every authenticated request. It derives role and permission claims from SQL. Dynamic policies require the corresponding permission. A 401 ends the local session. A 403 means the signed-in user lacks access.
+
+| Endpoint | Permission | Body |
+| --- | --- | --- |
+| GET /api/users | users.read | |
+| POST /api/users | users.manage | username, password, optional employeeId, email, mustChangePassword |
+| PUT /api/users/{id} | users.manage | employeeId, email, mustChangePassword, rowVersion |
+| PUT /api/users/{id}/status | users.manage | isActive, reason, rowVersion |
+| PUT /api/users/{id}/roles | roles.manage | ids array of role GUIDs, rowVersion |
+| GET /api/roles | roles.read | |
+| POST /api/roles | roles.manage | name |
+| PUT /api/roles/{id}/permissions | roles.manage | ids array of permission GUIDs |
+| GET /api/permissions | permissions.read | |
+| POST /api/permissions | permissions.manage | name containing a dotted code |
+
+Assignments replace the entire set. An empty array clears it. Treat `roles.manage` as privileged because it can grant administrative access. The bootstrap account must stay active and retain its administrator role, which must keep all 13 initial permissions. New permission codes take effect wherever a backend action requires the corresponding policy.
+
+### Organization
+
+Use Swagger for administrative operations. All paths below start with `/api/organization/`. Each read permission authorizes the full corresponding directory. Department ID is resolved from the current employee assignment and returned by `/api/users/me`.
+
+| Resource | Methods | Permissions |
+| --- | --- | --- |
+| departments | GET, POST, PUT /{id} | departments.read or departments.manage by action |
+| positions | GET, POST, PUT /{id} | positions.read or positions.manage by action |
+| employees | GET, POST, PUT /{id}, POST /{id}/archive | employees.read for listing, both employees.manage and employees.private for writes |
+| employment-types, employment-statuses, work-locations, separation-reasons | GET | employees.read |
+
+The default departments are Administration and Human Resources. The positions are HR Officer and Manager. The seed also provides Regular, Contract and Probationary types, Active, On Leave and Separated statuses, Main Office and three separation reasons. No example employees are created.
+
+1. Read reference IDs, then create an employee with employeeNumber, firstName, lastName, departmentId, positionId, employmentTypeId, employmentStatusId, originalHireDate and currentEmploymentStartDate. Use ISO dates. Supervisor chains cannot contain cycles.
+2. Create or update a user with that employeeId. A filtered unique index and a no-action foreign key protect the optional one-to-one link. Work email and account email are independent. An API adapter resolves employment eligibility without a module-to-module project reference.
+3. Send the latest base64 rowVersion from GET with updates, user role replacements and employee archival. Reload after a 409 conflict. PUT replaces the supplied resource. Employee updates invalidate linked sessions. Archived employees are excluded unless includeArchived=true. The employees.private permission controls birth date, nationality, sex and civil status.
+4. Linked accounts cannot sign in before the current employment start, from the separation date onward (UTC), with Separated status, or after archival. Active and On Leave permit access. The independent bootstrap account cannot be linked to an employee.
+
+Both schemas contain AuditLogs with UTC timestamps, actor when known, action, record keys and modified field names. Identity also records authentication events. Audit entries exclude credential and HR field values.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| API exits before listening | Check the signing key, issuer, audience, lifetime and Development launch profile. |
+| Health succeeds but login fails | Check SQL connectivity, the migration target and administrator setup. Five failed attempts trigger temporary lockout. |
+| Browser blocks requests | Match the browser origin to `Cors__Origin`. Restart the API after changing configuration. |
+| HTTP 401 or 403 | Sign in again after session invalidation. For 403 check effective grants and required password changes. |
+| HTTP 409 on save | Reload the record and its row version. Check unique usernames, email addresses and employee links. |
+
+## Repository hygiene
+
+Review `git status --short --untracked-files=all` and `git diff --cached` before committing. Keep the solution, project files, shared configuration, setup script, migrations and tests in Git. The [ignore rules](.gitignore) exclude the nested frontend, build outputs, local secrets, backups, exports and publish profiles. Git ignores do not protect tracked files or control publish output. If a credential is exposed, revoke or rotate it immediately and follow the team's incident process.

@@ -1,0 +1,38 @@
+using BuildingBlocks.Infrastructure;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Organization.Domain.Entities;
+
+namespace Organization.Infrastructure.Persistence;
+
+public sealed class OrganizationDbContext(DbContextOptions<OrganizationDbContext> options, IHttpContextAccessor? http = null)
+    : AuditedDbContext(options, http)
+{
+    public DbSet<Employee> Employees => Set<Employee>();
+    public DbSet<Department> Departments => Set<Department>();
+    public DbSet<Position> Positions => Set<Position>();
+    public DbSet<EmploymentType> EmploymentTypes => Set<EmploymentType>();
+    public DbSet<EmploymentStatus> EmploymentStatuses => Set<EmploymentStatus>();
+    public DbSet<WorkLocation> WorkLocations => Set<WorkLocation>();
+    public DbSet<SeparationReason> SeparationReasons => Set<SeparationReason>();
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        model.HasDefaultSchema("Organization");
+        model.ApplyConfigurationsFromAssembly(typeof(OrganizationDbContext).Assembly);
+        ConfigureDirectory<Department>(model);
+        ConfigureDirectory<Position>(model);
+        ConfigureDirectory<EmploymentType>(model);
+        ConfigureDirectory<EmploymentStatus>(model);
+        ConfigureDirectory<WorkLocation>(model);
+        ConfigureDirectory<SeparationReason>(model);
+    }
+
+    private static void ConfigureDirectory<T>(ModelBuilder model) where T : class
+    {
+        var entity = model.Entity<T>();
+        entity.Property<string>("Name").HasMaxLength(100);
+        entity.HasIndex("Name").IsUnique();
+        entity.Property<byte[]>("RowVersion").IsRowVersion();
+    }
+}
