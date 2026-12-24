@@ -1,0 +1,5 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../Navigation.Domain/Navigation.Domain.csproj" />
+  </ItemGroup>
+</Project>

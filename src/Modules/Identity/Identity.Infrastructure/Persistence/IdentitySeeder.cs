@@ -59,7 +59,12 @@ public sealed class IdentitySeeder(IdentityDbContext db, IPasswordService passwo
                 db.Permissions.Add(permission);
             }
             var parts = code.Split('.');
-            permission.Module = parts.Length == 3 ? "Identity" : "Organization";
+            permission.Module = parts[0] switch
+            {
+                "identity" => "Identity",
+                "navigation" => "Navigation",
+                _ => "Organization"
+            };
             permission.Name = $"{parts[^1]} {parts[^2]}";
             if (!grants.Contains(permission)) grants.Add(permission);
         }

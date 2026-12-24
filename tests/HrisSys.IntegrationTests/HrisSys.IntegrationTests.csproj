@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../../src/Modules/Identity/Identity.Infrastructure/Identity.Infrastructure.csproj" />
     <ProjectReference Include="../../src/Modules/Organization/Organization.Infrastructure/Organization.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/Modules/Navigation/Navigation.Infrastructure/Navigation.Infrastructure.csproj" />
     <Using Include="Xunit" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.16" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />

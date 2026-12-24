@@ -1,0 +1,21 @@
+namespace Navigation.Application.Services;
+
+public static class NavigationRouteCatalog
+{
+    public static readonly string[] Routes =
+    [
+        "/dashboard",
+        "/account",
+        "/users",
+        "/identity/roles",
+        "/identity/permissions",
+        "/identity/service-accounts",
+        "/identity/audit",
+        "/organization/employees",
+        "/organization/departments",
+        "/organization/positions",
+        "/navigation/menus"
+    ];
+
+    public static bool IsRegistered(string route) => Routes.Contains(route, StringComparer.Ordinal);
+}

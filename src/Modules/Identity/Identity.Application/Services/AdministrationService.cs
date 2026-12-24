@@ -14,7 +14,9 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
         ["identity.users.read", "identity.users.manage", "identity.roles.read", "identity.roles.manage",
          "identity.permissions.read", "identity.grants.manage", "identity.sessions.manage", "identity.audit.read",
          "identity.mfa.manage", "identity.services.manage", "employees.read", "employees.manage", "employees.private",
-         "departments.read", "departments.manage", "positions.read", "positions.manage"];
+         "departments.read", "departments.manage", "positions.read", "positions.manage",
+         "navigation.menus.read", "navigation.menus.manage", "navigation.sections.manage",
+         "navigation.preview.read", "navigation.audit.read"];
 
     private static UserResponse Describe(User user) =>
         new(user.Id, user.Username, user.IsActive, user.Assignments.Select(r => r.RoleId).ToArray(),

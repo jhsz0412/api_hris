@@ -2,7 +2,7 @@
 
 This guide records the clean-reset procedure for the **HrisSys** backend: dropping the local database, optionally regenerating the baseline migrations from scratch, verifying the model, and applying migrations plus seed data.
 
-> **Warning:** These steps permanently delete `HrisSysDb` and reset all Identity/Organization data. Use this for local development only. Never run this against a database with data you need to keep.
+> **Warning:** These steps permanently delete `HrisSysDb` and reset all Organization, Identity and Navigation data. Use this for local development only. Never run this against a database with data you need to keep.
 
 ## Prerequisites
 
@@ -40,21 +40,23 @@ Dropping is required before applying a freshly regenerated baseline migration, b
 
 Skip this entire step during a normal database reset when the migration files already exist. Do **not** run `dotnet ef migrations add` against existing migrations.
 
-When intentionally deleting the old migration history and starting from a clean baseline, delete all migration files for both contexts:
+When intentionally deleting the old migration history and starting from a clean baseline, delete all migration files for the three contexts:
 
 ```cmd
-for %m in (Organization Identity) do @(if exist src\Modules\%m\%m.Infrastructure\Persistence\Migrations del /q src\Modules\%m\%m.Infrastructure\Persistence\Migrations\*.cs)
+for %m in (Organization Identity Navigation) do @(if exist src\Modules\%m\%m.Infrastructure\Persistence\Migrations del /q src\Modules\%m\%m.Infrastructure\Persistence\Migrations\*.cs)
 ```
 
-Generate the fresh initial migrations:
+Generate the fresh initial migrations in dependency order (Organization, then Identity, then Navigation):
 
 ```cmd
 dotnet ef migrations add InitialOrganization --context OrganizationDbContext -p src\Modules\Organization\Organization.Infrastructure\Organization.Infrastructure.csproj -s src\HrisSys.Api\HrisSys.Api.csproj -o Persistence\Migrations
 
 dotnet ef migrations add InitialIdentity --context IdentityDbContext -p src\Modules\Identity\Identity.Infrastructure\Identity.Infrastructure.csproj -s src\HrisSys.Api\HrisSys.Api.csproj -o Persistence\Migrations
+
+dotnet ef migrations add InitialNavigation --context NavigationDbContext -p src\Modules\Navigation\Navigation.Infrastructure\Navigation.Infrastructure.csproj -s src\HrisSys.Api\HrisSys.Api.csproj -o Persistence\Migrations
 ```
 
-This creates `<timestamp>_InitialOrganization.cs`, `<timestamp>_InitialOrganization.Designer.cs`, and `OrganizationDbContextModelSnapshot.cs` under `src\Modules\Organization\Organization.Infrastructure\Persistence\Migrations`, and the equivalent Identity files under `src\Modules\Identity\Identity.Infrastructure\Persistence\Migrations`.
+This creates `<timestamp>_InitialOrganization.cs`, `<timestamp>_InitialOrganization.Designer.cs`, and `OrganizationDbContextModelSnapshot.cs` under `src\Modules\Organization\Organization.Infrastructure\Persistence\Migrations`, the equivalent Identity files under `src\Modules\Identity\Identity.Infrastructure\Persistence\Migrations`, and the Navigation files under `src\Modules\Navigation\Navigation.Infrastructure\Persistence\Migrations`.
 
 ### Restore the cross-schema employee foreign key
 
@@ -67,14 +69,14 @@ migrationBuilder.Sql("""
     """);
 ```
 
-This links `Identity.Users.EmployeeId` to `Organization.Employees.Id`. The Organization migration must be applied before the Identity migration; `HrisSys.DatabaseSetup` already does that.
+This links `Identity.Users.EmployeeId` to `Organization.Employees.Id`. The Organization migration must be applied before the Identity migration; `HrisSys.DatabaseSetup` already does that. The Navigation migration creates the independent `Navigation` schema and follows Identity; it has no cross-context foreign keys.
 
 ### Check tests after regenerating migrations
 
 If migrations were deleted and recreated, make sure tests do not reference removed migration IDs or the old legacy upgrade path:
 
-- `tests\HrisSys.IntegrationTests\PersistenceTests.cs` — `SqlServerMigrationMatchesModelAndProducesIdempotentSql` should assert the fresh schema (`CREATE TABLE [Identity].[Users]`, `FK_Users_Employees_EmployeeId`, etc.), not the old `ALTER SCHEMA [Identity] TRANSFER [dbo].[Users]` upgrade SQL.
-- `tests\HrisSys.IntegrationTests\SqlServerTests.cs` — must not reference old migration IDs (such as `20261223114532_AccountFoundation`) or the obsolete legacy upgrade test. SQL tests use disposable LocalDB databases named `HrisSys_IdentityTest_<guid>`, not `HrisSysDb`.
+- `tests\HrisSys.IntegrationTests\PersistenceTests.cs`, `NavigationPersistenceTests.cs` — fresh-schema and navigation model/migration checks (`SqlServerMigrationMatchesModelAndProducesIdempotentSql`, etc.) should assert the fresh SQL schema, not old upgrade SQL.
+- `tests\HrisSys.IntegrationTests\SqlServerTests.cs`, `NavigationSqlServerTests.cs` — must not reference old migration IDs (such as `20261223114532_AccountFoundation`) or the obsolete legacy upgrade test. SQL tests use disposable LocalDB databases named `HrisSys_<Context>Test_<guid>`, not `HrisSysDb`.
 
 ## 3. Verify before applying
 
@@ -85,12 +87,14 @@ dotnet build HrisSys.slnx -c Release
 dotnet ef migrations has-pending-model-changes --context OrganizationDbContext -p src\Modules\Organization\Organization.Infrastructure\Organization.Infrastructure.csproj -s src\HrisSys.Api\HrisSys.Api.csproj
 
 dotnet ef migrations has-pending-model-changes --context IdentityDbContext -p src\Modules\Identity\Identity.Infrastructure\Identity.Infrastructure.csproj -s src\HrisSys.Api\HrisSys.Api.csproj
+
+dotnet ef migrations has-pending-model-changes --context NavigationDbContext -p src\Modules\Navigation\Navigation.Infrastructure\Navigation.Infrastructure.csproj -s src\HrisSys.Api\HrisSys.Api.csproj
 ```
 
 Expected:
 
 - Build succeeds with 0 warnings and 0 errors.
-- Both EF commands print `No changes have been made to the model since the last migration.`
+- All three EF commands print `No changes have been made to the model since the last migration.`
 
 Run the test suites:
 
@@ -114,24 +118,26 @@ set "HRIS_ADMIN_PASSWORD="
 Use a password of **12 to 128 characters** (the defaults from `IdentitySettings`). The setup program:
 
 1. Creates `HrisSysDb` if it does not exist.
-2. Applies Organization migrations first, then Identity migrations.
+2. Applies Organization migrations first, then Identity migrations, then Navigation migrations.
 3. Seeds Organization reference data (departments, positions, employment types/statuses, work locations, separation reasons).
-4. Creates the `System Administrator` role with all initial permission codes, creates the `ADMINISTRATOR` account with no employee link, and assigns the role with `Organization` scope.
-5. Clears nothing automatically: remove `HRIS_ADMIN_PASSWORD` in your CMD window after setup as shown above.
+4. Creates the `System Administrator` role with all 22 initial permission codes (including `navigation.menus.read`, `navigation.menus.manage`, `navigation.sections.manage`, `navigation.preview.read` and `navigation.audit.read`), creates the `ADMINISTRATOR` account with no employee link, and assigns the role with `Organization` scope.
+5. Seeds the Navigation `Workspace` and `Administration` sections and their default menu items, including the protected system menus. Seeding is idempotent and does not overwrite existing menu customizations.
+6. Clears nothing automatically: remove `HRIS_ADMIN_PASSWORD` in your CMD window after setup as shown above.
 
 Expected output:
 
 ```text
 Initializing HrisSysDb.
+Navigation menus initialized.
 Identity initialization complete.
 ```
 
 Notes:
 
 - **Do not** run `dotnet ef migrations add` here; it is only for step 2 when intentionally recreating the baseline.
-- Separate `dotnet ef database update` commands are **not needed**; `HrisSys.DatabaseSetup` calls `MigrateAsync` for both contexts and then seeds. If you apply migrations manually instead, run Organization first, then Identity, and still run `HrisSys.DatabaseSetup` with `HRIS_ADMIN_PASSWORD` to seed the first administrator.
-- `--reference-only` synchronizes permissions and the administrator role but does **not** create the administrator account. It is for databases where the administrator already exists.
-- Rerunning setup on an existing database applies pending migrations and restores missing initial grants without overwriting the existing administrator password or additional grants.
+- Separate `dotnet ef database update` commands are **not needed**; `HrisSys.DatabaseSetup` calls `MigrateAsync` for all three contexts and then seeds. If you apply migrations manually instead, run Organization first, then Identity, then Navigation, and still run `HrisSys.DatabaseSetup` with `HRIS_ADMIN_PASSWORD` to seed the first administrator and Navigation menus.
+- `--reference-only` synchronizes permissions and the administrator role and idempotently seeds Navigation menus, but does **not** create the administrator account. It is for databases where the administrator already exists. Its output is `Identity registry and administrator role synchronized.` followed by `Navigation menus synchronized.`.
+- Rerunning setup on an existing database applies pending migrations, restores missing initial grants and Navigation seed entries without overwriting the existing administrator password, additional grants or customized menus.
 
 ## 5. Start the API
 

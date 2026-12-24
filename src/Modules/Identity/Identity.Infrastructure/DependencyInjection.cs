@@ -25,6 +25,7 @@ public static class DependencyInjection
         if (!settings.IsValid()) throw new InvalidOperationException("Invalid Identity settings.");
         services.AddSingleton(settings);
         services.AddScoped<CurrentAccess>();
+        services.AddScoped<IAccessDirectory, IdentityAccessDirectory>();
         services.AddHostedService<ClientMetadataRetentionWorker>();
         services.AddIdentityMfa().AddIdentityRecovery(config).AddIdentitySso(config).AddServiceAccounts();
         return services;

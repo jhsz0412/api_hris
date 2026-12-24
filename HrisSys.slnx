@@ -19,6 +19,12 @@
     <Project Path="src/Modules/Identity/Identity.Infrastructure/Identity.Infrastructure.csproj" />
     <Project Path="src/Modules/Identity/Identity.Presentation/Identity.Presentation.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/Navigation/">
+    <Project Path="src/Modules/Navigation/Navigation.Domain/Navigation.Domain.csproj" />
+    <Project Path="src/Modules/Navigation/Navigation.Application/Navigation.Application.csproj" />
+    <Project Path="src/Modules/Navigation/Navigation.Infrastructure/Navigation.Infrastructure.csproj" />
+    <Project Path="src/Modules/Navigation/Navigation.Presentation/Navigation.Presentation.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Recruitment/">
     <Project Path="src/Modules/Recruitment/Recruitment.Domain/Recruitment.Domain.csproj" />
     <Project Path="src/Modules/Recruitment/Recruitment.Application/Recruitment.Application.csproj" />
