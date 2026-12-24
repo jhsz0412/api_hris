@@ -7,7 +7,8 @@ public sealed class AccountRulesTests
     [Fact]
     public void LockoutExpiresButPermanentDeactivationDoesNot()
     {
-        var user = new User { Username = " Alice ", PasswordHash = Guid.NewGuid().ToString() };
+        var user = new User { Username = " Alice " };
+        user.ChangePassword(Guid.NewGuid().ToString());
         user.Configure(null, "Alice@example.com", true);
         Assert.Equal("ALICE", user.NormalizedUsername);
         Assert.Equal("ALICE@EXAMPLE.COM", user.NormalizedEmail);

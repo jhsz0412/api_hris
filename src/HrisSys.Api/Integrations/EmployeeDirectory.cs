@@ -6,6 +6,16 @@ namespace HrisSys.Api.Integrations;
 
 public sealed class EmployeeDirectory(OrganizationDbContext db) : IEmployeeDirectory
 {
+    public Task<bool> DepartmentExistsAsync(Guid id, CancellationToken ct) =>
+        db.Departments.AnyAsync(d => d.Id == id, ct);
+
+    public Task<Guid[]> MatchingEmployeesAsync(Guid? own, Guid? manager, Guid[] departments, CancellationToken ct) =>
+        db.Employees.AsNoTracking().Where(e => !e.IsArchived && (
+                (own != null && e.Id == own) ||
+                (manager != null && (e.Id == manager || e.ReportsToEmployeeId == manager)) ||
+                (departments.Length > 0 && departments.Contains(e.DepartmentId))))
+            .Select(e => e.Id).ToArrayAsync(ct);
+
     public Task<EmployeeAccess?> ResolveAsync(Guid employeeId, CancellationToken ct)
     {
         var today = DateOnly.FromDateTime(DateTime.UtcNow);

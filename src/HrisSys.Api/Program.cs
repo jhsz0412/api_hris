@@ -19,18 +19,32 @@ var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 var services = builder.Services;
 services.AddHttpContextAccessor();
-services.AddOrganizationInfrastructure(config);
-services.AddScoped<IEmployeeDirectory, EmployeeDirectory>();
+var organizationEnabled = config.GetValue("Organization:Enabled", true);
+if (organizationEnabled)
+{
+    services.AddOrganizationInfrastructure(config);
+    services.AddScoped<IEmployeeDirectory, EmployeeDirectory>();
+}
+else services.AddScoped<IEmployeeDirectory, UnconfiguredEmployeeDirectory>();
 services.AddIdentityInfrastructure(config);
-services.AddControllers().AddApplicationPart(typeof(UsersController).Assembly)
-    .AddApplicationPart(typeof(EmployeesController).Assembly);
+var mvc = services.AddControllers().AddApplicationPart(typeof(UsersController).Assembly);
+if (organizationEnabled) mvc.AddApplicationPart(typeof(EmployeesController).Assembly);
+else mvc.ConfigureApplicationPartManager(parts =>
+{
+    var assembly = typeof(EmployeesController).Assembly;
+    foreach (var part in parts.ApplicationParts.OfType<Microsoft.AspNetCore.Mvc.ApplicationParts.AssemblyPart>()
+                 .Where(part => part.Assembly == assembly).ToList())
+        parts.ApplicationParts.Remove(part);
+});
 services.AddProblemDetails();
 services.AddExceptionHandler<ApiExceptionHandler>();
-services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(config["Cors:Origin"]!).AllowAnyHeader().AllowAnyMethod()));
+var origin = BrowserSecurity.Configure(builder);
+services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origin).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 services.AddRateLimiter(o =>
 {
     o.RejectionStatusCode = 429;
-    o.AddPolicy("login", context => RateLimitPartition.GetFixedWindowLimiter(
+    foreach (var policy in new[] { "login", "refresh", "mfa", "recovery", "sso", "integration" })
+        o.AddPolicy(policy, context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
 });
@@ -58,30 +72,16 @@ services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer(
     };
     options.Events = new JwtBearerEvents
     {
-        OnTokenValidated = async context =>
-        {
-            var principal = context.Principal!;
-            var accounts = context.HttpContext.RequestServices.GetRequiredService<AccountService>();
-            if (!Guid.TryParse(principal.FindFirst("sub")?.Value, out var id) ||
-                !Guid.TryParse(principal.FindFirst("jti")?.Value, out var tokenId) ||
-                await accounts.ValidateAsync(id, tokenId, principal.FindFirst("sstamp")?.Value,
-                    context.HttpContext.RequestAborted) is not { } profile)
-            {
-                context.Fail("Session invalid.");
-                return;
-            }
-
-            // Materialize current grants only after validating the account and session.
-            var identity = (System.Security.Claims.ClaimsIdentity)principal.Identity!;
-            if (profile.MustChangePassword) identity.AddClaim(new("mustChange", "true"));
-            if (profile.EmployeeId.HasValue) identity.AddClaim(new("employeeId", profile.EmployeeId.Value.ToString()));
-            if (profile.DepartmentId.HasValue) identity.AddClaim(new("departmentId", profile.DepartmentId.Value.ToString()));
-            foreach (var role in profile.Roles) identity.AddClaim(new("role", role));
-            foreach (var permission in profile.Permissions) identity.AddClaim(new("permission", permission));
-        }
+        OnTokenValidated = TokenAccess.ValidateAsync
     };
 });
-services.AddAuthorization(o => o.FallbackPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().Build());
+services.AddAuthorization(o =>
+{
+    o.DefaultPolicy = new AuthorizationPolicyBuilder().RequireAuthenticatedUser().RequireClaim("principal_type", "human").Build();
+    o.FallbackPolicy = o.DefaultPolicy;
+    o.AddPolicy("recent", policy => policy.RequireAuthenticatedUser().RequireClaim("principal_type", "human")
+        .RequireAssertion(PermissionPolicyProvider.IsRecent));
+});
 services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 services.AddEndpointsApiExplorer();
 services.AddSwaggerGen(o =>
@@ -93,6 +93,8 @@ services.AddSwaggerGen(o =>
 var app = builder.Build();
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.Use((ctx, next) => BrowserSecurity.RequireTransport(ctx, next, app.Environment.IsDevelopment()));
+app.UseRouting();
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
@@ -101,6 +103,7 @@ if (app.Environment.IsDevelopment())
 app.UseCors();
 app.UseRateLimiter();
 app.UseAuthentication();
+app.Use((ctx, next) => BrowserSecurity.CheckRequest(ctx, next, origin));
 app.UseAuthorization();
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();
 app.MapControllers();

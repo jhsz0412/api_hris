@@ -19,9 +19,7 @@ public sealed class UserConfiguration : IEntityTypeConfiguration<User>
         builder.Property(x => x.SecurityStamp).HasConversion<string>().HasMaxLength(64).IsConcurrencyToken();
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.Property(x => x.IsActive).HasDefaultValue(true);
-        builder.Property(x => x.LockoutEnabled).HasDefaultValue(true);
-        builder.Property(x => x.AccessFailedCount).HasDefaultValue(0);
-        builder.Property(x => x.MustChangePassword).HasDefaultValue(false);
-        builder.HasMany(x => x.Roles).WithMany().UsingEntity("UserRoles");
+        builder.HasOne(x => x.Credential).WithOne().HasForeignKey<UserPasswordCredential>(x => x.UserId);
+        builder.HasMany(x => x.Assignments).WithOne().HasForeignKey(x => x.UserId);
     }
 }

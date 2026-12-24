@@ -12,7 +12,7 @@ using Organization.Infrastructure.Persistence;
 namespace Organization.Infrastructure.Persistence.Migrations
 {
     [DbContext(typeof(OrganizationDbContext))]
-    [Migration("20261223114529_InitialOrganization")]
+    [Migration("20261224033305_InitialOrganization")]
     partial class InitialOrganization
     {
         /// <inheritdoc />

@@ -1,5 +1,6 @@
 using Identity.Application.Services;
 using Identity.Domain.Entities;
+using Identity.Infrastructure.Persistence;
 using Identity.Presentation.Controllers;
 
 namespace HrisSys.ArchitectureTests;
@@ -18,9 +19,12 @@ public sealed class LayerTests
         }
         Assert.DoesNotContain(typeof(Organization.Infrastructure.Persistence.OrganizationDbContext).Assembly.GetReferencedAssemblies(),
             r => r.Name!.StartsWith("Identity."));
-        Assert.DoesNotContain(typeof(Identity.Infrastructure.Persistence.IdentityDbContext).Assembly.GetReferencedAssemblies(),
+        Assert.DoesNotContain(typeof(IdentityDbContext).Assembly.GetReferencedAssemblies(),
             r => r.Name!.StartsWith("Organization."));
         Assert.DoesNotContain(typeof(User).Assembly.GetReferencedAssemblies(), r => r.Name == "Identity.Application");
         Assert.DoesNotContain(typeof(UsersController).Assembly.GetReferencedAssemblies(), r => r.Name == "Identity.Infrastructure");
+        Assert.DoesNotContain(typeof(UsersController).Assembly.GetReferencedAssemblies(), r => r.Name!.StartsWith("Organization."));
+        Assert.DoesNotContain(typeof(AccountService).Assembly.GetReferencedAssemblies(), r => r.Name!.StartsWith("Organization."));
+        Assert.DoesNotContain(typeof(User).Assembly.GetReferencedAssemblies(), r => r.Name!.StartsWith("Organization."));
     }
 }

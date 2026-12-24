@@ -1,3 +1,4 @@
+using Identity.Domain.Entities;
 using Organization.Infrastructure.Persistence;
 using Organization.Application.DTOs;
 using System.Net;
@@ -33,9 +34,20 @@ public sealed class IdentityTests : WebApplicationFactory<Program>
         });
     }
 
+    private HttpClient CreateBrowserClient()
+    {
+        var client = CreateClient(new WebApplicationFactoryClientOptions
+        {
+            BaseAddress = new Uri("https://localhost"),
+            HandleCookies = true
+        });
+        client.DefaultRequestHeaders.Add("X-HRIS-CSRF", "1");
+        return client;
+    }
+
     private async Task<HttpClient> StartAsync()
     {
-        var client = CreateClient();
+        var client = CreateBrowserClient();
         using var scope = Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         await new IdentitySeeder(db, new PasswordService()).SeedAsync(password);
@@ -55,20 +67,21 @@ public sealed class IdentityTests : WebApplicationFactory<Program>
     public async Task RequiredPasswordChangeSuppressesGrantsUntilPasswordIsChanged()
     {
         using var client = await StartAsync();
+        using var member = CreateBrowserClient();
         await LoginAsync(client);
-        var account = Assert.Single((await client.GetFromJsonAsync<UserResponse[]>("/api/users"))!);
-        var update = new { mustChangePassword = true, account.RowVersion };
-        (await client.PutAsJsonAsync($"/api/users/{account.Id}", update)).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/users")).StatusCode);
-        await LoginAsync(client);
-        var profile = await client.GetFromJsonAsync<Profile>("/api/users/me");
+        var created = await (await client.PostAsJsonAsync("/api/users",
+            new { username = "member", password, mustChangePassword = true })).Content.ReadFromJsonAsync<UserResponse>();
+        Assert.NotNull(created);
+        await LoginAsync(member, "member");
+        var profile = await member.GetFromJsonAsync<Profile>("/api/users/me");
         Assert.True(profile!.MustChangePassword);
         Assert.Empty(profile.Permissions);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync("/api/users")).StatusCode);
         var next = Guid.NewGuid().ToString();
-        (await client.PostAsJsonAsync("/api/users/change-password", new { currentPassword = password, newPassword = next })).EnsureSuccessStatusCode();
-        await LoginAsync(client, secret: next);
-        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/users")).StatusCode);
+        (await member.PostAsJsonAsync("/api/users/change-password", new { currentPassword = password, newPassword = next })).EnsureSuccessStatusCode();
+        await LoginAsync(member, "member", next);
+        var updatedProfile = await member.GetFromJsonAsync<Profile>("/api/users/me");
+        Assert.False(updatedProfile!.MustChangePassword);
     }
 
     [Fact]
@@ -90,7 +103,7 @@ public sealed class IdentityTests : WebApplicationFactory<Program>
     public async Task LinkedEmployeeResolvesDepartmentAndArchiveCutsOffAccess()
     {
         using var admin = await StartAsync();
-        using var member = CreateClient();
+        using var member = CreateBrowserClient();
         await LoginAsync(admin);
         const string path = "/api/organization/";
         async Task<Guid> FirstId(string resource) =>
@@ -140,7 +153,7 @@ public sealed class IdentityTests : WebApplicationFactory<Program>
         var jwt = Services.GetRequiredService<JwtSettings>();
         var handler = new System.IdentityModel.Tokens.Jwt.JwtSecurityTokenHandler();
         var original = handler.ReadJwtToken(client.DefaultRequestHeaders.Authorization!.Parameter);
-        var claims = original.Claims.Where(c => c.Type is "sub" or "jti" or "name" or "sstamp");
+        var claims = original.Claims.Where(c => c.Type is "sub" or "jti" or "sid" or "principal_type" or "auth_time");
         var expired = new System.IdentityModel.Tokens.Jwt.JwtSecurityToken(jwt.Issuer, jwt.Audience,
             claims, DateTime.UtcNow.AddMinutes(-15), DateTime.UtcNow.AddSeconds(-1),
             new Microsoft.IdentityModel.Tokens.SigningCredentials(jwt.Key, Microsoft.IdentityModel.Tokens.SecurityAlgorithms.HmacSha256));
@@ -152,7 +165,7 @@ public sealed class IdentityTests : WebApplicationFactory<Program>
     public async Task LogoutRevokesOneTokenAndPasswordChangeRevokesAll()
     {
         using var client = await StartAsync();
-        using var second = CreateClient();
+        using var second = CreateBrowserClient();
         await LoginAsync(client);
         await LoginAsync(second);
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsync("/api/users/logout", null)).StatusCode);
@@ -171,37 +184,44 @@ public sealed class IdentityTests : WebApplicationFactory<Program>
     {
         using var client = await StartAsync();
         await LoginAsync(client);
-        var user = Assert.Single((await client.GetFromJsonAsync<UserResponse[]>("/api/users"))!);
+        var page = await client.GetFromJsonAsync<PageResult<UserResponse>>("/api/users");
+        var user = Assert.Single(page!.Items);
         var role = Assert.Single(user.RoleIds);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/users/{user.Id}/status",
-            new { isActive = false })).StatusCode);
-        var empty = new { ids = Array.Empty<Guid>() };
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/users/{user.Id}/roles", empty)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync($"/api/roles/{role}/permissions", empty)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync($"/api/users/{user.Id}/status",
+            new { isActive = false, user.RowVersion })).StatusCode);
+        var empty = new { assignments = Array.Empty<object>(), user.RowVersion };
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync($"/api/users/{user.Id}/roles", empty)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync($"/api/roles/{role}/permissions",
+            new { ids = Array.Empty<Guid>() })).StatusCode);
     }
 
     [Fact]
     public async Task PermissionAndStatusChangesTakeEffectOnNextRequest()
     {
         using var admin = await StartAsync();
-        using var member = CreateClient();
+        using var member = CreateBrowserClient();
         await LoginAsync(admin);
         var user = await (await admin.PostAsJsonAsync("/api/users", new { username = "member", password }))
             .Content.ReadFromJsonAsync<UserResponse>();
         var role = await (await admin.PostAsJsonAsync("/api/roles", new { name = "Reader" }))
             .Content.ReadFromJsonAsync<RoleResponse>();
-        var read = (await admin.GetFromJsonAsync<PermissionResponse[]>("/api/permissions"))!.Single(p => p.Code == "users.read");
+        var read = (await admin.GetFromJsonAsync<PermissionResponse[]>("/api/permissions"))!.Single(p => p.Code == "identity.users.read");
         await LoginAsync(member, "member");
         Assert.Equal(HttpStatusCode.Forbidden, (await member.GetAsync("/api/users")).StatusCode);
-        (await admin.PutAsJsonAsync($"/api/users/{user!.Id}/roles", new { ids = new[] { role!.Id } })).EnsureSuccessStatusCode();
+        (await admin.PutAsJsonAsync($"/api/users/{user!.Id}/roles", new
+        {
+            assignments = new[] { new { roleId = role!.Id, scopes = new[] { new { scopeType = ScopeType.Organization } } } },
+            user.RowVersion
+        })).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Unauthorized, (await member.GetAsync("/api/users")).StatusCode);
         await LoginAsync(member, "member");
-        (await admin.PutAsJsonAsync($"/api/roles/{role.Id}/permissions", new { ids = new[] { read.Id } })).EnsureSuccessStatusCode();
+        (await admin.PutAsJsonAsync($"/api/roles/{role.Id}/permissions", new { ids = new[] { read.Id }, role.RowVersion })).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Unauthorized, (await member.GetAsync("/api/users")).StatusCode);
         await LoginAsync(member, "member");
         Assert.Equal(HttpStatusCode.OK, (await member.GetAsync("/api/users")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await member.PostAsJsonAsync("/api/roles", new { name = "Denied" })).StatusCode);
-        (await admin.PutAsJsonAsync($"/api/users/{user.Id}/status", new { isActive = false })).EnsureSuccessStatusCode();
+        var refreshedUser = await admin.GetFromJsonAsync<UserResponse>($"/api/users/{user.Id}");
+        (await admin.PutAsJsonAsync($"/api/users/{user.Id}/status", new { isActive = false, refreshedUser!.RowVersion })).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Unauthorized, (await member.GetAsync("/api/users/me")).StatusCode);
     }
 }

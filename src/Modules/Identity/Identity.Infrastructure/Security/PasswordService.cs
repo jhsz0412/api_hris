@@ -8,12 +8,18 @@ public sealed class PasswordService : IPasswordService
     private readonly PasswordHasher<string> hasher = new();
     private readonly string dummyHash;
 
-    public PasswordService() => dummyHash = Hash(Guid.NewGuid().ToString());
+    private readonly IdentitySettings settings;
+
+    public PasswordService(IdentitySettings? options = null)
+    {
+        settings = options ?? new IdentitySettings();
+        dummyHash = hasher.HashPassword(string.Empty, Guid.NewGuid().ToString());
+    }
 
     public string Hash(string password)
     {
-        if (string.IsNullOrWhiteSpace(password) || password.Length is < 12 or > 256)
-            throw new ArgumentException("Password must contain 12 to 256 characters.");
+        if (string.IsNullOrWhiteSpace(password) || password.Length < settings.MinimumPasswordLength || password.Length > settings.MaximumPasswordLength)
+            throw new ArgumentException($"Password must contain {settings.MinimumPasswordLength} to {settings.MaximumPasswordLength} characters.");
         return hasher.HashPassword(string.Empty, password);
     }
 

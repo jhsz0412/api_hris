@@ -11,6 +11,8 @@ public sealed class ApiExceptionHandler(ILogger<ApiExceptionHandler> logger) : I
         var (status, title) = error switch
         {
             ArgumentException e => (400, e.Message),
+            InvalidOperationException e => (409, e.Message),
+            UnauthorizedAccessException => (403, "Access denied."),
             KeyNotFoundException => (404, "Record not found."),
             DbUpdateConcurrencyException or Identity.Application.Services.StaleUserException or Organization.Application.Services.StaleRecordException => (409, "Record changed. Reload and try again."),
             DbUpdateException { InnerException: SqlException { Number: 2601 or 2627 } } =>

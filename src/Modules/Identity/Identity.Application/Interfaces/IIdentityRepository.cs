@@ -1,3 +1,4 @@
+using Identity.Application.DTOs;
 using Identity.Domain.Entities;
 
 namespace Identity.Application.Interfaces;
@@ -6,10 +7,19 @@ public interface IIdentityRepository
 {
     Task<User?> FindAsync(string username, CancellationToken ct);
     Task<User?> FindAsync(Guid id, CancellationToken ct);
-    Task<List<User>> UsersAsync(CancellationToken ct);
+    Task<PageResult<User>> UsersAsync(Guid[]? employeeIds, Guid? id, PageQuery page, CancellationToken ct);
+    Task<UserSession?> SessionAsync(Guid id, CancellationToken ct);
+    Task<RefreshToken?> RefreshAsync(string digest, CancellationToken ct);
+    Task RevokeAsync(Guid sessionId, Guid? actor, string reason, CancellationToken ct);
+    Task<PageResult<SessionInfo>> SessionsAsync(Guid userId, PageQuery page, CancellationToken ct);
+    Task<PageResult<AuditInfo>> AuditAsync(PageQuery page, CancellationToken ct);
+    Task<bool> HasOtherActiveSystemAdministratorAsync(Guid excludeUserId, CancellationToken ct);
+    Task<bool> TryRotateAsync(CancellationToken ct);
+    Task TouchAsync(UserSession session, CancellationToken ct);
+    Task<int> ScrubExpiredClientMetadataAsync(DateTime cutoffUtc, CancellationToken ct);
+    Task RevokeAllAsync(Guid userId, Guid? actor, string reason, CancellationToken ct);
     Task<List<Role>> RolesAsync(CancellationToken ct);
     Task<List<Permission>> PermissionsAsync(CancellationToken ct);
-    Task<bool> IsRevokedAsync(Guid id, CancellationToken ct);
     void Audit(string action, Guid? userId);
     void Add<T>(T entity) where T : class;
     Task SaveAsync(CancellationToken ct);

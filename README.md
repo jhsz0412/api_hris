@@ -72,6 +72,8 @@ Rerunning setup applies pending migrations and restores missing initial grants. 
 
 Continue with [Run an initialized checkout](#run-an-initialized-checkout).
 
+For a clean database reset or regeneration of the baseline migrations, follow [Fresh migration and database setup](docs/FRESH_MIGRATION_AND_DATABASE_SETUP.md).
+
 ## Configuration
 
 [appsettings.json](src/HrisSys.Api/appsettings.json) contains shared development defaults. The API reads standard ASP.NET Core configuration, including user secrets in Development. DatabaseSetup reads its copied appsettings file and environment variables. Use the same database target in both processes. A CMD `set` applies only to that window and processes launched from it.

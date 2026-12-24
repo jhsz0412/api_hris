@@ -4,7 +4,7 @@ namespace HrisSys.UnitTests;
 
 public sealed class AccessVersionTests
 {
-    private readonly User user = new() { Username = "TEST", PasswordHash = Guid.NewGuid().ToString() };
+    private readonly User user = new() { Username = "TEST" };
 
     [Fact]
     public void ReactivationDoesNotRestoreAnOldSession()
@@ -19,11 +19,11 @@ public sealed class AccessVersionTests
     public void SharedRoleChangesAffectMembersOnly()
     {
         var role = new Role { Name = "Reader" };
-        var other = new User { Username = "OTHER", PasswordHash = Guid.NewGuid().ToString() };
-        user.ReplaceRoles([role]);
+        var other = new User { Username = "OTHER" };
+        user.Assignments.Add(new UserRole { Role = role, RoleId = role.Id, UserId = user.Id });
         var before = user.AccessVersion();
         var unchanged = other.AccessVersion();
-        role.ReplacePermissions([new Permission { Code = "users.read" }]);
+        role.ReplacePermissions([new Permission { Code = "identity.users.read" }]);
         Assert.NotEqual(before, user.AccessVersion());
         Assert.Equal(unchanged, other.AccessVersion());
     }
