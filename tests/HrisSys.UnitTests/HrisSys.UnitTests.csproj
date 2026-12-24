@@ -1,6 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../../src/Modules/Identity/Identity.Application/Identity.Application.csproj" />
+    <ProjectReference Include="../../src/Modules/Navigation/Navigation.Domain/Navigation.Domain.csproj" />
+    <ProjectReference Include="../../src/Modules/Navigation/Navigation.Application/Navigation.Application.csproj" />
+    <ProjectReference Include="../../src/Modules/Navigation/Navigation.Infrastructure/Navigation.Infrastructure.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.InMemory" Version="10.0.16" />
     <Using Include="Xunit" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
