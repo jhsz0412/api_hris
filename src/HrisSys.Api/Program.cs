@@ -14,6 +14,9 @@ using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using Navigation.Application.Interfaces;
+using Navigation.Infrastructure;
+using Navigation.Presentation.Controllers;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
@@ -27,7 +30,10 @@ if (organizationEnabled)
 }
 else services.AddScoped<IEmployeeDirectory, UnconfiguredEmployeeDirectory>();
 services.AddIdentityInfrastructure(config);
-var mvc = services.AddControllers().AddApplicationPart(typeof(UsersController).Assembly);
+services.AddNavigationInfrastructure(config);
+services.AddScoped<INavigationIdentityDirectory, NavigationIdentityDirectory>();
+var mvc = services.AddControllers().AddApplicationPart(typeof(UsersController).Assembly)
+    .AddApplicationPart(typeof(NavigationController).Assembly);
 if (organizationEnabled) mvc.AddApplicationPart(typeof(EmployeesController).Assembly);
 else mvc.ConfigureApplicationPartManager(parts =>
 {
