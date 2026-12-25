@@ -16,6 +16,8 @@ public static class DependencyInjection
         services.AddScoped<IOrganizationRepository, OrganizationRepository>();
         services.AddScoped<EmployeeService>();
         services.AddScoped<DepartmentService>();
+        services.AddScoped<PositionService>();
+        services.AddScoped<DepartmentPositionService>();
         return services;
     }
 }

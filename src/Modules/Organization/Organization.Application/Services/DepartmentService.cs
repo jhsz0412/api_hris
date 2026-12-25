@@ -104,6 +104,8 @@ public sealed class DepartmentService(IOrganizationRepository repository, IDepar
         var state = await repository.DepartmentUsageAsync(id, ct);
         if (state.HasChildren)
             throw new InvalidOperationException("Move or delete child departments first.");
+        if (state.HasAssignments)
+            throw new InvalidOperationException("Remove or delete department-position assignments before deleting this department.");
         if (state.HasAnyEmployees)
             throw new InvalidOperationException("Departments with employee records cannot be deleted. Deactivate it instead.");
         if (await usage.IsReferencedByIdentityAsync(id, ct))
@@ -118,5 +120,7 @@ public sealed class DepartmentService(IOrganizationRepository repository, IDepar
             throw new InvalidOperationException("Deactivate or move active child departments first.");
         if (state.HasActiveEmployees)
             throw new InvalidOperationException("Reassign active employees before deactivating this department.");
+        if (state.HasActiveAssignments)
+            throw new InvalidOperationException("Deactivate or remove active department-position assignments before deactivating this department.");
     }
 }

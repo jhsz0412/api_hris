@@ -4,7 +4,6 @@ using Organization.Domain.Entities;
 namespace Organization.Application.DTOs;
 
 public sealed record DirectoryItem(Guid Id, string Name, byte[] RowVersion);
-public sealed record DirectoryRequest([Required, MaxLength(100)] string Name, byte[]? RowVersion = null);
 public sealed record ArchiveRequest([Required] byte[] RowVersion);
 
 public sealed class EmployeeRequest

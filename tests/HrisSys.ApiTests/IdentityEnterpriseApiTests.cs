@@ -238,7 +238,7 @@ public sealed class IdentityEnterpriseApiTests
         var departments = (await admin.GetFromJsonAsync<DirectoryItem[]>("/api/organization/departments"))!;
         var deptA = departments[0].Id;
         var deptB = departments[1].Id;
-        var posId = (await admin.GetFromJsonAsync<DirectoryItem[]>("/api/organization/positions"))!.First().Id;
+        var posId = (await admin.GetFromJsonAsync<PositionResponse[]>("/api/organization/positions"))!.First().Id;
         var typeId = (await admin.GetFromJsonAsync<DirectoryItem[]>("/api/organization/employment-types"))!.First().Id;
         var statusId = (await admin.GetFromJsonAsync<DirectoryItem[]>("/api/organization/employment-statuses"))!.First().Id;
 

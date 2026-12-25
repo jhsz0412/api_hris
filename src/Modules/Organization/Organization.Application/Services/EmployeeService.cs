@@ -13,9 +13,16 @@ public sealed class EmployeeService(IOrganizationRepository repository)
         repository.WriteAsync(async () =>
         {
             var employee = id.HasValue ? await repository.GetAsync(id.Value, ct) : new Employee();
-            if (id.HasValue) CheckVersion(employee, request.RowVersion);
+            Guid? originalDepartmentId = null;
+            Guid? originalPositionId = null;
+            if (id.HasValue)
+            {
+                CheckVersion(employee, request.RowVersion);
+                originalDepartmentId = employee.DepartmentId;
+                originalPositionId = employee.PositionId;
+            }
             request.Apply(employee);
-            await repository.ValidateReferencesAsync(employee, ct);
+            await repository.ValidateReferencesAsync(employee, originalDepartmentId, originalPositionId, ct);
             var seen = new HashSet<Guid> { employee.Id };
             var supervisor = employee.ReportsToEmployeeId;
             while (supervisor.HasValue)

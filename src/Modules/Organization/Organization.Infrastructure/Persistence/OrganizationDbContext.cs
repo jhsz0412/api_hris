@@ -11,6 +11,7 @@ public sealed class OrganizationDbContext(DbContextOptions<OrganizationDbContext
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<Position> Positions => Set<Position>();
+    public DbSet<DepartmentPosition> DepartmentPositions => Set<DepartmentPosition>();
     public DbSet<EmploymentType> EmploymentTypes => Set<EmploymentType>();
     public DbSet<EmploymentStatus> EmploymentStatuses => Set<EmploymentStatus>();
     public DbSet<WorkLocation> WorkLocations => Set<WorkLocation>();
@@ -20,7 +21,6 @@ public sealed class OrganizationDbContext(DbContextOptions<OrganizationDbContext
     {
         model.HasDefaultSchema("Organization");
         model.ApplyConfigurationsFromAssembly(typeof(OrganizationDbContext).Assembly);
-        ConfigureDirectory<Position>(model);
         ConfigureDirectory<EmploymentType>(model);
         ConfigureDirectory<EmploymentStatus>(model);
         ConfigureDirectory<WorkLocation>(model);

@@ -107,7 +107,7 @@ public sealed class DepartmentTests
         {
             EmployeeNumber = "SEP-01", FirstName = "Separated", LastName = "Employee",
             DepartmentId = department.Id,
-            PositionId = (await repository.PositionsAsync(default)).First().Id,
+            PositionId = OrganizationSeeder.HrOfficerPositionId,
             EmploymentTypeId = (await repository.EmploymentTypesAsync(default)).First().Id,
             EmploymentStatusId = await db.EmploymentStatuses.Where(s => !s.AllowsAccess).Select(s => s.Id).FirstAsync(),
             OriginalHireDate = new DateOnly(2020, 1, 1), CurrentEmploymentStartDate = new DateOnly(2020, 1, 1),
@@ -141,6 +141,7 @@ public sealed class DepartmentTests
         await using var _ = db;
         var repository = new OrganizationRepository(db);
         var employees = new EmployeeService(repository);
+        var assignments = new DepartmentPositionService(repository);
 
         var parent = await service.SaveAsync(null, Request("IT", "Information Technology", sortOrder: 3), default);
         var child = await service.SaveAsync(null, Request("SD", "Software Development", parent.Id, sortOrder: 1), default);
@@ -166,11 +167,16 @@ public sealed class DepartmentTests
         Assert.True(childActive.IsActive);
 
         // An active employee blocks deactivation and any employee record blocks deletion.
+        var assignment = await assignments.SaveAsync(null, new DepartmentPositionRequest
+        {
+            DepartmentId = child.Id,
+            PositionId = OrganizationSeeder.HrOfficerPositionId
+        }, default);
         var employee = await employees.SaveAsync(null, new EmployeeRequest
         {
             EmployeeNumber = "DEV-01", FirstName = "Dev", LastName = "One",
             DepartmentId = child.Id,
-            PositionId = (await repository.PositionsAsync(default)).First().Id,
+            PositionId = OrganizationSeeder.HrOfficerPositionId,
             EmploymentTypeId = (await repository.EmploymentTypesAsync(default)).First().Id,
             EmploymentStatusId = await db.EmploymentStatuses.Where(s => s.AllowsAccess).Select(s => s.Id).FirstAsync(),
             OriginalHireDate = new DateOnly(2020, 1, 1), CurrentEmploymentStartDate = new DateOnly(2020, 1, 1)
@@ -187,6 +193,13 @@ public sealed class DepartmentTests
         var archived = await employees.ArchiveAsync(employee.Id, employee.RowVersion, Guid.NewGuid(), default);
         Assert.True(archived.IsArchived);
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.DeleteAsync(child.Id, default));
+
+        // Active department-position assignments also block department deactivation until they are turned off.
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.SetStatusAsync(child.Id, new DepartmentStatusRequest(false, refreshedChild.RowVersion), default));
+        var inactiveAssignment = await assignments.SetStatusAsync(assignment.Id,
+            new DepartmentPositionStatusRequest(false, assignment.RowVersion), default);
+        Assert.False(inactiveAssignment.IsActive);
         var afterArchive = await service.SetStatusAsync(child.Id, new DepartmentStatusRequest(false, refreshedChild.RowVersion), default);
         Assert.False(afterArchive.IsActive);
 

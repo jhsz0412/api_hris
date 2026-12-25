@@ -46,4 +46,4 @@ public sealed record DepartmentResponse(
     DateTime? UpdatedAtUtc,
     byte[] RowVersion);
 
-public sealed record DepartmentUsage(bool HasChildren, bool HasActiveChildren, bool HasAnyEmployees, bool HasActiveEmployees);
+public sealed record DepartmentUsage(bool HasChildren, bool HasActiveChildren, bool HasAnyEmployees, bool HasActiveEmployees, bool HasAssignments, bool HasActiveAssignments);
