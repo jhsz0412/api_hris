@@ -20,7 +20,6 @@ public sealed class OrganizationDbContext(DbContextOptions<OrganizationDbContext
     {
         model.HasDefaultSchema("Organization");
         model.ApplyConfigurationsFromAssembly(typeof(OrganizationDbContext).Assembly);
-        ConfigureDirectory<Department>(model);
         ConfigureDirectory<Position>(model);
         ConfigureDirectory<EmploymentType>(model);
         ConfigureDirectory<EmploymentStatus>(model);

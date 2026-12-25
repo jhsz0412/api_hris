@@ -33,6 +33,7 @@ services.AddIdentityInfrastructure(config);
 services.AddNavigationInfrastructure(config);
 services.AddScoped<INavigationIdentityDirectory, NavigationIdentityDirectory>();
 services.AddScoped<IPermissionReferenceDirectory, NavigationPermissionReferenceDirectory>();
+services.AddScoped<Organization.Application.Interfaces.IDepartmentUsageDirectory, DepartmentIdentityUsage>();
 var mvc = services.AddControllers().AddApplicationPart(typeof(UsersController).Assembly)
     .AddApplicationPart(typeof(NavigationController).Assembly);
 if (organizationEnabled) mvc.AddApplicationPart(typeof(EmployeesController).Assembly);

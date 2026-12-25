@@ -9,8 +9,10 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
-        await EnsureAsync(new Department { Id = new Guid("566f4400-022d-407a-b907-000000000000"), Name = "Human Resources" }, ct);
-        await EnsureAsync(new Department { Id = new Guid("566f4400-022d-407a-b907-000000000001"), Name = "Administration" }, ct);
+        await EnsureAsync(SeedDepartment(new Guid("566f4400-022d-407a-b907-000000000000"), "HR", "Human Resources",
+            "Manages recruitment, employee relations, benefits and personnel records.", 1), ct);
+        await EnsureAsync(SeedDepartment(new Guid("566f4400-022d-407a-b907-000000000001"), "ADMIN", "Administration",
+            "General administration, facilities and executive support.", 2), ct);
         await EnsureAsync(new Position { Id = new Guid("566f4400-022d-407a-b907-000000000010"), Name = "HR Officer" }, ct);
         await EnsureAsync(new Position { Id = new Guid("566f4400-022d-407a-b907-000000000011"), Name = "Manager" }, ct);
         await EnsureAsync(new EmploymentType { Id = new Guid("566f4400-022d-407a-b907-000000000020"), Name = "Regular" }, ct);
@@ -45,6 +47,21 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
             db.Employees.Add(employee);
             await db.SaveChangesAsync(ct);
         }
+    }
+
+    private static Department SeedDepartment(Guid id, string code, string name, string description, int sortOrder)
+    {
+        var department = new Department
+        {
+            Id = id,
+            Code = code,
+            Name = name,
+            Description = description,
+            SortOrder = sortOrder,
+            IsActive = true
+        };
+        department.Validate();
+        return department;
     }
 
     private async Task EnsureAsync<T>(T entity, CancellationToken ct) where T : class

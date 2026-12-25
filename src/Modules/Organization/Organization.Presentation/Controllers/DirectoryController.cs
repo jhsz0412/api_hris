@@ -8,17 +8,6 @@ namespace Organization.Presentation.Controllers;
 [ApiController, Route("api/organization")]
 public sealed class DirectoryController(IOrganizationRepository directory) : ControllerBase
 {
-    [HttpGet("departments"), Authorize(Policy = "permission:departments.read")]
-    public Task<List<DirectoryItem>> Departments(CancellationToken ct) => directory.DepartmentsAsync(ct);
-
-    [HttpPost("departments"), Authorize(Policy = "permission:departments.manage")]
-    public Task<DirectoryItem> CreateDepartment(DirectoryRequest request, CancellationToken ct) =>
-        directory.SaveDepartmentAsync(null, request, ct);
-
-    [HttpPut("departments/{id:guid}"), Authorize(Policy = "permission:departments.manage")]
-    public Task<DirectoryItem> UpdateDepartment(Guid id, DirectoryRequest request, CancellationToken ct) =>
-        directory.SaveDepartmentAsync(id, request, ct);
-
     [HttpGet("positions"), Authorize(Policy = "permission:positions.read")]
     public Task<List<DirectoryItem>> Positions(CancellationToken ct) => directory.PositionsAsync(ct);
 
