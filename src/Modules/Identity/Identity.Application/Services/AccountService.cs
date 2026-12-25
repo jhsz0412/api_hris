@@ -251,7 +251,7 @@ public sealed class AccountService(IIdentityRepository repository, IPasswordServ
     private static readonly HashSet<string> PrivilegedPermissions = new(StringComparer.Ordinal)
     {
         "identity.users.manage", "identity.roles.manage", "identity.grants.manage", "identity.mfa.manage",
-        "identity.services.manage", "identity.sessions.manage", "identity.audit.read"
+        "identity.services.manage", "identity.sessions.manage", "identity.audit.read", "identity.audit.manage"
     };
 
     private Task<EmployeeAccess?> ResolveEmployeeAsync(User user, CancellationToken ct) =>

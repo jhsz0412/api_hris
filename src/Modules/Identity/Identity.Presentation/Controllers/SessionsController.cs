@@ -28,8 +28,4 @@ public sealed class SessionsController(IIdentityRepository repository, CurrentAc
         await repository.RevokeAsync(id,caller.Id,"SessionRevoked",ct);
         return NoContent();
     }
-
-    [HttpGet("/api/identity/audit"), Authorize(Policy = "permission:identity.audit.read")]
-    public Task<PageResult<AuditInfo>> Audit([FromQuery] PageQuery query, CancellationToken ct) =>
-        repository.AuditAsync(query,ct);
 }

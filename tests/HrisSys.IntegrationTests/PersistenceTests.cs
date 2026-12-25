@@ -152,7 +152,7 @@ public sealed class PersistenceTests
             "UserPasswordCredentials", "UserRoleScopes", "UserSessions", "RefreshTokens",
             "AccountActionTokens", "UserMfaMethods", "MfaRecoveryCodes", "AuthenticationChallenges",
             "ExternalIdentityProviders", "UserExternalLogins", "ServiceAccounts", "ServiceAccountCredentials",
-            "ServiceAccountPermissions", "ServiceAccountPermissionScopes", "AuthenticationAuditLogs"
+            "ServiceAccountPermissions", "ServiceAccountPermissionScopes", "AuthenticationAuditLogs", "AuditRetentionPolicies"
         })
             Assert.Contains($"CREATE TABLE [Identity].[{table}]", sql);
         Assert.Contains("IF NOT EXISTS", sql);

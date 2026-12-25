@@ -21,12 +21,14 @@ public static class DependencyInjection
         services.AddScoped<ITokenService, JwtTokenService>();
         services.AddScoped<AccountService>();
         services.AddScoped<AdministrationService>();
+        services.AddScoped<AuditManagementService>();
         var settings = config.GetSection("Identity").Get<IdentitySettings>() ?? new();
         if (!settings.IsValid()) throw new InvalidOperationException("Invalid Identity settings.");
         services.AddSingleton(settings);
         services.AddScoped<CurrentAccess>();
         services.AddScoped<IAccessDirectory, IdentityAccessDirectory>();
         services.AddHostedService<ClientMetadataRetentionWorker>();
+        services.AddHostedService<AuditRetentionWorker>();
         services.AddIdentityMfa().AddIdentityRecovery(config).AddIdentitySso(config).AddServiceAccounts();
         return services;
     }

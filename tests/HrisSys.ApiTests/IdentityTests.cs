@@ -238,6 +238,86 @@ public sealed class IdentityTests : WebApplicationFactory<Program>
     }
 
     [Fact]
+    public async Task AuditLogDeletePurgeAndRetentionSettingsAreEnforced()
+    {
+        using var admin = await StartAsync();
+        await LoginAsync(admin);
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            db.AuthenticationAuditLogs.Add(new AuthenticationAuditLog
+            {
+                OccurredAtUtc = DateTime.UtcNow.AddDays(-45), EventType = "OldAuditEvent", Outcome = "Success"
+            });
+            db.AuthenticationAuditLogs.Add(new AuthenticationAuditLog
+            {
+                OccurredAtUtc = DateTime.UtcNow.AddDays(-200), EventType = "SixMonthAuditEvent", Outcome = "Success"
+            });
+            db.AuthenticationAuditLogs.Add(new AuthenticationAuditLog
+            {
+                OccurredAtUtc = DateTime.UtcNow.AddDays(-10), EventType = "RecentAuditEvent", Outcome = "Success"
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var policy = await admin.GetFromJsonAsync<AuditRetentionResponse>("/api/identity/audit/retention");
+        Assert.NotNull(policy);
+        Assert.True(policy!.IsEnabled);
+        Assert.Equal(30, policy.Value);
+        Assert.Equal(AuditRetentionUnit.Days, policy.Unit);
+
+        var updated = await admin.PutAsJsonAsync("/api/identity/audit/retention", new
+        {
+            isEnabled = true, value = 6, unit = AuditRetentionUnit.Months, policy.RowVersion
+        });
+        updated.EnsureSuccessStatusCode();
+        var updatedPolicy = (await updated.Content.ReadFromJsonAsync<AuditRetentionResponse>())!;
+        Assert.Equal(6, updatedPolicy.Value);
+        Assert.Equal(AuditRetentionUnit.Months, updatedPolicy.Unit);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PutAsJsonAsync("/api/identity/audit/retention",
+            new { isEnabled = true, value = 121, unit = AuditRetentionUnit.Months, updatedPolicy.RowVersion })).StatusCode);
+
+        var monthsPurge = await admin.PostAsJsonAsync("/api/identity/audit/purge",
+            new { value = 6, unit = AuditRetentionUnit.Months });
+        monthsPurge.EnsureSuccessStatusCode();
+        var monthsPurged = (await monthsPurge.Content.ReadFromJsonAsync<AuditPurgeResult>())!;
+        Assert.True(monthsPurged.Deleted >= 1);
+        var afterMonths = await admin.GetFromJsonAsync<PageResult<AuditInfo>>("/api/identity/audit?search=AuditEvent&pageSize=100");
+        Assert.DoesNotContain(afterMonths!.Items, e => e.EventType == "SixMonthAuditEvent");
+        Assert.Contains(afterMonths.Items, e => e.EventType == "OldAuditEvent");
+        Assert.Contains(afterMonths.Items, e => e.EventType == "RecentAuditEvent");
+
+        var purge = await admin.PostAsJsonAsync("/api/identity/audit/purge",
+            new { value = 30, unit = AuditRetentionUnit.Days });
+        purge.EnsureSuccessStatusCode();
+        var purged = (await purge.Content.ReadFromJsonAsync<AuditPurgeResult>())!;
+        Assert.True(purged.Deleted >= 1);
+        var afterPurge = await admin.GetFromJsonAsync<PageResult<AuditInfo>>("/api/identity/audit?search=AuditEvent&pageSize=100");
+        Assert.DoesNotContain(afterPurge!.Items, e => e.EventType == "OldAuditEvent");
+        Assert.Contains(afterPurge.Items, e => e.EventType == "RecentAuditEvent");
+
+        var entryToDelete = afterPurge.Items.First(e => e.EventType == "RecentAuditEvent");
+        using var member = CreateBrowserClient();
+        (await admin.PostAsJsonAsync("/api/users", new { username = "auditor.member", password })).EnsureSuccessStatusCode();
+        await LoginAsync(member, "auditor.member");
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.DeleteAsync($"/api/identity/audit/{entryToDelete.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await member.PostAsJsonAsync("/api/identity/audit/purge",
+            new { value = 30, unit = AuditRetentionUnit.Days })).StatusCode);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/api/identity/audit/{entryToDelete.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.DeleteAsync($"/api/identity/audit/{entryToDelete.Id}")).StatusCode);
+
+        var deleteAll = await admin.DeleteAsync("/api/identity/audit");
+        deleteAll.EnsureSuccessStatusCode();
+        var deleteAllResult = (await deleteAll.Content.ReadFromJsonAsync<AuditPurgeResult>())!;
+        Assert.True(deleteAllResult.Deleted >= 1);
+        var remaining = await admin.GetFromJsonAsync<PageResult<AuditInfo>>("/api/identity/audit");
+        Assert.DoesNotContain(remaining!.Items, e => e.EventType == "RecentAuditEvent");
+        Assert.Single(remaining.Items);
+        Assert.Equal("AuditLogPurged", remaining.Items[0].EventType);
+    }
+
+    [Fact]
     public async Task PermissionAndStatusChangesTakeEffectOnNextRequest()
     {
         using var admin = await StartAsync();

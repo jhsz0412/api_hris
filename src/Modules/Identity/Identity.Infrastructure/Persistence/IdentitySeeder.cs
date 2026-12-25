@@ -98,6 +98,8 @@ public sealed class IdentitySeeder(IdentityDbContext db, IPasswordService passwo
         // permission granted, including custom permissions that already exist in the database.
         if (role.Permissions.Count != permissions.Count || permissions.Any(p => !role.Permissions.Contains(p)))
             role.ReplacePermissions(permissions);
+        if (!await db.AuditRetentionPolicies.AnyAsync(p => p.Id == AuditRetentionPolicy.SingletonId, ct))
+            db.AuditRetentionPolicies.Add(new AuditRetentionPolicy());
         return role;
     }
 }

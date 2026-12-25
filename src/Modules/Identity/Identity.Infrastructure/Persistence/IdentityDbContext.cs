@@ -28,6 +28,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     public DbSet<ServiceAccountPermission> ServiceAccountPermissions => Set<ServiceAccountPermission>();
     public DbSet<ServiceAccountPermissionScope> ServiceAccountPermissionScopes => Set<ServiceAccountPermissionScope>();
     public DbSet<AuthenticationAuditLog> AuthenticationAuditLogs => Set<AuthenticationAuditLog>();
+    public DbSet<AuditRetentionPolicy> AuditRetentionPolicies => Set<AuditRetentionPolicy>();
     // Retain historical data from the pre-session model.
     public DbSet<RevokedToken> RevokedTokens => Set<RevokedToken>();
     public DbSet<AuditEntry> AuditLogs => Set<AuditEntry>();
@@ -68,8 +69,8 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         {
             if (entry.Entity is AuthenticationAuditLog)
             {
-                if (entry.State != EntityState.Added) throw new InvalidOperationException("Authentication audit records are immutable.");
-                continue;
+                if (entry.State == EntityState.Added || entry.State == EntityState.Deleted) continue;
+                throw new InvalidOperationException("Authentication audit records are immutable.");
             }
             if (entry.Entity is UserSession addedSession && entry.State == EntityState.Added)
             {

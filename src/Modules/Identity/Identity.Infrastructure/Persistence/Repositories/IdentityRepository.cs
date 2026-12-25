@@ -159,6 +159,22 @@ public sealed class IdentityRepository(IdentityDbContext db) : IIdentityReposito
         return new(items,total);
     }
 
+    public Task<AuthenticationAuditLog?> FindAuditEntryAsync(Guid id, CancellationToken ct) =>
+        db.AuthenticationAuditLogs.SingleOrDefaultAsync(e => e.Id == id, ct);
+
+    public async Task<int> PurgeAuditAsync(DateTime? cutoffUtc, bool all, CancellationToken ct)
+    {
+        var query = db.AuthenticationAuditLogs.AsQueryable();
+        if (!all) query = query.Where(e => cutoffUtc.HasValue && e.OccurredAtUtc < cutoffUtc.Value);
+        if (db.Database.IsRelational()) return await query.ExecuteDeleteAsync(ct);
+        var entries = await query.ToListAsync(ct);
+        db.AuthenticationAuditLogs.RemoveRange(entries);
+        return entries.Count;
+    }
+
+    public Task<AuditRetentionPolicy?> AuditRetentionPolicyAsync(CancellationToken ct) =>
+        db.AuditRetentionPolicies.SingleOrDefaultAsync(p => p.Id == AuditRetentionPolicy.SingletonId, ct);
+
     public async Task<bool> TryRotateAsync(CancellationToken ct)
     {
         try { await db.SaveChangesAsync(ct); return true; }
@@ -206,7 +222,7 @@ public sealed class IdentityRepository(IdentityDbContext db) : IIdentityReposito
         return expired.Count;
     }
 
-    public void Audit(string action, Guid? userId) => db.Record(action,userId);
+    public void Audit(string action, Guid? userId, string? metadata = null) => db.Record(action, userId, metadata);
     public void Add<T>(T entity) where T : class => db.Add(entity);
     public void Remove<T>(T entity) where T : class => db.Remove(entity);
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);

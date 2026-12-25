@@ -13,6 +13,9 @@ public interface IIdentityRepository
     Task RevokeAsync(Guid sessionId, Guid? actor, string reason, CancellationToken ct);
     Task<PageResult<SessionInfo>> SessionsAsync(Guid userId, PageQuery page, CancellationToken ct);
     Task<PageResult<AuditInfo>> AuditAsync(PageQuery page, CancellationToken ct);
+    Task<AuthenticationAuditLog?> FindAuditEntryAsync(Guid id, CancellationToken ct);
+    Task<int> PurgeAuditAsync(DateTime? cutoffUtc, bool all, CancellationToken ct);
+    Task<AuditRetentionPolicy?> AuditRetentionPolicyAsync(CancellationToken ct);
     Task<bool> HasOtherActiveSystemAdministratorAsync(Guid excludeUserId, CancellationToken ct);
     Task<bool> UsernameExistsAsync(string normalizedUsername, CancellationToken ct);
     Task<bool> EmailExistsAsync(string normalizedEmail, Guid? excludedUserId, CancellationToken ct);
@@ -30,7 +33,7 @@ public interface IIdentityRepository
     Task<Permission?> FindPermissionAsync(Guid id, CancellationToken ct);
     Task<bool> PermissionCodeExistsAsync(string code, CancellationToken ct);
     Task<bool> PermissionAssignedAsync(Guid permissionId, Guid excludedRoleId, CancellationToken ct);
-    void Audit(string action, Guid? userId);
+    void Audit(string action, Guid? userId, string? metadata = null);
     void Add<T>(T entity) where T : class;
     void Remove<T>(T entity) where T : class;
     Task SaveAsync(CancellationToken ct);

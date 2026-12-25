@@ -109,6 +109,48 @@ namespace Identity.Infrastructure.Persistence.Migrations
                     b.ToTable("AccountActionTokens", "Identity");
                 });
 
+            modelBuilder.Entity("Identity.Domain.Entities.AuditRetentionPolicy", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("LastCleanedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int?>("LastDeletedCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("RetentionUnit")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("nvarchar(16)");
+
+                    b.Property<int>("RetentionValue")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("AuditRetentionPolicies", "Identity", t =>
+                        {
+                            t.HasCheckConstraint("CK_AuditRetentionPolicies_Value", "([RetentionValue] >= 1 AND [RetentionValue] <= 3650)");
+                        });
+                });
+
             modelBuilder.Entity("Identity.Domain.Entities.AuthenticationAuditLog", b =>
                 {
                     b.Property<Guid>("Id")
