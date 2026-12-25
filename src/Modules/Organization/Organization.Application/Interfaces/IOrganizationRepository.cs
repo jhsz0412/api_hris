@@ -6,9 +6,12 @@ namespace Organization.Application.Interfaces;
 public interface IOrganizationRepository
 {
     Task<List<Employee>> EmployeesAsync(bool includeArchived, CancellationToken ct);
+    Task<Dictionary<Guid, string>> EmploymentTypeNamesAsync(CancellationToken ct);
+    Task<Dictionary<Guid, string>> EmploymentStatusNamesAsync(CancellationToken ct);
     Task<Employee> GetAsync(Guid id, CancellationToken ct);
     Task<Guid?> SupervisorAsync(Guid id, CancellationToken ct);
-    Task ValidateReferencesAsync(Employee employee, Guid? originalDepartmentId, Guid? originalPositionId, CancellationToken ct);
+    Task ValidateReferencesAsync(Employee employee, Guid? originalDepartmentId, Guid? originalPositionId,
+        Guid? originalEmploymentTypeId, Guid? originalEmploymentStatusId, CancellationToken ct);
     Task<EmployeeResponse> WriteAsync(Func<Task<Employee>> change, CancellationToken ct);
     void Add(Employee employee);
 
@@ -45,8 +48,30 @@ public interface IOrganizationRepository
     void AddDepartmentPosition(DepartmentPosition assignment);
     Task DeleteDepartmentPositionAsync(DepartmentPosition assignment, CancellationToken ct);
 
-    Task<List<DirectoryItem>> EmploymentTypesAsync(CancellationToken ct);
-    Task<List<DirectoryItem>> EmploymentStatusesAsync(CancellationToken ct);
+    Task<List<EmploymentTypeResponse>> EmploymentTypesListAsync(CancellationToken ct);
+    Task<EmploymentTypeResponse> GetEmploymentTypeAsync(Guid id, CancellationToken ct);
+    Task<EmploymentType> GetEmploymentTypeEntityAsync(Guid id, CancellationToken ct);
+    Task<bool> EmploymentTypeCodeExistsAsync(string normalizedCode, Guid? exceptId, CancellationToken ct);
+    Task<bool> EmploymentTypeNameExistsAsync(string normalizedName, Guid? exceptId, CancellationToken ct);
+    Task<bool> EmploymentTypeReferencedAsync(Guid id, CancellationToken ct);
+    Task<int> EmploymentTypeActiveEmployeeCountAsync(Guid id, CancellationToken ct);
+    Task<EmploymentTypeResponse> WriteEmploymentTypeAsync(Func<Task<EmploymentType>> change, CancellationToken ct);
+    void AddEmploymentType(EmploymentType employmentType);
+    Task DeleteEmploymentTypeAsync(EmploymentType employmentType, CancellationToken ct);
+
+    Task<List<EmploymentStatusResponse>> EmploymentStatusesListAsync(CancellationToken ct);
+    Task<EmploymentStatusResponse> GetEmploymentStatusAsync(Guid id, CancellationToken ct);
+    Task<EmploymentStatus> GetEmploymentStatusEntityAsync(Guid id, CancellationToken ct);
+    Task<bool> EmploymentStatusCodeExistsAsync(string normalizedCode, Guid? exceptId, CancellationToken ct);
+    Task<bool> EmploymentStatusNameExistsAsync(string normalizedName, Guid? exceptId, CancellationToken ct);
+    Task<bool> EmploymentStatusReferencedAsync(Guid id, CancellationToken ct);
+    Task<int> EmploymentStatusActiveEmployeeCountAsync(Guid id, CancellationToken ct);
+    Task<HashSet<Guid>> EmploymentStatusIdsAsync(CancellationToken ct);
+    Task SyncEmploymentStatusTransitionsAsync(Guid fromStatusId, IReadOnlyCollection<Guid> toStatusIds, CancellationToken ct);
+    Task<EmploymentStatusResponse> WriteEmploymentStatusAsync(Func<Task<EmploymentStatus>> change, CancellationToken ct);
+    void AddEmploymentStatus(EmploymentStatus employmentStatus);
+    Task DeleteEmploymentStatusAsync(EmploymentStatus employmentStatus, CancellationToken ct);
+
     Task<List<DirectoryItem>> WorkLocationsAsync(CancellationToken ct);
     Task<List<DirectoryItem>> SeparationReasonsAsync(CancellationToken ct);
 }

@@ -108,7 +108,7 @@ public sealed class DepartmentTests
             EmployeeNumber = "SEP-01", FirstName = "Separated", LastName = "Employee",
             DepartmentId = department.Id,
             PositionId = OrganizationSeeder.HrOfficerPositionId,
-            EmploymentTypeId = (await repository.EmploymentTypesAsync(default)).First().Id,
+            EmploymentTypeId = (await repository.EmploymentTypesListAsync(default)).First().Id,
             EmploymentStatusId = await db.EmploymentStatuses.Where(s => !s.AllowsAccess).Select(s => s.Id).FirstAsync(),
             OriginalHireDate = new DateOnly(2020, 1, 1), CurrentEmploymentStartDate = new DateOnly(2020, 1, 1),
             SeparationDate = new DateOnly(2021, 1, 1)
@@ -177,7 +177,7 @@ public sealed class DepartmentTests
             EmployeeNumber = "DEV-01", FirstName = "Dev", LastName = "One",
             DepartmentId = child.Id,
             PositionId = OrganizationSeeder.HrOfficerPositionId,
-            EmploymentTypeId = (await repository.EmploymentTypesAsync(default)).First().Id,
+            EmploymentTypeId = (await repository.EmploymentTypesListAsync(default)).First().Id,
             EmploymentStatusId = await db.EmploymentStatuses.Where(s => s.AllowsAccess).Select(s => s.Id).FirstAsync(),
             OriginalHireDate = new DateOnly(2020, 1, 1), CurrentEmploymentStartDate = new DateOnly(2020, 1, 1)
         }, default);

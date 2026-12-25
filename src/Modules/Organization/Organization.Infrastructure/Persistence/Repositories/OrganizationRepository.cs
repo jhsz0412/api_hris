@@ -12,6 +12,12 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
     public Task<List<Employee>> EmployeesAsync(bool includeArchived, CancellationToken ct) =>
         db.Employees.AsNoTracking().Where(e => includeArchived || !e.IsArchived).OrderBy(e => e.EmployeeNumber).ToListAsync(ct);
 
+    public Task<Dictionary<Guid, string>> EmploymentTypeNamesAsync(CancellationToken ct) =>
+        db.EmploymentTypes.AsNoTracking().ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+
+    public Task<Dictionary<Guid, string>> EmploymentStatusNamesAsync(CancellationToken ct) =>
+        db.EmploymentStatuses.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+
     public async Task<Employee> GetAsync(Guid id, CancellationToken ct) =>
         await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct) ?? throw new KeyNotFoundException();
 
@@ -22,20 +28,37 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
         return (supervisor ?? throw new ArgumentException("Unknown or archived supervisor.")).ReportsToEmployeeId;
     }
 
-    public async Task ValidateReferencesAsync(Employee employee, Guid? originalDepartmentId, Guid? originalPositionId, CancellationToken ct)
+    public async Task ValidateReferencesAsync(Employee employee, Guid? originalDepartmentId, Guid? originalPositionId,
+        Guid? originalEmploymentTypeId, Guid? originalEmploymentStatusId, CancellationToken ct)
     {
         var department = await db.Departments.AsNoTracking().SingleOrDefaultAsync(x => x.Id == employee.DepartmentId, ct)
             ?? throw new ArgumentException("Invalid DepartmentId.");
         var position = await db.Positions.AsNoTracking().SingleOrDefaultAsync(x => x.Id == employee.PositionId, ct)
             ?? throw new ArgumentException("Invalid PositionId.");
-        if (!await db.EmploymentTypes.AnyAsync(x => x.Id == employee.EmploymentTypeId, ct))
-            throw new ArgumentException("Invalid EmploymentTypeId.");
-        if (!await db.EmploymentStatuses.AnyAsync(x => x.Id == employee.EmploymentStatusId, ct))
-            throw new ArgumentException("Invalid EmploymentStatusId.");
+        var employmentType = await db.EmploymentTypes.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == employee.EmploymentTypeId, ct)
+            ?? throw new ArgumentException("Invalid EmploymentTypeId.");
+        var employmentStatus = await db.EmploymentStatuses.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.Id == employee.EmploymentStatusId, ct)
+            ?? throw new ArgumentException("Invalid EmploymentStatusId.");
         if (employee.WorkLocationId.HasValue && !await db.WorkLocations.AnyAsync(x => x.Id == employee.WorkLocationId, ct))
             throw new ArgumentException("Invalid WorkLocationId.");
         if (employee.SeparationReasonId.HasValue && !await db.SeparationReasons.AnyAsync(x => x.Id == employee.SeparationReasonId, ct))
             throw new ArgumentException("Invalid SeparationReasonId.");
+
+        // Inactive classifications stay valid on existing records but cannot be selected for
+        // new employee records or a changed employment type/status.
+        if (originalEmploymentTypeId != employee.EmploymentTypeId && !employmentType.IsActive)
+            throw new ArgumentException("Employment type must be active when assigning an employee.");
+        if (originalEmploymentStatusId != employee.EmploymentStatusId)
+        {
+            if (!employmentStatus.IsActive)
+                throw new ArgumentException("Employment status must be active when assigning an employee.");
+            if (originalEmploymentStatusId is Guid previousStatusId &&
+                !await db.EmploymentStatusTransitions.AsNoTracking().AnyAsync(t =>
+                    t.FromStatusId == previousStatusId && t.ToStatusId == employee.EmploymentStatusId, ct))
+                throw new ArgumentException("The selected employment status is not an allowed transition from the current employment status.");
+        }
 
         // Existing employees keep their historical department/position pair; only new or moved
         // assignments must reference an active department, active position and active assignment.
@@ -70,7 +93,11 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
         var employee = await change();
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
-        return EmployeeResponse.From(employee, true);
+        var employmentTypeName = await db.EmploymentTypes.AsNoTracking()
+            .Where(t => t.Id == employee.EmploymentTypeId).Select(t => t.Name).SingleOrDefaultAsync(ct);
+        var employmentStatusName = await db.EmploymentStatuses.AsNoTracking()
+            .Where(s => s.Id == employee.EmploymentStatusId).Select(s => s.Name).SingleOrDefaultAsync(ct);
+        return EmployeeResponse.From(employee, true, employmentTypeName, employmentStatusName);
     }
 
     public async Task<List<DepartmentResponse>> DepartmentsAsync(CancellationToken ct)
@@ -395,11 +422,195 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
         }).ToList();
     }
 
-    public Task<List<DirectoryItem>> EmploymentTypesAsync(CancellationToken ct) =>
-        db.EmploymentTypes.AsNoTracking().OrderBy(x => x.Name).Select(x => new DirectoryItem(x.Id, x.Name, x.RowVersion)).ToListAsync(ct);
+    public async Task<List<EmploymentTypeResponse>> EmploymentTypesListAsync(CancellationToken ct)
+    {
+        var types = await db.EmploymentTypes.AsNoTracking()
+            .OrderBy(t => t.SortOrder).ThenBy(t => t.Name).ToListAsync(ct);
+        return await DescribeEmploymentTypesAsync(types, ct);
+    }
 
-    public Task<List<DirectoryItem>> EmploymentStatusesAsync(CancellationToken ct) =>
-        db.EmploymentStatuses.AsNoTracking().OrderBy(x => x.Name).Select(x => new DirectoryItem(x.Id, x.Name, x.RowVersion)).ToListAsync(ct);
+    public async Task<EmploymentTypeResponse> GetEmploymentTypeAsync(Guid id, CancellationToken ct)
+    {
+        var type = await db.EmploymentTypes.AsNoTracking().SingleOrDefaultAsync(t => t.Id == id, ct)
+            ?? throw new KeyNotFoundException();
+        return (await DescribeEmploymentTypesAsync([type], ct))[0];
+    }
+
+    public async Task<EmploymentType> GetEmploymentTypeEntityAsync(Guid id, CancellationToken ct) =>
+        await db.EmploymentTypes.SingleOrDefaultAsync(t => t.Id == id, ct) ?? throw new KeyNotFoundException();
+
+    public Task<bool> EmploymentTypeCodeExistsAsync(string normalizedCode, Guid? exceptId, CancellationToken ct) =>
+        db.EmploymentTypes.AnyAsync(t => t.NormalizedCode == normalizedCode && (exceptId == null || t.Id != exceptId), ct);
+
+    public Task<bool> EmploymentTypeNameExistsAsync(string normalizedName, Guid? exceptId, CancellationToken ct) =>
+        db.EmploymentTypes.AnyAsync(t => t.Name.ToUpper() == normalizedName && (exceptId == null || t.Id != exceptId), ct);
+
+    public Task<bool> EmploymentTypeReferencedAsync(Guid id, CancellationToken ct) =>
+        db.Employees.AnyAsync(e => e.EmploymentTypeId == id, ct);
+
+    public Task<int> EmploymentTypeActiveEmployeeCountAsync(Guid id, CancellationToken ct) =>
+        (from e in db.Employees.AsNoTracking()
+         join status in db.EmploymentStatuses on e.EmploymentStatusId equals status.Id
+         where e.EmploymentTypeId == id && !e.IsArchived && status.AllowsAccess
+         select e.Id).CountAsync(ct);
+
+    public async Task<EmploymentTypeResponse> WriteEmploymentTypeAsync(Func<Task<EmploymentType>> change, CancellationToken ct)
+    {
+        await using var transaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct) : null;
+        var employmentType = await change();
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return (await DescribeEmploymentTypesAsync([employmentType], ct))[0];
+    }
+
+    public void AddEmploymentType(EmploymentType employmentType) => db.EmploymentTypes.Add(employmentType);
+
+    public async Task DeleteEmploymentTypeAsync(EmploymentType employmentType, CancellationToken ct)
+    {
+        db.EmploymentTypes.Remove(employmentType);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            throw new InvalidOperationException("Employment type still has dependent records.");
+        }
+    }
+
+    private async Task<List<EmploymentTypeResponse>> DescribeEmploymentTypesAsync(
+        IReadOnlyCollection<EmploymentType> types, CancellationToken ct)
+    {
+        var ids = types.Select(t => t.Id).ToArray();
+        var employeeCounts = ids.Length == 0 ? new Dictionary<Guid, int>() :
+            await db.Employees.AsNoTracking().Where(e => !e.IsArchived && ids.Contains(e.EmploymentTypeId))
+                .GroupBy(e => e.EmploymentTypeId).Select(g => new { EmploymentTypeId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.EmploymentTypeId, x => x.Count, ct);
+        var activeEmployeeCounts = ids.Length == 0 ? new Dictionary<Guid, int>() :
+            await (from e in db.Employees.AsNoTracking()
+                   join status in db.EmploymentStatuses on e.EmploymentStatusId equals status.Id
+                   where !e.IsArchived && status.AllowsAccess && ids.Contains(e.EmploymentTypeId)
+                   group e by e.EmploymentTypeId into g
+                   select new { EmploymentTypeId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.EmploymentTypeId, x => x.Count, ct);
+
+        return types.Select(t => new EmploymentTypeResponse(
+            t.Id, t.Code, t.Name, t.Description, t.IsActive, t.SortOrder,
+            activeEmployeeCounts.GetValueOrDefault(t.Id),
+            employeeCounts.GetValueOrDefault(t.Id),
+            t.CreatedAtUtc, t.UpdatedAtUtc, t.RowVersion)).ToList();
+    }
+
+
+    public async Task<List<EmploymentStatusResponse>> EmploymentStatusesListAsync(CancellationToken ct)
+    {
+        var statuses = await db.EmploymentStatuses.AsNoTracking()
+            .OrderBy(s => s.SortOrder).ThenBy(s => s.Name).ToListAsync(ct);
+        return await DescribeEmploymentStatusesAsync(statuses, ct);
+    }
+
+    public async Task<EmploymentStatusResponse> GetEmploymentStatusAsync(Guid id, CancellationToken ct)
+    {
+        var status = await db.EmploymentStatuses.AsNoTracking().SingleOrDefaultAsync(s => s.Id == id, ct)
+            ?? throw new KeyNotFoundException();
+        return (await DescribeEmploymentStatusesAsync([status], ct))[0];
+    }
+
+    public async Task<EmploymentStatus> GetEmploymentStatusEntityAsync(Guid id, CancellationToken ct) =>
+        await db.EmploymentStatuses.SingleOrDefaultAsync(s => s.Id == id, ct) ?? throw new KeyNotFoundException();
+
+    public Task<bool> EmploymentStatusCodeExistsAsync(string normalizedCode, Guid? exceptId, CancellationToken ct) =>
+        db.EmploymentStatuses.AnyAsync(s => s.NormalizedCode == normalizedCode && (exceptId == null || s.Id != exceptId), ct);
+
+    public Task<bool> EmploymentStatusNameExistsAsync(string normalizedName, Guid? exceptId, CancellationToken ct) =>
+        db.EmploymentStatuses.AnyAsync(s => s.Name.ToUpper() == normalizedName && (exceptId == null || s.Id != exceptId), ct);
+
+    public Task<bool> EmploymentStatusReferencedAsync(Guid id, CancellationToken ct) =>
+        db.Employees.AnyAsync(e => e.EmploymentStatusId == id, ct);
+
+    public Task<int> EmploymentStatusActiveEmployeeCountAsync(Guid id, CancellationToken ct) =>
+        (from e in db.Employees.AsNoTracking()
+         join status in db.EmploymentStatuses on e.EmploymentStatusId equals status.Id
+         where e.EmploymentStatusId == id && !e.IsArchived && status.AllowsAccess
+         select e.Id).CountAsync(ct);
+
+    public async Task<HashSet<Guid>> EmploymentStatusIdsAsync(CancellationToken ct) =>
+        (await db.EmploymentStatuses.AsNoTracking().Select(s => s.Id).ToListAsync(ct)).ToHashSet();
+
+    public async Task SyncEmploymentStatusTransitionsAsync(Guid fromStatusId, IReadOnlyCollection<Guid> toStatusIds,
+        CancellationToken ct)
+    {
+        var desired = toStatusIds.Distinct().ToHashSet();
+        var existing = await db.EmploymentStatusTransitions.Where(t => t.FromStatusId == fromStatusId).ToListAsync(ct);
+        var existingTargets = existing.Select(t => t.ToStatusId).ToHashSet();
+        foreach (var transition in existing.Where(t => !desired.Contains(t.ToStatusId)))
+            db.EmploymentStatusTransitions.Remove(transition);
+        foreach (var targetId in desired.Where(id => !existingTargets.Contains(id)))
+            db.EmploymentStatusTransitions.Add(new EmploymentStatusTransition { FromStatusId = fromStatusId, ToStatusId = targetId });
+    }
+
+    public async Task<EmploymentStatusResponse> WriteEmploymentStatusAsync(Func<Task<EmploymentStatus>> change, CancellationToken ct)
+    {
+        await using var transaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct) : null;
+        var employmentStatus = await change();
+        await db.SaveChangesAsync(ct);
+        if (transaction is not null) await transaction.CommitAsync(ct);
+        return (await DescribeEmploymentStatusesAsync([employmentStatus], ct))[0];
+    }
+
+    public void AddEmploymentStatus(EmploymentStatus employmentStatus) => db.EmploymentStatuses.Add(employmentStatus);
+
+    public async Task DeleteEmploymentStatusAsync(EmploymentStatus employmentStatus, CancellationToken ct)
+    {
+        var transitions = await db.EmploymentStatusTransitions
+            .Where(t => t.FromStatusId == employmentStatus.Id || t.ToStatusId == employmentStatus.Id)
+            .ToListAsync(ct);
+        db.EmploymentStatusTransitions.RemoveRange(transitions);
+        db.EmploymentStatuses.Remove(employmentStatus);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            throw new InvalidOperationException("Employment status still has dependent records.");
+        }
+    }
+
+    private async Task<List<EmploymentStatusResponse>> DescribeEmploymentStatusesAsync(
+        IReadOnlyCollection<EmploymentStatus> statuses, CancellationToken ct)
+    {
+        var ids = statuses.Select(s => s.Id).ToArray();
+        var employeeCounts = ids.Length == 0 ? new Dictionary<Guid, int>() :
+            await db.Employees.AsNoTracking().Where(e => !e.IsArchived && ids.Contains(e.EmploymentStatusId))
+                .GroupBy(e => e.EmploymentStatusId).Select(g => new { EmploymentStatusId = g.Key, Count = g.Count() })
+                .ToDictionaryAsync(x => x.EmploymentStatusId, x => x.Count, ct);
+
+        var transitions = ids.Length == 0 ? [] :
+            await db.EmploymentStatusTransitions.AsNoTracking()
+                .Where(t => ids.Contains(t.FromStatusId)).ToListAsync(ct);
+        var targetIds = transitions.Select(t => t.ToStatusId).Distinct().ToArray();
+        var targetOrders = targetIds.Length == 0 ? new Dictionary<Guid, int>() :
+            await db.EmploymentStatuses.AsNoTracking().Where(s => targetIds.Contains(s.Id))
+                .ToDictionaryAsync(s => s.Id, s => s.SortOrder, ct);
+        var targetNames = targetIds.Length == 0 ? new Dictionary<Guid, string>() :
+            await db.EmploymentStatuses.AsNoTracking().Where(s => targetIds.Contains(s.Id))
+                .ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var allowedBySource = transitions.GroupBy(t => t.FromStatusId).ToDictionary(g => g.Key,
+            g => g.Select(t => t.ToStatusId).Distinct()
+                .OrderBy(id => targetOrders.GetValueOrDefault(id, int.MaxValue))
+                .ThenBy(id => targetNames.GetValueOrDefault(id, string.Empty), StringComparer.OrdinalIgnoreCase)
+                .ThenBy(id => id)
+                .ToArray());
+
+        return statuses.Select(s => new EmploymentStatusResponse(
+            s.Id, s.Code, s.Name, s.Description, s.AllowsAccess, s.IsActive, s.SortOrder,
+            allowedBySource.GetValueOrDefault(s.Id, []),
+            employeeCounts.GetValueOrDefault(s.Id),
+            s.CreatedAtUtc, s.UpdatedAtUtc, s.RowVersion)).ToList();
+    }
 
     public Task<List<DirectoryItem>> WorkLocationsAsync(CancellationToken ct) =>
         db.WorkLocations.AsNoTracking().OrderBy(x => x.Name).Select(x => new DirectoryItem(x.Id, x.Name, x.RowVersion)).ToListAsync(ct);

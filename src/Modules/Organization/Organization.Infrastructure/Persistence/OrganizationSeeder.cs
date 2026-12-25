@@ -10,6 +10,31 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
     public static readonly Guid AdminDepartmentId = new("566f4400-022d-407a-b907-000000000001");
     public static readonly Guid HrOfficerPositionId = new("566f4400-022d-407a-b907-000000000010");
     public static readonly Guid ManagerPositionId = new("566f4400-022d-407a-b907-000000000011");
+    public static readonly Guid PermanentTypeId = new("566f4400-022d-407a-b907-000000000020");
+    public static readonly Guid ContractualTypeId = new("566f4400-022d-407a-b907-000000000021");
+    public static readonly Guid ProbationaryTypeId = new("566f4400-022d-407a-b907-000000000022");
+    public static readonly Guid CasualTypeId = new("566f4400-022d-407a-b907-000000000023");
+    public static readonly Guid JobOrderTypeId = new("566f4400-022d-407a-b907-000000000024");
+    public static readonly Guid ContractOfServiceTypeId = new("566f4400-022d-407a-b907-000000000025");
+    public static readonly Guid ActiveStatusId = new("566f4400-022d-407a-b907-000000000030");
+    public static readonly Guid OnLeaveStatusId = new("566f4400-022d-407a-b907-000000000031");
+    public static readonly Guid SeparatedStatusId = new("566f4400-022d-407a-b907-000000000032");
+    public static readonly Guid InactiveStatusId = new("566f4400-022d-407a-b907-000000000033");
+    public static readonly Guid SuspendedStatusId = new("566f4400-022d-407a-b907-000000000034");
+    public static readonly Guid ResignedStatusId = new("566f4400-022d-407a-b907-000000000035");
+    public static readonly Guid RetiredStatusId = new("566f4400-022d-407a-b907-000000000036");
+    public static readonly Guid TerminatedStatusId = new("566f4400-022d-407a-b907-000000000037");
+
+    private static readonly (Guid From, Guid[] To)[] DefaultTransitions =
+    [
+        (ActiveStatusId, [InactiveStatusId, SuspendedStatusId, OnLeaveStatusId, ResignedStatusId,
+            RetiredStatusId, TerminatedStatusId, SeparatedStatusId]),
+        (InactiveStatusId, [ActiveStatusId, ResignedStatusId, RetiredStatusId, TerminatedStatusId, SeparatedStatusId]),
+        (SuspendedStatusId, [ActiveStatusId, InactiveStatusId, ResignedStatusId, RetiredStatusId,
+            TerminatedStatusId, SeparatedStatusId]),
+        (OnLeaveStatusId, [ActiveStatusId, InactiveStatusId, SuspendedStatusId, ResignedStatusId,
+            RetiredStatusId, TerminatedStatusId, SeparatedStatusId])
+    ];
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
@@ -27,17 +52,40 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
             AdminDepartmentId, HrOfficerPositionId), ct);
         await EnsureAsync(SeedDepartmentPosition(new Guid("566f4400-022d-407a-b907-000000000063"),
             AdminDepartmentId, ManagerPositionId), ct);
-        await EnsureAsync(new EmploymentType { Id = new Guid("566f4400-022d-407a-b907-000000000020"), Name = "Regular" }, ct);
-        await EnsureAsync(new EmploymentType { Id = new Guid("566f4400-022d-407a-b907-000000000021"), Name = "Contract" }, ct);
-        await EnsureAsync(new EmploymentType { Id = new Guid("566f4400-022d-407a-b907-000000000022"), Name = "Probationary" }, ct);
-        await EnsureAsync(new EmploymentStatus { Id = new Guid("566f4400-022d-407a-b907-000000000030"), Name = "Active", AllowsAccess = true }, ct);
-        await EnsureAsync(new EmploymentStatus { Id = new Guid("566f4400-022d-407a-b907-000000000031"), Name = "On Leave", AllowsAccess = true }, ct);
-        await EnsureAsync(new EmploymentStatus { Id = new Guid("566f4400-022d-407a-b907-000000000032"), Name = "Separated", AllowsAccess = false }, ct);
+        await EnsureAsync(SeedEmploymentType(PermanentTypeId, "PERMANENT", "Permanent",
+            "Regular open-ended employment.", 1), ct);
+        await EnsureAsync(SeedEmploymentType(ContractualTypeId, "CONTRACTUAL", "Contractual",
+            "Fixed-term contractual employment.", 2), ct);
+        await EnsureAsync(SeedEmploymentType(ProbationaryTypeId, "PROBATIONARY", "Probationary",
+            "Probationary employment pending regularization.", 3), ct);
+        await EnsureAsync(SeedEmploymentType(CasualTypeId, "CASUAL", "Casual",
+            "Casual or seasonal employment.", 4), ct);
+        await EnsureAsync(SeedEmploymentType(JobOrderTypeId, "JOB-ORDER", "Job Order",
+            "Job order engagement for a specific scope of work.", 5), ct);
+        await EnsureAsync(SeedEmploymentType(ContractOfServiceTypeId, "CONTRACT-OF-SERVICE", "Contract of Service",
+            "Engagement under a contract of service.", 6), ct);
+        await EnsureAsync(SeedEmploymentStatus(ActiveStatusId, "ACTIVE", "Active",
+            "Currently employed and active.", true, 1), ct);
+        await EnsureAsync(SeedEmploymentStatus(InactiveStatusId, "INACTIVE", "Inactive",
+            "Temporarily not reporting or without active duties.", false, 2), ct);
+        await EnsureAsync(SeedEmploymentStatus(SuspendedStatusId, "SUSPENDED", "Suspended",
+            "Suspended pending review or disciplinary action.", false, 3), ct);
+        await EnsureAsync(SeedEmploymentStatus(OnLeaveStatusId, "ON-LEAVE", "On Leave",
+            "Temporarily on approved leave.", true, 4), ct);
+        await EnsureAsync(SeedEmploymentStatus(ResignedStatusId, "RESIGNED", "Resigned",
+            "Resigned from employment.", false, 5), ct);
+        await EnsureAsync(SeedEmploymentStatus(RetiredStatusId, "RETIRED", "Retired",
+            "Retired from employment.", false, 6), ct);
+        await EnsureAsync(SeedEmploymentStatus(TerminatedStatusId, "TERMINATED", "Terminated",
+            "Employment terminated by the employer.", false, 7), ct);
+        await EnsureAsync(SeedEmploymentStatus(SeparatedStatusId, "SEPARATED", "Separated",
+            "Employment ended or separated.", false, 8), ct);
         await EnsureAsync(new WorkLocation { Id = new Guid("566f4400-022d-407a-b907-000000000040"), Name = "Main Office" }, ct);
         await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000050"), Name = "Resignation" }, ct);
         await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000051"), Name = "Retirement" }, ct);
         await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000052"), Name = "End of Contract" }, ct);
         await db.SaveChangesAsync(ct);
+        await EnsureTransitionsAsync(ct);
 
         if (!await db.Employees.AnyAsync(e => e.Id == DefaultEmployeeId, ct))
         {
@@ -49,8 +97,8 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
                 LastName = "Administrator",
                 DepartmentId = AdminDepartmentId,
                 PositionId = ManagerPositionId,
-                EmploymentTypeId = new Guid("566f4400-022d-407a-b907-000000000020"),
-                EmploymentStatusId = new Guid("566f4400-022d-407a-b907-000000000030"),
+                EmploymentTypeId = PermanentTypeId,
+                EmploymentStatusId = ActiveStatusId,
                 WorkLocationId = new Guid("566f4400-022d-407a-b907-000000000040"),
                 OriginalHireDate = new DateOnly(2020, 1, 1),
                 CurrentEmploymentStartDate = new DateOnly(2020, 1, 1)
@@ -59,6 +107,21 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
             db.Employees.Add(employee);
             await db.SaveChangesAsync(ct);
         }
+    }
+
+    private async Task EnsureTransitionsAsync(CancellationToken ct)
+    {
+        var existing = (await db.EmploymentStatusTransitions.AsNoTracking().ToListAsync(ct))
+            .Select(t => (t.FromStatusId, t.ToStatusId)).ToHashSet();
+        var added = false;
+        foreach (var (from, targets) in DefaultTransitions)
+        foreach (var to in targets)
+        {
+            if (!existing.Add((from, to))) continue;
+            db.EmploymentStatusTransitions.Add(new EmploymentStatusTransition { FromStatusId = from, ToStatusId = to });
+            added = true;
+        }
+        if (added) await db.SaveChangesAsync(ct);
     }
 
     private static Department SeedDepartment(Guid id, string code, string name, string description, int sortOrder)
@@ -94,6 +157,38 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
         };
         assignment.Validate();
         return assignment;
+    }
+
+    private static EmploymentType SeedEmploymentType(Guid id, string code, string name, string description, int sortOrder)
+    {
+        var employmentType = new EmploymentType
+        {
+            Id = id,
+            Code = code,
+            Name = name,
+            Description = description,
+            IsActive = true,
+            SortOrder = sortOrder
+        };
+        employmentType.Validate();
+        return employmentType;
+    }
+
+    private static EmploymentStatus SeedEmploymentStatus(Guid id, string code, string name, string description,
+        bool allowsAccess, int sortOrder)
+    {
+        var employmentStatus = new EmploymentStatus
+        {
+            Id = id,
+            Code = code,
+            Name = name,
+            Description = description,
+            AllowsAccess = allowsAccess,
+            IsActive = true,
+            SortOrder = sortOrder
+        };
+        employmentStatus.Validate();
+        return employmentStatus;
     }
 
     private async Task EnsureAsync<T>(T entity, CancellationToken ct) where T : class

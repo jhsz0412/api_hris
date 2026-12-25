@@ -8,12 +8,6 @@ namespace Organization.Presentation.Controllers;
 [ApiController, Route("api/organization")]
 public sealed class DirectoryController(IOrganizationRepository directory) : ControllerBase
 {
-    [HttpGet("employment-types"), Authorize(Policy = "permission:employees.read")]
-    public Task<List<DirectoryItem>> EmploymentTypes(CancellationToken ct) => directory.EmploymentTypesAsync(ct);
-
-    [HttpGet("employment-statuses"), Authorize(Policy = "permission:employees.read")]
-    public Task<List<DirectoryItem>> EmploymentStatuses(CancellationToken ct) => directory.EmploymentStatusesAsync(ct);
-
     [HttpGet("work-locations"), Authorize(Policy = "permission:employees.read")]
     public Task<List<DirectoryItem>> WorkLocations(CancellationToken ct) => directory.WorkLocationsAsync(ct);
 

@@ -14,6 +14,7 @@ public static class NavigationRouteCatalog
         "/organization/employees",
         "/organization/departments",
         "/organization/positions",
+        "/organization/employment-classifications",
         "/navigation/menus"
     ];
 

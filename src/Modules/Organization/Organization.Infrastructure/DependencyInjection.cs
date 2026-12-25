@@ -18,6 +18,8 @@ public static class DependencyInjection
         services.AddScoped<DepartmentService>();
         services.AddScoped<PositionService>();
         services.AddScoped<DepartmentPositionService>();
+        services.AddScoped<EmploymentTypeService>();
+        services.AddScoped<EmploymentStatusService>();
         return services;
     }
 }

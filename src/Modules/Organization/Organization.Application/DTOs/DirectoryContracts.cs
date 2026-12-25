@@ -89,9 +89,12 @@ public sealed record EmployeeResponse(Guid Id,
     DateOnly? RegularizationDate,
     DateOnly? SeparationDate,
     Guid? SeparationReasonId,
+    string? EmploymentTypeName,
+    string? EmploymentStatusName,
     bool IsArchived, byte[] RowVersion)
 {
-    public static EmployeeResponse From(Employee e, bool privateAccess) => new(e.Id,
+    public static EmployeeResponse From(Employee e, bool privateAccess,
+        string? employmentTypeName = null, string? employmentStatusName = null) => new(e.Id,
         e.EmployeeNumber,
         e.FirstName,
         e.MiddleName,
@@ -116,5 +119,7 @@ public sealed record EmployeeResponse(Guid Id,
         e.RegularizationDate,
         e.SeparationDate,
         e.SeparationReasonId,
+        employmentTypeName,
+        employmentStatusName,
         e.IsArchived, e.RowVersion);
 }

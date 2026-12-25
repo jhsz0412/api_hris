@@ -11,6 +11,7 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid EmployeesId = new("9f1a0a10-0102-4a01-8a01-000000000102");
     public static readonly Guid DepartmentsId = new("9f1a0a10-0103-4a01-8a01-000000000103");
     public static readonly Guid PositionsId = new("9f1a0a10-0104-4a01-8a01-000000000104");
+    public static readonly Guid EmploymentClassificationsId = new("9f1a0a10-0105-4a01-8a01-000000000105");
     public static readonly Guid AdministrationMenuId = new("9f1a0a10-0201-4a01-8a01-000000000201");
     public static readonly Guid UsersId = new("9f1a0a10-0202-4a01-8a01-000000000202");
     public static readonly Guid RolesId = new("9f1a0a10-0203-4a01-8a01-000000000203");
@@ -70,6 +71,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         EnsureItem(PositionsId, "organization.positions", "Positions", "Browse positions in the organization.",
             workspace.Id, null, "BriefcaseBusiness", "/organization/positions", null, MenuType.InternalLink, 40,
             true, true, true, false, false, ["positions.read"]);
+        EnsureItem(EmploymentClassificationsId, "organization.employment-classifications",
+            "Employment classifications", "Configure employment types, statuses and status transitions.",
+            workspace.Id, null, "Tags", "/organization/employment-classifications", null, MenuType.InternalLink, 50,
+            true, true, true, false, false, ["employment.read"]);
 
         var administrationMenu = EnsureItem(AdministrationMenuId, "administration", "Administration",
             "Identity, security and navigation configuration.", administration.Id, null, "Settings2", null, null,

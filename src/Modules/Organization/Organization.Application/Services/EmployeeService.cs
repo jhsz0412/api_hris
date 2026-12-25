@@ -6,8 +6,15 @@ namespace Organization.Application.Services;
 
 public sealed class EmployeeService(IOrganizationRepository repository)
 {
-    public async Task<IEnumerable<EmployeeResponse>> ListAsync(bool includeArchived, bool privateAccess, CancellationToken ct) =>
-        (await repository.EmployeesAsync(includeArchived, ct)).Select(e => EmployeeResponse.From(e, privateAccess));
+    public async Task<IEnumerable<EmployeeResponse>> ListAsync(bool includeArchived, bool privateAccess, CancellationToken ct)
+    {
+        var employees = await repository.EmployeesAsync(includeArchived, ct);
+        var typeNames = await repository.EmploymentTypeNamesAsync(ct);
+        var statusNames = await repository.EmploymentStatusNamesAsync(ct);
+        return employees.Select(e => EmployeeResponse.From(e, privateAccess,
+            typeNames.GetValueOrDefault(e.EmploymentTypeId),
+            statusNames.GetValueOrDefault(e.EmploymentStatusId)));
+    }
 
     public Task<EmployeeResponse> SaveAsync(Guid? id, EmployeeRequest request, CancellationToken ct) =>
         repository.WriteAsync(async () =>
@@ -15,14 +22,19 @@ public sealed class EmployeeService(IOrganizationRepository repository)
             var employee = id.HasValue ? await repository.GetAsync(id.Value, ct) : new Employee();
             Guid? originalDepartmentId = null;
             Guid? originalPositionId = null;
+            Guid? originalEmploymentTypeId = null;
+            Guid? originalEmploymentStatusId = null;
             if (id.HasValue)
             {
                 CheckVersion(employee, request.RowVersion);
                 originalDepartmentId = employee.DepartmentId;
                 originalPositionId = employee.PositionId;
+                originalEmploymentTypeId = employee.EmploymentTypeId;
+                originalEmploymentStatusId = employee.EmploymentStatusId;
             }
             request.Apply(employee);
-            await repository.ValidateReferencesAsync(employee, originalDepartmentId, originalPositionId, ct);
+            await repository.ValidateReferencesAsync(employee, originalDepartmentId, originalPositionId,
+                originalEmploymentTypeId, originalEmploymentStatusId, ct);
             var seen = new HashSet<Guid> { employee.Id };
             var supervisor = employee.ReportsToEmployeeId;
             while (supervisor.HasValue)
