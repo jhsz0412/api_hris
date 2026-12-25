@@ -14,4 +14,19 @@ public sealed class PermissionsController(AdministrationService admin) : Control
 
     [HttpGet, Authorize(Policy = "permission:identity.permissions.read")]
     public Task<PermissionResponse[]> List(CancellationToken ct) => admin.PermissionsAsync(Actor, ct);
+
+    [HttpPost, Authorize(Policy = "permission:identity.permissions.manage")]
+    public Task<PermissionResponse> Create(CreatePermissionRequest request, CancellationToken ct) =>
+        admin.CreatePermissionAsync(Actor, request, ct);
+
+    [HttpPut("{id:guid}"), Authorize(Policy = "permission:identity.permissions.manage")]
+    public Task<PermissionResponse> Update(Guid id, UpdatePermissionRequest request, CancellationToken ct) =>
+        admin.UpdatePermissionAsync(Actor, id, request, ct);
+
+    [HttpDelete("{id:guid}"), Authorize(Policy = "permission:identity.permissions.manage")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        await admin.DeletePermissionAsync(Actor, id, ct);
+        return NoContent();
+    }
 }

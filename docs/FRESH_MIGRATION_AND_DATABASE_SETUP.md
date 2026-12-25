@@ -136,8 +136,8 @@ Notes:
 
 - **Do not** run `dotnet ef migrations add` here; it is only for step 2 when intentionally recreating the baseline.
 - Separate `dotnet ef database update` commands are **not needed**; `HrisSys.DatabaseSetup` calls `MigrateAsync` for all three contexts and then seeds. If you apply migrations manually instead, run Organization first, then Identity, then Navigation, and still run `HrisSys.DatabaseSetup` with `HRIS_ADMIN_PASSWORD` to seed the first administrator and Navigation menus.
-- `--reference-only` synchronizes permissions and the administrator role and idempotently seeds Navigation menus, but does **not** create the administrator account. It is for databases where the administrator already exists. Its output is `Identity registry and administrator role synchronized.` followed by `Navigation menus synchronized.`.
-- Rerunning setup on an existing database applies pending migrations, restores missing initial grants and Navigation seed entries without overwriting the existing administrator password, additional grants or customized menus.
+- `--reference-only` synchronizes permissions, ensures the System Administrator role is active with full access to all registered permissions, and idempotently seeds Navigation menus, but does **not** create the administrator account. It is for databases where the administrator already exists. Its output is `Identity registry and administrator role synchronized.` followed by `Navigation menus synchronized.`.
+- Rerunning setup on an existing database applies pending migrations, restores full System Administrator access and missing Navigation seed entries without overwriting the existing administrator password, custom permission metadata/state or customized menus.
 
 ## 5. Start the API
 

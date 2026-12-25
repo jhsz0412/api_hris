@@ -38,6 +38,13 @@ public sealed class IdentityRepository(IdentityDbContext db) : IIdentityReposito
         db.Roles.Include(r => r.Permissions).OrderBy(r => r.Name).ToListAsync(ct);
     public Task<List<Permission>> PermissionsAsync(CancellationToken ct) =>
         db.Permissions.OrderBy(p => p.Code).ToListAsync(ct);
+    public Task<Permission?> FindPermissionAsync(Guid id, CancellationToken ct) =>
+        db.Permissions.SingleOrDefaultAsync(p => p.Id == id, ct);
+    public Task<bool> PermissionCodeExistsAsync(string code, CancellationToken ct) =>
+        db.Permissions.AnyAsync(p => p.Code == code, ct);
+    public async Task<bool> PermissionAssignedAsync(Guid permissionId, Guid excludedRoleId, CancellationToken ct) =>
+        await db.RolePermissions.AnyAsync(rp => rp.PermissionId == permissionId && rp.RoleId != excludedRoleId, ct)
+        || await db.ServiceAccountPermissions.AnyAsync(sp => sp.PermissionId == permissionId, ct);
 
     public Task<bool> HasOtherActiveSystemAdministratorAsync(Guid excludeUserId, CancellationToken ct) =>
         db.Users.AnyAsync(u => u.Id != excludeUserId && u.IsActive && u.Assignments.Any(a =>
@@ -148,5 +155,6 @@ public sealed class IdentityRepository(IdentityDbContext db) : IIdentityReposito
 
     public void Audit(string action, Guid? userId) => db.Record(action,userId);
     public void Add<T>(T entity) where T : class => db.Add(entity);
+    public void Remove<T>(T entity) where T : class => db.Remove(entity);
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 }

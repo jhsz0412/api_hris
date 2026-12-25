@@ -276,7 +276,7 @@ public sealed class SessionAndSsoTests : IDisposable
         var repo = scope.ServiceProvider.GetRequiredService<IIdentityRepository>();
         var directory = scope.ServiceProvider.GetRequiredService<IEmployeeDirectory>();
         var actionService = scope.ServiceProvider.GetRequiredService<AccountActionService>();
-        var adminService = new AdministrationService(repo, passwords, directory, actionService);
+        var adminService = new AdministrationService(repo, passwords, directory, actionService, new TestPermissionReferences());
 
         var actor = new CurrentAccess
         {
@@ -302,6 +302,12 @@ public sealed class SessionAndSsoTests : IDisposable
     {
         private DateTimeOffset now = DateTimeOffset.UtcNow;
         public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private sealed class TestPermissionReferences : IPermissionReferenceDirectory
+    {
+        public Task<bool> IsReferencedByNavigationAsync(string permissionCode, CancellationToken ct) =>
+            Task.FromResult(false);
     }
 
     private sealed class FakeEmployeeDirectory : IEmployeeDirectory

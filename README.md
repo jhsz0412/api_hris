@@ -62,9 +62,9 @@ SetupAdministrator.cmd
 set "HRIS_ADMIN_PASSWORD="
 ```
 
-Use a unique password of 12 to 128 characters. The [CMD wrapper](SetupAdministrator.cmd) runs the setup console in its own `setlocal` scope, so clear `HRIS_ADMIN_PASSWORD` in your CMD window after it exits. The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization migrations first, then Identity, then Navigation; seeds organization reference data; creates the System Administrator role with all 22 initial permission codes and assigns it to `ADMINISTRATOR` with `Organization` scope. This account has no employee link. It then seeds the Navigation `Workspace` and `Administration` sections and their 11 default menu items, including the protected system menu items (Dashboard, Administration group and Menu Items).
+Use a unique password of 12 to 128 characters. The [CMD wrapper](SetupAdministrator.cmd) runs the setup console in its own `setlocal` scope, so clear `HRIS_ADMIN_PASSWORD` in your CMD window after it exits. The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization migrations first, then Identity, then Navigation; seeds organization reference data; creates the System Administrator role with all 23 initial permission codes and assigns it to `ADMINISTRATOR` with `Organization` scope. This account has no employee link. It then seeds the Navigation `Workspace` and `Administration` sections and their 11 default menu items, including the protected system menu items (Dashboard, Administration group and Menu Items).
 
-Rerunning setup applies pending migrations, restores missing initial permissions/grants and missing seeded Navigation sections or items, and preserves existing passwords, additional grants and menu customizations. An interrupted first run can leave the schema and grants ready before the account exists. Rerun setup to finish.
+Rerunning setup applies pending migrations, synchronizes the System Administrator role with full access to every registered permission (including custom permissions), restores missing seeded Navigation sections or items, and preserves existing passwords, permission metadata, custom permission state, and menu customizations. An interrupted first run can leave the schema and grants ready before the account exists. Rerun setup to finish.
 
 | Setup mode | Windows CMD command |
 | --- | --- |

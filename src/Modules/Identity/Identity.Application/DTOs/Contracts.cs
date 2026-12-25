@@ -24,10 +24,20 @@ public sealed record AssignmentRequest([Required, MaxLength(100)] Guid[] Ids, by
 public sealed record StatusRequest([Required] bool? IsActive, [MaxLength(500)] string? Reason = null, byte[]? RowVersion = null);
 public sealed record EditRoleRequest([Required, MaxLength(64)] string Name, [MaxLength(500)] string? Description,
     [Required] bool? IsActive, [Required] byte[] RowVersion);
-public sealed record PermissionResponse(Guid Id, string Code, string Name, string Module, string? Description)
-{
-    public bool IsActive { get; init; }
-}
+public sealed record CreatePermissionRequest(
+    [Required, MaxLength(64)] string Code,
+    [Required, MaxLength(128)] string Name,
+    [Required, MaxLength(64)] string Module,
+    [MaxLength(500)] string? Description = null,
+    bool IsActive = true);
+public sealed record UpdatePermissionRequest(
+    [Required, MaxLength(128)] string Name,
+    [Required, MaxLength(64)] string Module,
+    [MaxLength(500)] string? Description,
+    [Required] bool? IsActive,
+    [Required] byte[] RowVersion);
+public sealed record PermissionResponse(Guid Id, string Code, string Name, string Module, string? Description,
+    bool IsActive, bool IsSystem, byte[] RowVersion);
 public sealed record RoleResponse(Guid Id, string Name, Guid[] PermissionIds, string? Description,
     bool IsActive, bool IsSystemRole, byte[] RowVersion);
 public sealed record UserResponse(Guid Id, string Username, bool IsActive, Guid[] RoleIds,

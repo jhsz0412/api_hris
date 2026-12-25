@@ -20,7 +20,11 @@ public interface IIdentityRepository
     Task RevokeAllAsync(Guid userId, Guid? actor, string reason, CancellationToken ct);
     Task<List<Role>> RolesAsync(CancellationToken ct);
     Task<List<Permission>> PermissionsAsync(CancellationToken ct);
+    Task<Permission?> FindPermissionAsync(Guid id, CancellationToken ct);
+    Task<bool> PermissionCodeExistsAsync(string code, CancellationToken ct);
+    Task<bool> PermissionAssignedAsync(Guid permissionId, Guid excludedRoleId, CancellationToken ct);
     void Audit(string action, Guid? userId);
     void Add<T>(T entity) where T : class;
+    void Remove<T>(T entity) where T : class;
     Task SaveAsync(CancellationToken ct);
 }

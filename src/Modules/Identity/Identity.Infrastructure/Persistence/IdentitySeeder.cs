@@ -47,17 +47,13 @@ public sealed class IdentitySeeder(IdentityDbContext db, IPasswordService passwo
             db.Roles.Add(role);
         }
         role.IsSystemRole = true;
-        var permissions = (await db.Permissions.ToListAsync(ct)).ToDictionary(p => p.Code);
-        var grants = role.Permissions.ToList();
-        foreach (var permission in permissions.Values)
-            permission.IsActive = AdministrationService.InitialPermissions.Contains(permission.Code, StringComparer.Ordinal);
+        role.IsActive = true;
+        var permissions = await db.Permissions.ToListAsync(ct);
+        var byCode = permissions.ToDictionary(p => p.Code, StringComparer.Ordinal);
         foreach (var code in AdministrationService.InitialPermissions)
         {
-            if (!permissions.TryGetValue(code, out var permission))
-            {
-                permission = new Permission { Code = code };
-                db.Permissions.Add(permission);
-            }
+            if (byCode.TryGetValue(code, out _)) continue;
+            var permission = new Permission { Code = code };
             var parts = code.Split('.');
             permission.Module = parts[0] switch
             {
@@ -66,9 +62,14 @@ public sealed class IdentitySeeder(IdentityDbContext db, IPasswordService passwo
                 _ => "Organization"
             };
             permission.Name = $"{parts[^1]} {parts[^2]}";
-            if (!grants.Contains(permission)) grants.Add(permission);
+            db.Permissions.Add(permission);
+            permissions.Add(permission);
+            byCode.Add(code, permission);
         }
-        if (grants.Count != role.Permissions.Count) role.ReplacePermissions(grants);
+        // The system administrator role is the full-access role: keep every registered
+        // permission granted, including custom permissions that already exist in the database.
+        if (role.Permissions.Count != permissions.Count || permissions.Any(p => !role.Permissions.Contains(p)))
+            role.ReplacePermissions(permissions);
         return role;
     }
 }

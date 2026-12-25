@@ -32,6 +32,7 @@ else services.AddScoped<IEmployeeDirectory, UnconfiguredEmployeeDirectory>();
 services.AddIdentityInfrastructure(config);
 services.AddNavigationInfrastructure(config);
 services.AddScoped<INavigationIdentityDirectory, NavigationIdentityDirectory>();
+services.AddScoped<IPermissionReferenceDirectory, NavigationPermissionReferenceDirectory>();
 var mvc = services.AddControllers().AddApplicationPart(typeof(UsersController).Assembly)
     .AddApplicationPart(typeof(NavigationController).Assembly);
 if (organizationEnabled) mvc.AddApplicationPart(typeof(EmployeesController).Assembly);

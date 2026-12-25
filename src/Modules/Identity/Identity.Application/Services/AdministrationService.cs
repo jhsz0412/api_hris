@@ -6,17 +6,27 @@ using Identity.Domain.Entities;
 namespace Identity.Application.Services;
 
 public sealed class AdministrationService(IIdentityRepository repository, IPasswordService passwords,
-    IEmployeeDirectory employees, AccountActionService actions)
+    IEmployeeDirectory employees, AccountActionService actions, IPermissionReferenceDirectory permissionReferences)
 {
     public static readonly Guid AdministratorId = new("51bd542d-5a50-4585-9075-7834506adf24");
     public static readonly Guid AdministratorRoleId = new("079fc3bd-b1d7-4948-a81c-ed17bf559443");
     public static readonly string[] InitialPermissions =
         ["identity.users.read", "identity.users.manage", "identity.roles.read", "identity.roles.manage",
-         "identity.permissions.read", "identity.grants.manage", "identity.sessions.manage", "identity.audit.read",
-         "identity.mfa.manage", "identity.services.manage", "employees.read", "employees.manage", "employees.private",
-         "departments.read", "departments.manage", "positions.read", "positions.manage",
+         "identity.permissions.read", "identity.permissions.manage", "identity.grants.manage", "identity.sessions.manage",
+         "identity.audit.read", "identity.mfa.manage", "identity.services.manage", "employees.read", "employees.manage",
+         "employees.private", "departments.read", "departments.manage", "positions.read", "positions.manage",
          "navigation.menus.read", "navigation.menus.manage", "navigation.sections.manage",
          "navigation.preview.read", "navigation.audit.read"];
+
+    private static readonly Regex PermissionCodePattern =
+        new(@"\A[a-z0-9]+(?:[._-][a-z0-9]+)*\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
+
+    private static bool IsSystemPermission(string code) =>
+        InitialPermissions.Contains(code, StringComparer.Ordinal);
+
+    private static PermissionResponse Describe(Permission permission) =>
+        new(permission.Id, permission.Code, permission.Name, permission.Module, permission.Description,
+            permission.IsActive, IsSystemPermission(permission.Code), permission.RowVersion);
 
     private static UserResponse Describe(User user) =>
         new(user.Id, user.Username, user.IsActive, user.Assignments.Select(r => r.RoleId).ToArray(),
@@ -47,8 +57,92 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
     public async Task<PermissionResponse[]> PermissionsAsync(CurrentAccess actor, CancellationToken ct)
     {
         Require(actor, "identity.permissions.read");
-        return (await repository.PermissionsAsync(ct)).Select(p =>
-            new PermissionResponse(p.Id, p.Code, p.Name, p.Module, p.Description) { IsActive = p.IsActive }).ToArray();
+        return (await repository.PermissionsAsync(ct)).Select(Describe).ToArray();
+    }
+
+    public async Task<PermissionResponse> CreatePermissionAsync(CurrentAccess actor, CreatePermissionRequest request, CancellationToken ct)
+    {
+        Require(actor, "identity.permissions.manage");
+        var code = NormalizePermissionCode(request.Code);
+        var name = NormalizeRequired(request.Name, 128, "Name");
+        var module = NormalizeRequired(request.Module, 64, "Module");
+        var description = NormalizeOptional(request.Description, 500, "Description");
+        if (await repository.PermissionCodeExistsAsync(code, ct))
+            throw new InvalidOperationException("A permission with this code already exists.");
+
+        var permission = new Permission
+        {
+            Code = code,
+            Name = name,
+            Module = module,
+            Description = description,
+            IsActive = request.IsActive
+        };
+        var administratorRole = (await repository.RolesAsync(ct)).SingleOrDefault(r => r.Id == AdministratorRoleId)
+            ?? throw new InvalidOperationException("System Administrator role is missing.");
+        repository.Add(permission);
+        administratorRole.Permissions.Add(permission);
+        await repository.SaveAsync(ct);
+        return Describe(permission);
+    }
+
+    public async Task<PermissionResponse> UpdatePermissionAsync(CurrentAccess actor, Guid id, UpdatePermissionRequest request, CancellationToken ct)
+    {
+        Require(actor, "identity.permissions.manage");
+        var permission = await repository.FindPermissionAsync(id, ct) ?? throw new KeyNotFoundException();
+        CheckVersion(permission.RowVersion, request.RowVersion);
+        var isActive = request.IsActive!.Value;
+        if (IsSystemPermission(permission.Code) && !isActive)
+            throw new InvalidOperationException("System permissions cannot be deactivated.");
+        permission.Name = NormalizeRequired(request.Name, 128, "Name");
+        permission.Module = NormalizeRequired(request.Module, 64, "Module");
+        permission.Description = NormalizeOptional(request.Description, 500, "Description");
+        permission.IsActive = isActive;
+        await repository.SaveAsync(ct);
+        return Describe(permission);
+    }
+
+    public async Task DeletePermissionAsync(CurrentAccess actor, Guid id, CancellationToken ct)
+    {
+        Require(actor, "identity.permissions.manage");
+        var permission = await repository.FindPermissionAsync(id, ct) ?? throw new KeyNotFoundException();
+        if (IsSystemPermission(permission.Code))
+            throw new InvalidOperationException("System permissions cannot be deleted.");
+        if (permission.IsActive)
+            throw new InvalidOperationException("Deactivate the permission before deleting it.");
+        if (await repository.PermissionAssignedAsync(id, AdministratorRoleId, ct))
+            throw new InvalidOperationException("Remove this permission from roles and service accounts before deleting it.");
+        if (await permissionReferences.IsReferencedByNavigationAsync(permission.Code, ct))
+            throw new InvalidOperationException("Remove this permission code from navigation menus before deleting it.");
+        var administratorRole = (await repository.RolesAsync(ct)).SingleOrDefault(r => r.Id == AdministratorRoleId);
+        administratorRole?.Permissions.Remove(permission);
+        repository.Remove(permission);
+        await repository.SaveAsync(ct);
+    }
+
+    private static string NormalizePermissionCode(string? code)
+    {
+        var value = code?.Trim().ToLowerInvariant() ?? "";
+        if (value.Length is < 1 or > 64 || !PermissionCodePattern.IsMatch(value))
+            throw new ArgumentException("Code must be 1 to 64 lowercase letters, digits, dots, underscores or hyphens.");
+        return value;
+    }
+
+    private static string NormalizeRequired(string? value, int maxLength, string field)
+    {
+        var normalized = value?.Trim() ?? "";
+        if (normalized.Length is < 1 || normalized.Length > maxLength)
+            throw new ArgumentException($"{field} is required and must be at most {maxLength} characters.");
+        return normalized;
+    }
+
+    private static string? NormalizeOptional(string? value, int maxLength, string field)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var normalized = value.Trim();
+        if (normalized.Length > maxLength)
+            throw new ArgumentException($"{field} must be at most {maxLength} characters.");
+        return normalized;
     }
 
     public async Task<UserResponse> CreateUserAsync(CurrentAccess actor, CreateUserRequest request, CancellationToken ct)

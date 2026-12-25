@@ -39,6 +39,79 @@ public sealed class PersistenceTests
         Assert.True(passwords.Verify(user.Credential!.PasswordHash, password));
         Assert.NotEqual(password, user.Credential!.PasswordHash);
         Assert.Equal(AdministrationService.InitialPermissions.Length, assignment.Role.Permissions.Count);
+        Assert.Contains(assignment.Role.Permissions, p => p.Code == "identity.permissions.manage" && p.IsActive);
+    }
+
+    [Fact]
+    public async Task ReseedingPreservesCustomPermissionsAndEditedMetadata()
+    {
+        var options = new DbContextOptionsBuilder<IdentityDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new IdentityDbContext(options);
+        var seed = new IdentitySeeder(db, new PasswordService());
+        await seed.SeedAsync(Guid.NewGuid().ToString());
+
+        var seeded = await db.Permissions.SingleAsync(p => p.Code == "identity.permissions.read");
+        seeded.Name = "Browse permissions";
+        seeded.Module = "Security";
+        seeded.Description = "Edited through administration.";
+        var custom = new Permission
+        {
+            Code = "reports.custom.read",
+            Name = "Custom report",
+            Module = "Reporting",
+            Description = "Custom permission",
+            IsActive = false
+        };
+        db.Permissions.Add(custom);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        await seed.SeedAsync(null);
+
+        var permissions = await db.Permissions.ToListAsync();
+        Assert.Contains(permissions, p => p.Code == "identity.permissions.manage" && p.IsActive);
+        Assert.Contains(permissions, p => p.Code == "reports.custom.read" && !p.IsActive && p.Name == "Custom report");
+        var edited = permissions.Single(p => p.Code == "identity.permissions.read");
+        Assert.Equal("Browse permissions", edited.Name);
+        Assert.Equal("Security", edited.Module);
+        Assert.Equal("Edited through administration.", edited.Description);
+        var administratorRole = await db.Roles.Include(r => r.Permissions)
+            .SingleAsync(r => r.Id == AdministrationService.AdministratorRoleId);
+        Assert.True(administratorRole.IsActive);
+        Assert.Equal(AdministrationService.InitialPermissions.Length + 1, administratorRole.Permissions.Count);
+        Assert.Contains(administratorRole.Permissions, p => p.Code == "reports.custom.read");
+    }
+
+    [Fact]
+    public async Task ReseedingRestoresAdministratorFullAccess()
+    {
+        var options = new DbContextOptionsBuilder<IdentityDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new IdentityDbContext(options);
+        var seed = new IdentitySeeder(db, new PasswordService());
+        await seed.SeedAsync(Guid.NewGuid().ToString());
+
+        var role = await db.Roles.Include(r => r.Permissions)
+            .SingleAsync(r => r.Id == AdministrationService.AdministratorRoleId);
+        role.ReplacePermissions(role.Permissions.Where(p => p.Code != "identity.permissions.manage"));
+        role.IsActive = false;
+        db.Permissions.Add(new Permission
+        {
+            Code = "reports.export.all",
+            Name = "Export all reports",
+            Module = "Reporting"
+        });
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        await seed.SeedGrantsAsync();
+
+        var synchronized = await db.Roles.Include(r => r.Permissions)
+            .SingleAsync(r => r.Id == AdministrationService.AdministratorRoleId);
+        Assert.True(synchronized.IsActive);
+        Assert.True(synchronized.IsSystemRole);
+        Assert.Equal(AdministrationService.InitialPermissions.Length + 1, synchronized.Permissions.Count);
+        Assert.Contains(synchronized.Permissions, p => p.Code == "identity.permissions.manage");
+        Assert.Contains(synchronized.Permissions, p => p.Code == "reports.export.all");
     }
 
     [Fact]
