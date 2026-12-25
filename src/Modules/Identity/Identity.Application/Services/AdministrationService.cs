@@ -151,6 +151,11 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
         var username = request.Username.Trim();
         if (!Regex.IsMatch(username, @"\A[A-Za-z0-9._@-]{1,100}\z"))
             throw new ArgumentException("Use letters, digits, @, dots, underscores or hyphens.");
+        if (await repository.UsernameExistsAsync(username.ToUpperInvariant(), ct))
+            throw new InvalidOperationException("A user with this username already exists.");
+        if (!string.IsNullOrWhiteSpace(request.Email) &&
+            await repository.EmailExistsAsync(request.Email.Trim().ToUpperInvariant(), null, ct))
+            throw new InvalidOperationException("A user with this email address already exists.");
         if (request.Invite && (request.Password is not null || string.IsNullOrWhiteSpace(request.Email) || !actions.DeliveryEnabled))
             throw new ArgumentException("Invitations require enabled email delivery, a recipient and no password.");
         var user = new User { Username = username };
@@ -203,6 +208,9 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
     {
         var user = await TargetAsync(actor, id, request.RowVersion, ct);
         await EnsureOtherAdminAsync(user, ct);
+        if (!string.IsNullOrWhiteSpace(request.Email) &&
+            await repository.EmailExistsAsync(request.Email.Trim().ToUpperInvariant(), id, ct))
+            throw new InvalidOperationException("A user with this email address already exists.");
         var previousEmail = user.Email;
         await ConfigureAsync(user, request.EmployeeId, request.Email, request.MustChangePassword!.Value, ct);
         await repository.SaveAsync(ct);
@@ -240,6 +248,20 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
     {
         if (!await actions.SendInvitationAsync(user, ct))
             throw new InvalidOperationException("Invitation could not be sent. Retry the invitation on the existing account.");
+    }
+
+    public async Task DeleteUserAsync(CurrentAccess actor, Guid id, CancellationToken ct)
+    {
+        Require(actor, "identity.users.manage");
+        if (actor.Id == id || id == AdministratorId) throw new UnauthorizedAccessException();
+        var user = await repository.FindAsync(id, ct) ?? throw new KeyNotFoundException();
+        foreach (var role in user.Assignments.Select(a => a.Role)) RequireAuthority(actor, role);
+        await EnsureOtherAdminAsync(user, ct);
+        if (await repository.UserOwnsServiceAccountAsync(id, ct))
+            throw new InvalidOperationException("Reassign or delete this user's service accounts before deleting the user.");
+        await repository.DeleteUserAsync(id, ct);
+        repository.Audit("UserDeleted", id);
+        await repository.SaveAsync(ct);
     }
 
     public async Task InviteAsync(CurrentAccess actor, Guid id, byte[] version, CancellationToken ct) =>
@@ -292,8 +314,13 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
     public async Task<RoleResponse> CreateRoleAsync(CurrentAccess actor, NameRequest request, CancellationToken ct)
     {
         Require(actor, "identity.roles.manage");
-        var role = new Role { Name = request.Name, Description = request.Description };
+        var name = NormalizeRequired(request.Name, 64, "Name");
+        var description = NormalizeOptional(request.Description, 500, "Description");
+        if (await repository.RoleNameExistsAsync(name, null, ct))
+            throw new InvalidOperationException("A role with this name already exists.");
+        var role = new Role { Name = name, Description = description };
         repository.Add(role);
+        repository.Audit("RoleCreated", null);
         await repository.SaveAsync(ct);
         return Describe(role);
     }
@@ -302,24 +329,40 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
     {
         Require(actor, "identity.roles.manage");
         Require(actor, "identity.grants.manage");
-        var role = (await repository.RolesAsync(ct)).SingleOrDefault(r => r.Id == id) ?? throw new KeyNotFoundException();
-        if (role.IsSystemRole || id == AdministratorRoleId ||
-            (await repository.FindAsync(actor.Id, ct))?.Assignments.Any(a => a.RoleId == id) != false)
+        var role = await repository.FindRoleAsync(id, ct) ?? throw new KeyNotFoundException();
+        if (role.IsSystemRole || id == AdministratorRoleId)
+            throw new UnauthorizedAccessException();
+        if ((await repository.FindAsync(actor.Id, ct))?.Assignments.Any(a => a.RoleId == id) != false)
             throw new UnauthorizedAccessException();
         RequireAuthority(actor, role);
-        CheckVersion(role.RowVersion, version);
+        if (version is not null) CheckVersion(role.RowVersion, version);
         return role;
     }
 
     public async Task<RoleResponse> UpdateRoleAsync(CurrentAccess actor, Guid id, EditRoleRequest request, CancellationToken ct)
     {
         var role = await EditableRoleAsync(actor, id, request.RowVersion, ct);
-        role.Name = request.Name;
-        role.Description = request.Description;
+        var name = NormalizeRequired(request.Name, 64, "Name");
+        var description = NormalizeOptional(request.Description, 500, "Description");
+        if (await repository.RoleNameExistsAsync(name, id, ct))
+            throw new InvalidOperationException("A role with this name already exists.");
+        role.Name = name;
+        role.Description = description;
         role.IsActive = request.IsActive!.Value;
         role.RotateVersion();
+        repository.Audit("RoleUpdated", null);
         await repository.SaveAsync(ct);
         return Describe(role);
+    }
+
+    public async Task DeleteRoleAsync(CurrentAccess actor, Guid id, CancellationToken ct)
+    {
+        var role = await EditableRoleAsync(actor, id, null, ct);
+        if (await repository.RoleAssignedAsync(id, ct))
+            throw new InvalidOperationException("Remove this role from users before deleting it.");
+        repository.Remove(role);
+        repository.Audit("RoleDeleted", null);
+        await repository.SaveAsync(ct);
     }
 
     public async Task SetPermissionsAsync(CurrentAccess actor, Guid id, AssignmentRequest request, CancellationToken ct)

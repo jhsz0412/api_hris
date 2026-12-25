@@ -55,4 +55,11 @@ public sealed class UserAdministrationController(AdministrationService admin) : 
         await admin.SetRolesAsync(Actor, id, request, ct);
         return NoContent();
     }
+
+    [HttpDelete("{id:guid}"), Authorize(Policy = "permission:identity.users.manage")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        await admin.DeleteUserAsync(Actor, id, ct);
+        return NoContent();
+    }
 }

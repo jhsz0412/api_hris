@@ -5,6 +5,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Identity.Application.DTOs;
+using Identity.Application.Services;
 using Identity.Infrastructure.Persistence;
 using Identity.Infrastructure.Security;
 using Microsoft.AspNetCore.Hosting;
@@ -193,6 +194,47 @@ public sealed class IdentityTests : WebApplicationFactory<Program>
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync($"/api/users/{user.Id}/roles", empty)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync($"/api/roles/{role}/permissions",
             new { ids = Array.Empty<Guid>() })).StatusCode);
+    }
+
+    [Fact]
+    public async Task RoleAndUserCrudEnforcesUniquenessAssignmentAndSafetyRules()
+    {
+        using var client = await StartAsync();
+        await LoginAsync(client);
+
+        var createdRole = await client.PostAsJsonAsync("/api/roles", new { name = "Temp Role", description = "Temporary" });
+        createdRole.EnsureSuccessStatusCode();
+        var role = (await createdRole.Content.ReadFromJsonAsync<RoleResponse>())!;
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/roles", new { name = "temp role" })).StatusCode);
+
+        var createdUser = await (await client.PostAsJsonAsync("/api/users", new { username = "temp.user", password }))
+            .Content.ReadFromJsonAsync<UserResponse>();
+        Assert.NotNull(createdUser);
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync("/api/users", new { username = "TEMP.USER", password })).StatusCode);
+
+        // A role assigned to a user cannot be deleted until the grant is removed.
+        (await client.PutAsJsonAsync($"/api/users/{createdUser!.Id}/roles", new
+        {
+            assignments = new[] { new { roleId = role.Id, scopes = new[] { new { scopeType = ScopeType.Organization } } } },
+            createdUser.RowVersion
+        })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync($"/api/roles/{role.Id}")).StatusCode);
+        var refreshed = await client.GetFromJsonAsync<UserResponse>($"/api/users/{createdUser.Id}");
+        (await client.PutAsJsonAsync($"/api/users/{createdUser.Id}/roles", new
+        {
+            assignments = Array.Empty<object>(),
+            refreshed!.RowVersion
+        })).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/roles/{role.Id}")).StatusCode);
+        Assert.DoesNotContain((await client.GetFromJsonAsync<RoleResponse[]>("/api/roles"))!, r => r.Id == role.Id);
+
+        // A user can be deleted, but the bootstrap administrator cannot be deleted.
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync($"/api/users/{createdUser.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/users/{createdUser.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await client.DeleteAsync($"/api/users/{AdministrationService.AdministratorId}")).StatusCode);
     }
 
     [Fact]

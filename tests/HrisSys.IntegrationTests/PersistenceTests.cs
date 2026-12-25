@@ -115,6 +115,30 @@ public sealed class PersistenceTests
     }
 
     [Fact]
+    public async Task ReseedingRestoresAdministratorRoleAssignmentAndScope()
+    {
+        var options = new DbContextOptionsBuilder<IdentityDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        await using var db = new IdentityDbContext(options);
+        var seed = new IdentitySeeder(db, new PasswordService());
+        await seed.SeedAsync(Guid.NewGuid().ToString());
+
+        db.UserRoleScopes.RemoveRange(await db.UserRoleScopes.ToListAsync());
+        db.UserRoles.RemoveRange(await db.UserRoles.ToListAsync());
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        await seed.SeedGrantsAsync();
+
+        var admin = await db.Users.Include(u => u.Assignments).ThenInclude(a => a.Scopes)
+            .Include(u => u.Assignments).ThenInclude(a => a.Role).ThenInclude(r => r.Permissions)
+            .SingleAsync(u => u.Id == AdministrationService.AdministratorId);
+        var assignment = Assert.Single(admin.Assignments);
+        Assert.Equal(AdministrationService.AdministratorRoleId, assignment.RoleId);
+        Assert.Contains(assignment.Scopes, s => s.ScopeType == ScopeType.Organization && s.DepartmentId is null);
+        Assert.Equal(AdministrationService.InitialPermissions.Length, assignment.Role.Permissions.Count);
+    }
+
+    [Fact]
     public void SqlServerMigrationMatchesModelAndProducesIdempotentSql()
     {
         using var db = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>()

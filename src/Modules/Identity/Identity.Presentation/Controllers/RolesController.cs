@@ -27,4 +27,11 @@ public sealed class RolesController(AdministrationService admin) : ControllerBas
         await admin.SetPermissionsAsync(Actor, id, request, ct);
         return NoContent();
     }
+
+    [HttpDelete("{id:guid}"), Authorize(Policy = "permission:identity.roles.manage"), Authorize(Policy = "permission:identity.grants.manage")]
+    public async Task<IActionResult> Delete(Guid id, CancellationToken ct)
+    {
+        await admin.DeleteRoleAsync(Actor, id, ct);
+        return NoContent();
+    }
 }

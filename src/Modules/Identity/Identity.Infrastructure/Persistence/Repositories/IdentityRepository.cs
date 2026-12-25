@@ -36,6 +36,15 @@ public sealed class IdentityRepository(IdentityDbContext db) : IIdentityReposito
 
     public Task<List<Role>> RolesAsync(CancellationToken ct) =>
         db.Roles.Include(r => r.Permissions).OrderBy(r => r.Name).ToListAsync(ct);
+    public Task<Role?> FindRoleAsync(Guid id, CancellationToken ct) =>
+        db.Roles.Include(r => r.Permissions).SingleOrDefaultAsync(r => r.Id == id, ct);
+    public Task<bool> RoleNameExistsAsync(string name, Guid? excludedId, CancellationToken ct)
+    {
+        var normalized = name.Trim().ToUpperInvariant();
+        return db.Roles.AnyAsync(r => r.NormalizedName == normalized && r.Id != excludedId, ct);
+    }
+    public Task<bool> RoleAssignedAsync(Guid roleId, CancellationToken ct) =>
+        db.UserRoles.AnyAsync(r => r.RoleId == roleId, ct);
     public Task<List<Permission>> PermissionsAsync(CancellationToken ct) =>
         db.Permissions.OrderBy(p => p.Code).ToListAsync(ct);
     public Task<Permission?> FindPermissionAsync(Guid id, CancellationToken ct) =>
@@ -49,6 +58,50 @@ public sealed class IdentityRepository(IdentityDbContext db) : IIdentityReposito
     public Task<bool> HasOtherActiveSystemAdministratorAsync(Guid excludeUserId, CancellationToken ct) =>
         db.Users.AnyAsync(u => u.Id != excludeUserId && u.IsActive && u.Assignments.Any(a =>
             a.Role.IsSystemRole && a.Role.IsActive && a.Scopes.Any(s => s.ScopeType == ScopeType.Organization)), ct);
+
+    public Task<bool> UsernameExistsAsync(string normalizedUsername, CancellationToken ct) =>
+        db.Users.AnyAsync(u => u.NormalizedUsername == normalizedUsername, ct);
+    public Task<bool> EmailExistsAsync(string normalizedEmail, Guid? excludedUserId, CancellationToken ct) =>
+        db.Users.AnyAsync(u => u.NormalizedEmail == normalizedEmail && u.Id != excludedUserId, ct);
+    public Task<bool> UserOwnsServiceAccountAsync(Guid userId, CancellationToken ct) =>
+        db.ServiceAccounts.AnyAsync(s => s.OwnerUserId == userId, ct);
+
+    public async Task DeleteUserAsync(Guid userId, CancellationToken ct)
+    {
+        var sessions = await db.UserSessions.Where(s => s.UserId == userId).ToListAsync(ct);
+        var sessionIds = sessions.Select(s => s.Id).ToArray();
+        if (sessionIds.Length > 0)
+        {
+            var tokens = await db.RefreshTokens.Where(t => sessionIds.Contains(t.UserSessionId)).ToListAsync(ct);
+            // Break the self-referencing rotation chain before deleting token rows.
+            var linked = tokens.Where(t => t.ReplacedByTokenId.HasValue).ToList();
+            foreach (var token in linked) token.ReplacedByTokenId = null;
+            if (linked.Count > 0) await db.SaveChangesAsync(ct);
+            db.RefreshTokens.RemoveRange(tokens);
+        }
+        db.UserSessions.RemoveRange(sessions);
+        var userRoleIds = await db.UserRoles.Where(r => r.UserId == userId).Select(r => r.Id).ToListAsync(ct);
+        if (userRoleIds.Count > 0)
+        {
+            db.UserRoleScopes.RemoveRange(await db.UserRoleScopes
+                .Where(s => userRoleIds.Contains(s.UserRoleId)).ToListAsync(ct));
+            db.UserRoles.RemoveRange(await db.UserRoles.Where(r => r.UserId == userId).ToListAsync(ct));
+        }
+        db.UserPasswordCredentials.RemoveRange(await db.UserPasswordCredentials
+            .Where(c => c.UserId == userId).ToListAsync(ct));
+        db.AccountActionTokens.RemoveRange(await db.AccountActionTokens
+            .Where(t => t.UserId == userId).ToListAsync(ct));
+        db.AuthenticationChallenges.RemoveRange(await db.AuthenticationChallenges
+            .Where(c => c.UserId == userId).ToListAsync(ct));
+        db.MfaRecoveryCodes.RemoveRange(await db.MfaRecoveryCodes
+            .Where(c => c.UserId == userId).ToListAsync(ct));
+        db.UserMfaMethods.RemoveRange(await db.UserMfaMethods
+            .Where(m => m.UserId == userId).ToListAsync(ct));
+        db.UserExternalLogins.RemoveRange(await db.UserExternalLogins
+            .Where(l => l.UserId == userId).ToListAsync(ct));
+        var user = await db.Users.SingleOrDefaultAsync(u => u.Id == userId, ct);
+        if (user is not null) db.Users.Remove(user);
+    }
 
     public Task<UserSession?> SessionAsync(Guid id, CancellationToken ct) =>
         db.UserSessions.SingleOrDefaultAsync(s => s.Id == id, ct);

@@ -23,18 +23,46 @@ public sealed class IdentitySeeder(IdentityDbContext db, IPasswordService passwo
         {
             var user = new User { Id = adminId, Username = "ADMINISTRATOR" };
             user.ChangePassword(hash);
-            var assignment = new UserRole { RoleId = role.Id, Role = role, UserId = user.Id };
-            assignment.Scopes.Add(new UserRoleScope { UserRoleId = assignment.Id, ScopeType = ScopeType.Organization });
-            user.Assignments.Add(assignment);
+            AssignToAdministratorRole(user, role);
             db.Users.Add(user);
         }
+        await EnsureAdministratorAccessAsync(role, ct);
         await db.SaveChangesAsync(ct);
     }
 
     public async Task SeedGrantsAsync(CancellationToken ct = default)
     {
-        await SynchronizeRegistryAsync(ct);
+        var role = await SynchronizeRegistryAsync(ct);
+        await EnsureAdministratorAccessAsync(role, ct);
         await db.SaveChangesAsync(ct);
+    }
+
+    private static void AssignToAdministratorRole(User user, Role role)
+    {
+        var assignment = new UserRole { RoleId = role.Id, Role = role, UserId = user.Id };
+        assignment.Scopes.Add(new UserRoleScope { UserRoleId = assignment.Id, ScopeType = ScopeType.Organization });
+        user.Assignments.Add(assignment);
+    }
+
+    // Keep the default administrator account assigned to the full-access role on every seed.
+    // Existing credentials, status and assignment identifiers are preserved.
+    private async Task EnsureAdministratorAccessAsync(Role role, CancellationToken ct)
+    {
+        var admin = await db.Users.Include(u => u.Assignments).ThenInclude(a => a.Scopes)
+            .SingleOrDefaultAsync(u => u.Id == AdministrationService.AdministratorId, ct);
+        if (admin is null) return;
+        var assignment = admin.Assignments.SingleOrDefault(a => a.RoleId == role.Id);
+        if (assignment is null)
+        {
+            AssignToAdministratorRole(admin, role);
+            return;
+        }
+        if (!assignment.Scopes.Any(s => s.ScopeType == ScopeType.Organization && s.DepartmentId is null))
+            assignment.Scopes.Add(new UserRoleScope
+            {
+                UserRoleId = assignment.Id,
+                ScopeType = ScopeType.Organization
+            });
     }
 
     private async Task<Role> SynchronizeRegistryAsync(CancellationToken ct)
