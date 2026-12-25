@@ -1,6 +1,6 @@
 # HrisSys backend
 
-HrisSys is a human resource information system built with ASP.NET Core 10, EF Core 10 and SQL Server. A single Web API hosts the business modules. **Identity** manages accounts and permissions. **Organization** manages employees, departments and positions. The other 18 modules are project scaffolds.
+HrisSys is a human resource information system built with ASP.NET Core 10, EF Core 10 and SQL Server. A single Web API hosts the business modules. **Identity** manages accounts and permissions. **Organization** manages employees, departments and positions. **Navigation** stores database-driven menu sections, items, permissions, previews and audit history. The other 18 modules are project scaffolds.
 
 [First-time setup](#first-time-setup) · [Configuration](#configuration) · [Verification](#verification) · [Deployment](#deployment) · [Architecture](#architecture) · [API reference](#api-reference) · [Troubleshooting](#troubleshooting)
 
@@ -28,7 +28,7 @@ npm ci
 npm run dev
 ```
 
-Sign in as `administrator` with the password chosen during setup. Check the dashboard and open **Departments**. This exercises the API, SQL connection and authorization. The health endpoint checks process availability only.
+Sign in as `administrator` with the password chosen during setup. Check the dashboard, open **Departments**, and confirm the database-driven sidebar and breadcrumbs match the seeded Navigation data. Open **Menu Items** under **Administration** to inspect the sections and menu items. This exercises the API, SQL connection and authorization. The health endpoint checks process availability only.
 
 ## First-time setup
 
@@ -57,18 +57,21 @@ node -e "process.stdout.write(JSON.stringify({Jwt:{SecretKey:require('node:crypt
 
 ```cmd
 cd /d C:\Development\HrisSys
+set "HRIS_ADMIN_PASSWORD=<your-unique-password>"
 SetupAdministrator.cmd
+set "HRIS_ADMIN_PASSWORD="
 ```
 
-The [CMD wrapper](SetupAdministrator.cmd) clears the initial password variable in its own process. On first use, enter a unique 12–256 character password twice. Input stays hidden. The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization migrations before Identity, seeds reference data, creates the System Administrator role with 13 grants and links it to `ADMINISTRATOR`. This account has no employee link.
+Use a unique password of 12 to 128 characters. The [CMD wrapper](SetupAdministrator.cmd) runs the setup console in its own `setlocal` scope, so clear `HRIS_ADMIN_PASSWORD` in your CMD window after it exits. The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization migrations first, then Identity, then Navigation; seeds organization reference data; creates the System Administrator role with all 22 initial permission codes and assigns it to `ADMINISTRATOR` with `Organization` scope. This account has no employee link. It then seeds the Navigation `Workspace` and `Administration` sections and their 11 default menu items, including the protected system menu items (Dashboard, Administration group and Menu Items).
 
-Rerunning setup applies pending migrations and restores missing initial grants. It preserves existing passwords and additional grants. An interrupted first run can leave the schema and grants ready before the account exists. Rerun setup to finish.
+Rerunning setup applies pending migrations, restores missing initial permissions/grants and missing seeded Navigation sections or items, and preserves existing passwords, additional grants and menu customizations. An interrupted first run can leave the schema and grants ready before the account exists. Rerun setup to finish.
 
 | Setup mode | Windows CMD command |
 | --- | --- |
-| Interactive administrator creation | `SetupAdministrator.cmd` |
-| Unattended setup with a securely injected `HRIS_ADMIN_PASSWORD` | `dotnet run --project src\HrisSys.DatabaseSetup` |
-| Migrations and reference data, skipping administrator creation | `dotnet run --project src\HrisSys.DatabaseSetup -- --reference-only` |
+| Full setup, including first administrator creation (`HRIS_ADMIN_PASSWORD` required only when the administrator does not exist) | `dotnet run --project src\HrisSys.DatabaseSetup` or `SetupAdministrator.cmd` with `HRIS_ADMIN_PASSWORD` set |
+| Migrations, reference data, Identity permission registry and Navigation menu sync, skipping administrator creation | `dotnet run --project src\HrisSys.DatabaseSetup -- --reference-only` |
+
+`--reference-only` is intended for an existing database whose administrator already exists. It prints `Identity registry and administrator role synchronized.` followed by `Navigation menus synchronized.`.
 
 Continue with [Run an initialized checkout](#run-an-initialized-checkout).
 
@@ -104,7 +107,7 @@ dotnet build HrisSys.slnx -c Release
 dotnet test HrisSys.slnx -c Release --no-build --filter Category!=SqlServer
 ```
 
-Unit, architecture, in-memory API and persistence tests can run without SQL Server. To include the [live SQL integration test](tests/HrisSys.IntegrationTests/SqlServerTests.cs), first initialize a local development database. The test uses a fixed `localhost/HrisSysDb` connection and rolls back its transaction. Changing the API connection does not redirect this test. Keep production data off this test target.
+Unit, architecture, in-memory API and persistence tests can run without SQL Server. The four SQL Server integration tests (`Category=SqlServer`, covering Identity and Navigation) create and delete disposable LocalDB databases under `(localdb)\MSSQLLocalDB`. They do not touch `HrisSysDb`.
 
 ```cmd
 dotnet test HrisSys.slnx -c Release --no-build
@@ -117,9 +120,12 @@ Install the EF 10 CLI once if missing with `dotnet tool install --global dotnet-
 ```cmd
 dotnet ef migrations has-pending-model-changes -c OrganizationDbContext -p src\Modules\Organization\Organization.Infrastructure -s src\HrisSys.Api
 dotnet ef migrations has-pending-model-changes -c IdentityDbContext -p src\Modules\Identity\Identity.Infrastructure -s src\HrisSys.Api
+dotnet ef migrations has-pending-model-changes -c NavigationDbContext -p src\Modules\Navigation\Navigation.Infrastructure -s src\HrisSys.Api
 ```
 
-Keep migrations and snapshots in the owning Infrastructure project's `Persistence/Migrations` folder. Review generated SQL, data transformations and the cross-schema employee foreign key before applying changes.
+Expected: each command reports `No changes have been made to the model since the last migration.`
+
+Keep migrations and snapshots in the owning Infrastructure project's `Persistence/Migrations` folder. Review generated SQL, data transformations and the cross-schema employee foreign key before applying changes. Navigation owns the separate `Navigation` SQL schema and has no cross-context foreign keys.
 
 ## Deployment
 
@@ -141,7 +147,7 @@ Run `dotnet HrisSys.DatabaseSetup.dll` from the deployed setup directory after c
 
 ## Architecture
 
-Open `HrisSys.slnx` to browse the 20 modules under `src/Modules`. Organization and Identity are active. The other 18 are buildable project scaffolds with no API registrations, business operations or migrations.
+Open `HrisSys.slnx` to browse the 21 modules under `src/Modules`. Organization, Identity and Navigation are active. The other 18 are buildable project scaffolds with no API registrations, business operations or migrations.
 
 ```text
 src/
@@ -151,6 +157,7 @@ src/
   Modules/
     Organization/
     Identity/
+    Navigation/
     Recruitment/
     Timekeeping/
     Scheduling/
@@ -174,7 +181,9 @@ tests/
 
 Each module owns four .NET 10 projects. Domain holds business rules. Application references Domain and defines use cases and contracts. Infrastructure references Application and Domain to implement persistence and integrations. Presentation references Application for HTTP endpoints. Keep cross-module adapters in the API host.
 
-[Program.cs](src/HrisSys.Api/Program.cs) registers modules, controller assemblies and authentication. Identity and Organization have independent EF contexts and SQL schemas in the same database. The [employee adapter](src/HrisSys.Api/Integrations/EmployeeDirectory.cs) supplies employment eligibility and current department data to Identity.
+[Program.cs](src/HrisSys.Api/Program.cs) registers modules, controller assemblies and authentication. Organization, Identity and Navigation have independent EF contexts and SQL schemas in the same database. The [employee adapter](src/HrisSys.Api/Integrations/EmployeeDirectory.cs) supplies employment eligibility and current department data to Identity. The [Navigation identity adapter](src/HrisSys.Api/Integrations/NavigationIdentityDirectory.cs) supplies the current actor, permissions and role previews from Identity's access directory without a Navigation-to-Identity project reference.
+
+Navigation owns its sections, items, permission links and append-only audit log in the `Navigation` schema. It does not query another module's `DbContext`, and no other module queries `NavigationDbContext` for business rules. Internal menu routes are validated against `NavigationRouteCatalog.Routes`; new frontend pages must be added there before they can be assigned to a menu item.
 
 ## API reference
 
@@ -197,7 +206,7 @@ Each module owns four .NET 10 projects. Domain holds business rules. Application
 | GET /api/permissions | permissions.read | |
 | POST /api/permissions | permissions.manage | name containing a dotted code |
 
-Assignments replace the entire set. An empty array clears it. Treat `roles.manage` as privileged because it can grant administrative access. The bootstrap account must stay active and retain its administrator role, which must keep all 13 initial permissions. New permission codes take effect wherever a backend action requires the corresponding policy.
+Assignments replace the entire set. An empty array clears it. Treat `roles.manage` as privileged because it can grant administrative access. The bootstrap account must stay active and retain its administrator role, which must keep all 22 initial permissions (including the five `navigation.*` permissions). New permission codes take effect wherever a backend action requires the corresponding policy.
 
 ### Organization
 
@@ -217,7 +226,43 @@ The default departments are Administration and Human Resources. The positions ar
 3. Send the latest base64 rowVersion from GET with updates, user role replacements and employee archival. Reload after a 409 conflict. PUT replaces the supplied resource. Employee updates invalidate linked sessions. Archived employees are excluded unless includeArchived=true. The employees.private permission controls birth date, nationality, sex and civil status.
 4. Linked accounts cannot sign in before the current employment start, from the separation date onward (UTC), with Separated status, or after archival. Active and On Leave permit access. The independent bootstrap account cannot be linked to an employee.
 
-Both schemas contain AuditLogs with UTC timestamps, actor when known, action, record keys and modified field names. Identity also records authentication events. Audit entries exclude credential and HR field values.
+### Navigation
+
+Navigation stores menu sections and items in the `Navigation` schema and serves the portal's database-driven sidebar and breadcrumbs. The initial seed creates two sections and 11 items:
+
+- `Workspace`: Dashboard, Employees, Departments and Positions.
+- `Administration`: an `Administration` group containing Users, Roles, Permissions, Service accounts, Audit log and Menu Items.
+
+All endpoints start with `/api/navigation`.
+
+| Endpoint | Permission | Purpose |
+| --- | --- | --- |
+| GET /tree | Any authenticated user | Current user's active sections and visible items. Groups with no visible children are omitted. |
+| GET /sections | navigation.menus.read | List all sections with item counts. |
+| POST /sections | navigation.sections.manage | Create a section (`code`, `label`, `description`, `sortOrder`, `isActive`). |
+| PUT /sections/{id} | navigation.sections.manage | Replace a section; include its base64 `rowVersion`. |
+| DELETE /sections/{id} | navigation.sections.manage | Delete an empty section only. |
+| POST /sections/reorder | navigation.sections.manage | `sectionIds` must list every section once; applied atomically. |
+| GET /items | navigation.menus.read | List all items with permission codes and row versions. |
+| POST /items | navigation.menus.manage | Create an item. |
+| PUT /items/{id} | navigation.menus.manage | Replace an item; include its base64 `rowVersion`. |
+| DELETE /items/{id} | navigation.menus.manage | Delete a non-system item that has no children. |
+| POST /items/reorder | navigation.menus.manage | `items` must list every item once as `{ id, menuSectionId, parentMenuItemId, sortOrder }`; applied atomically. |
+| GET /options | navigation.menus.read | Active permissions, active roles and allowed internal routes for editor pickers. |
+| POST /preview | navigation.preview.read | `roleIds` selects active roles; returns their combined permission codes and the resulting menu tree. |
+| GET /audit | navigation.audit.read | Paged append-only audit history; query filters `entityType`, `action`, `search`, `page` and `pageSize`. |
+
+Item requests carry `code`, `label`, `description`, `menuSectionId`, optional `parentMenuItemId`, PascalCase Lucide `icon`, `menuType` (`1` Group, `2` InternalLink, `3` ExternalLink), `route` or `externalUrl`, `permissionMatchMode` (`1` All, `2` Any), `permissions` (active permission codes), `sortOrder`, `isActive`, `isVisible`, `isSearchable` and `openInNewTab`. An item with no permissions is shown to any signed-in user; `All` requires every assigned permission and `Any` requires at least one. Only active, visible items in active sections appear in the tree.
+
+Rules enforced by `NavigationService`:
+
+- Internal routes must be registered in `NavigationRouteCatalog.Routes`: `/dashboard`, `/account`, `/users`, `/identity/roles`, `/identity/permissions`, `/identity/service-accounts`, `/identity/audit`, `/organization/employees`, `/organization/departments`, `/organization/positions` and `/navigation/menus`.
+- External links must be absolute HTTPS URLs without user info or loopback hosts. Only group items may be parents; parents must be in the same section and cycles are rejected.
+- The seeded system items (`Dashboard`, the `Administration` group and `Menu Items`) cannot change code, menu type or internal route, cannot be deactivated, hidden or deleted, and must remain in an active section under an active and visible group parent. A section containing a system item cannot be deactivated. Sections and items with children cannot be deleted until their children are moved or removed.
+- Writes validate row versions and reject stale updates with `409`. Section and item creates, updates, deletes, reorders and cross-section moves append audit snapshots with the acting user and correlation ID. `NavigationDbContext` rejects edits or deletes of audit rows.
+- Navigation seeding is idempotent: rerunning setup restores missing seeded sections/items but leaves existing labels, permissions, ordering and other customizations unchanged.
+
+Both Organization and Identity contain AuditLogs with UTC timestamps, actor when known, action, record keys and modified field names. Identity also records authentication events. Navigation keeps its own append-only `NavigationAuditLogs` table. Audit entries exclude credential and HR field values.
 
 ## Troubleshooting
 
