@@ -37,6 +37,17 @@ public sealed class IdentitySeeder(IdentityDbContext db, IPasswordService passwo
         await db.SaveChangesAsync(ct);
     }
 
+    // Connect the default administrator account to the seeded employee record.
+    // An employee link set through administration is preserved.
+    public async Task LinkAdministratorEmployeeAsync(Guid employeeId, CancellationToken ct = default)
+    {
+        var admin = await db.Users.Include(u => u.Credential)
+            .SingleOrDefaultAsync(u => u.Id == AdministrationService.AdministratorId, ct);
+        if (admin is null || admin.EmployeeId.HasValue) return;
+        admin.Configure(employeeId, admin.Email, admin.Credential?.MustChangePassword == true);
+        await db.SaveChangesAsync(ct);
+    }
+
     private static void AssignToAdministratorRole(User user, Role role)
     {
         var assignment = new UserRole { RoleId = role.Id, Role = role, UserId = user.Id };

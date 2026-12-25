@@ -17,6 +17,10 @@ public sealed class OrganizationTests
         await seed.SeedAsync();
         await seed.SeedAsync();
         Assert.Equal(2, await db.Departments.CountAsync());
+        var defaultEmployee = await db.Employees.SingleAsync();
+        Assert.Equal(OrganizationSeeder.DefaultEmployeeId, defaultEmployee.Id);
+        Assert.Equal("ADMIN-001", defaultEmployee.EmployeeNumber);
+        Assert.False(defaultEmployee.IsArchived);
         var service = new EmployeeService(new OrganizationRepository(db));
         var department = await db.Departments.FirstAsync();
         var position = await db.Positions.FirstAsync();
@@ -32,8 +36,10 @@ public sealed class OrganizationTests
         await Assert.ThrowsAsync<ArgumentException>(() => service.SaveAsync(null, Input("invalid", start: 2019), default));
         var manager = await service.SaveAsync(null, Input("m"), default);
         var report = await service.SaveAsync(null, Input("r", manager.Id), default);
+        var created = (await service.ListAsync(false, true, default))
+            .Where(e => e.Id != OrganizationSeeder.DefaultEmployeeId).ToArray();
+        Assert.All(created, e => Assert.NotNull(e.DateOfBirth));
         Assert.All(await service.ListAsync(false, false, default), e => Assert.Null(e.DateOfBirth));
-        Assert.All(await service.ListAsync(false, true, default), e => Assert.NotNull(e.DateOfBirth));
         await Assert.ThrowsAsync<ArgumentException>(() => service.SaveAsync(manager.Id, Input("m", report.Id), default));
     }
 }

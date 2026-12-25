@@ -5,6 +5,8 @@ namespace Organization.Infrastructure.Persistence;
 
 public sealed class OrganizationSeeder(OrganizationDbContext db)
 {
+    public static readonly Guid DefaultEmployeeId = new("566f4400-022d-407a-b907-000000000100");
+
     public async Task SeedAsync(CancellationToken ct = default)
     {
         await EnsureAsync(new Department { Id = new Guid("566f4400-022d-407a-b907-000000000000"), Name = "Human Resources" }, ct);
@@ -22,6 +24,27 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
         await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000051"), Name = "Retirement" }, ct);
         await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000052"), Name = "End of Contract" }, ct);
         await db.SaveChangesAsync(ct);
+
+        if (!await db.Employees.AnyAsync(e => e.Id == DefaultEmployeeId, ct))
+        {
+            var employee = new Employee
+            {
+                Id = DefaultEmployeeId,
+                EmployeeNumber = "ADMIN-001",
+                FirstName = "System",
+                LastName = "Administrator",
+                DepartmentId = new Guid("566f4400-022d-407a-b907-000000000001"),
+                PositionId = new Guid("566f4400-022d-407a-b907-000000000011"),
+                EmploymentTypeId = new Guid("566f4400-022d-407a-b907-000000000020"),
+                EmploymentStatusId = new Guid("566f4400-022d-407a-b907-000000000030"),
+                WorkLocationId = new Guid("566f4400-022d-407a-b907-000000000040"),
+                OriginalHireDate = new DateOnly(2020, 1, 1),
+                CurrentEmploymentStartDate = new DateOnly(2020, 1, 1)
+            };
+            employee.Validate();
+            db.Employees.Add(employee);
+            await db.SaveChangesAsync(ct);
+        }
     }
 
     private async Task EnsureAsync<T>(T entity, CancellationToken ct) where T : class

@@ -26,12 +26,14 @@ var seeder = new IdentitySeeder(identity, new PasswordService(settings));
 if (args.Contains("--reference-only"))
 {
     await seeder.SeedGrantsAsync();
+    await seeder.LinkAdministratorEmployeeAsync(OrganizationSeeder.DefaultEmployeeId);
     await new NavigationSeeder(navigation).SeedAsync();
     Console.WriteLine("Identity registry and administrator role synchronized.");
     Console.WriteLine("Navigation menus synchronized.");
     return;
 }
 await seeder.SeedAsync(Environment.GetEnvironmentVariable("HRIS_ADMIN_PASSWORD"));
+await seeder.LinkAdministratorEmployeeAsync(OrganizationSeeder.DefaultEmployeeId);
 await new NavigationSeeder(navigation).SeedAsync();
 Console.WriteLine("Navigation menus initialized.");
 Console.WriteLine("Identity initialization complete.");

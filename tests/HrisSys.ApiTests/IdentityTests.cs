@@ -131,7 +131,7 @@ public sealed class IdentityTests : WebApplicationFactory<Program>
         Assert.Equal(HttpStatusCode.Unauthorized, (await member.GetAsync("/api/users/me")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await member.PostAsJsonAsync("/api/users/login",
             new { username = "member", password })).StatusCode);
-        Assert.Empty((await admin.GetFromJsonAsync<EmployeeResponse[]>(path + "employees"))!);
+        Assert.DoesNotContain((await admin.GetFromJsonAsync<EmployeeResponse[]>(path + "employees"))!, e => e.Id == employee.Id);
     }
 
     [Fact]

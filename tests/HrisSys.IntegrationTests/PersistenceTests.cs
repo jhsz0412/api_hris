@@ -139,6 +139,32 @@ public sealed class PersistenceTests
     }
 
     [Fact]
+    public async Task EmployeeLinkConnectsAdministratorWithoutChangingCredential()
+    {
+        var options = new DbContextOptionsBuilder<IdentityDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options;
+        var passwords = new PasswordService();
+        var password = Guid.NewGuid().ToString();
+        await using var db = new IdentityDbContext(options);
+        var seed = new IdentitySeeder(db, passwords);
+        await seed.SeedAsync(password);
+        var employeeId = Guid.NewGuid();
+
+        await seed.LinkAdministratorEmployeeAsync(employeeId);
+
+        db.ChangeTracker.Clear();
+        var admin = await db.Users.Include(u => u.Credential)
+            .SingleAsync(u => u.Id == AdministrationService.AdministratorId);
+        Assert.Equal(employeeId, admin.EmployeeId);
+        Assert.True(passwords.Verify(admin.Credential!.PasswordHash, password));
+
+        var otherEmployeeId = Guid.NewGuid();
+        await seed.LinkAdministratorEmployeeAsync(otherEmployeeId);
+        db.ChangeTracker.Clear();
+        var unchanged = await db.Users.SingleAsync(u => u.Id == AdministrationService.AdministratorId);
+        Assert.Equal(employeeId, unchanged.EmployeeId);
+    }
+
+    [Fact]
     public void SqlServerMigrationMatchesModelAndProducesIdempotentSql()
     {
         using var db = new IdentityDbContext(new DbContextOptionsBuilder<IdentityDbContext>()
