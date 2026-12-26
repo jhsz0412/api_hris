@@ -156,6 +156,10 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
     public async Task<Employee> GetAsync(Guid id, CancellationToken ct) =>
         await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct) ?? throw new KeyNotFoundException();
 
+    public async Task<Employee> GetScopedAsync(Guid id, EmployeeReadScope scope, CancellationToken ct) =>
+        await ApplyEmployeeReadScope(db.Employees, scope).SingleOrDefaultAsync(e => e.Id == id, ct)
+        ?? throw new KeyNotFoundException();
+
     public async Task<Guid?> SupervisorAsync(Guid id, CancellationToken ct)
     {
         var supervisor = await db.Employees.Where(e => e.Id == id && !e.IsArchived)
@@ -249,6 +253,139 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
             throw;
         }
         return (await DescribeEmployeesAsync([employee], true, ct))[0];
+    }
+
+    public async Task<EmployeeProfileResponse?> EmployeeProfileReadAsync(Guid employeeId, bool includeIdentifiers,
+        EmployeeReadScope scope, CancellationToken ct)
+    {
+        var visible = await ApplyEmployeeReadScope(db.Employees.AsNoTracking(), scope)
+            .Where(e => e.Id == employeeId)
+            .Select(e => new { e.Id, e.IsArchived })
+            .SingleOrDefaultAsync(ct);
+        if (visible is null) return null;
+
+        var personal = await db.EmployeePersonalInformations.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.EmployeeId == employeeId, ct);
+        var contact = await db.EmployeeContactInformations.AsNoTracking()
+            .SingleOrDefaultAsync(x => x.EmployeeId == employeeId, ct);
+        var addresses = await db.EmployeeAddresses.AsNoTracking()
+            .Where(x => x.EmployeeId == employeeId)
+            .OrderBy(x => x.AddressType).ThenBy(x => x.Id)
+            .ToListAsync(ct);
+        var emergencyContacts = await db.EmployeeEmergencyContacts.AsNoTracking()
+            .Where(x => x.EmployeeId == employeeId)
+            .OrderBy(x => x.FullName).ThenBy(x => x.Id)
+            .ToListAsync(ct);
+        var familyMembers = await db.EmployeeFamilyMembers.AsNoTracking()
+            .Where(x => x.EmployeeId == employeeId)
+            .OrderBy(x => x.Relationship).ThenBy(x => x.FullName).ThenBy(x => x.Id)
+            .ToListAsync(ct);
+        var identifications = await db.EmployeeGovernmentIdentifications.AsNoTracking()
+            .Where(x => x.EmployeeId == employeeId)
+            .OrderBy(x => x.IdType).ThenBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)
+            .ToListAsync(ct);
+
+        return new EmployeeProfileResponse(
+            employeeId, visible.IsArchived, !includeIdentifiers,
+            personal is null ? null : EmployeePersonalInformationResponse.From(personal),
+            contact is null ? null : EmployeeContactInformationResponse.From(contact),
+            addresses.Select(EmployeeAddressResponse.From).ToArray(),
+            emergencyContacts.Select(EmployeeEmergencyContactResponse.From).ToArray(),
+            familyMembers.Select(EmployeeFamilyMemberResponse.From).ToArray(),
+            identifications.Select(x => EmployeeGovernmentIdentificationResponse.From(x, includeIdentifiers)).ToArray());
+    }
+
+    public Task<EmployeePersonalInformation?> GetPersonalInformationAsync(Guid employeeId, CancellationToken ct) =>
+        db.EmployeePersonalInformations.SingleOrDefaultAsync(x => x.EmployeeId == employeeId, ct);
+
+    public Task<EmployeeContactInformation?> GetContactInformationAsync(Guid employeeId, CancellationToken ct) =>
+        db.EmployeeContactInformations.SingleOrDefaultAsync(x => x.EmployeeId == employeeId, ct);
+
+    public Task<EmployeeAddress?> GetEmployeeAddressAsync(Guid employeeId, Guid id, CancellationToken ct) =>
+        db.EmployeeAddresses.SingleOrDefaultAsync(x => x.EmployeeId == employeeId && x.Id == id, ct);
+
+    public Task<EmployeeEmergencyContact?> GetEmployeeEmergencyContactAsync(Guid employeeId, Guid id,
+        CancellationToken ct) =>
+        db.EmployeeEmergencyContacts.SingleOrDefaultAsync(x => x.EmployeeId == employeeId && x.Id == id, ct);
+
+    public Task<EmployeeFamilyMember?> GetEmployeeFamilyMemberAsync(Guid employeeId, Guid id, CancellationToken ct) =>
+        db.EmployeeFamilyMembers.SingleOrDefaultAsync(x => x.EmployeeId == employeeId && x.Id == id, ct);
+
+    public Task<EmployeeGovernmentIdentification?> GetEmployeeGovernmentIdentificationAsync(Guid employeeId, Guid id,
+        CancellationToken ct) =>
+        db.EmployeeGovernmentIdentifications.SingleOrDefaultAsync(x => x.EmployeeId == employeeId && x.Id == id, ct);
+
+    public Task<bool> EmployeeAddressTypeExistsAsync(Guid employeeId, string addressType, Guid? exceptId,
+        CancellationToken ct) =>
+        db.EmployeeAddresses.AnyAsync(x => x.EmployeeId == employeeId && x.AddressType == addressType &&
+            (exceptId == null || x.Id != exceptId), ct);
+
+    public Task<bool> EmployeeSpouseExistsAsync(Guid employeeId, Guid? exceptId, CancellationToken ct) =>
+        db.EmployeeFamilyMembers.AnyAsync(x => x.EmployeeId == employeeId && x.Relationship == "Spouse" &&
+            (exceptId == null || x.Id != exceptId), ct);
+
+    public Task<bool> EmployeeGovernmentIdentificationExistsAsync(Guid employeeId, string idType, string number,
+        Guid? exceptId, CancellationToken ct) =>
+        db.EmployeeGovernmentIdentifications.AnyAsync(x => x.EmployeeId == employeeId && x.IdType == idType &&
+            (idType == "Other" ? x.Number == number : true) &&
+            (exceptId == null || x.Id != exceptId), ct);
+
+    public void AddPersonalInformation(EmployeePersonalInformation information) =>
+        db.EmployeePersonalInformations.Add(information);
+
+    public void AddContactInformation(EmployeeContactInformation information) =>
+        db.EmployeeContactInformations.Add(information);
+
+    public void AddEmployeeAddress(EmployeeAddress address) => db.EmployeeAddresses.Add(address);
+
+    public void AddEmployeeEmergencyContact(EmployeeEmergencyContact contact) =>
+        db.EmployeeEmergencyContacts.Add(contact);
+
+    public void AddEmployeeFamilyMember(EmployeeFamilyMember member) => db.EmployeeFamilyMembers.Add(member);
+
+    public void AddEmployeeGovernmentIdentification(EmployeeGovernmentIdentification identification) =>
+        db.EmployeeGovernmentIdentifications.Add(identification);
+
+    public void RemoveEmployeeAddress(EmployeeAddress address) => db.EmployeeAddresses.Remove(address);
+
+    public void RemoveEmployeeEmergencyContact(EmployeeEmergencyContact contact) =>
+        db.EmployeeEmergencyContacts.Remove(contact);
+
+    public void RemoveEmployeeFamilyMember(EmployeeFamilyMember member) => db.EmployeeFamilyMembers.Remove(member);
+
+    public void RemoveEmployeeGovernmentIdentification(EmployeeGovernmentIdentification identification) =>
+        db.EmployeeGovernmentIdentifications.Remove(identification);
+
+    public async Task<EmployeeProfileResponse> WriteProfileAsync(Func<Task<Employee>> change, bool includeIdentifiers,
+        CancellationToken ct)
+    {
+        await using var transaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct) : null;
+        Employee employee;
+        try
+        {
+            employee = await change();
+            await db.SaveChangesAsync(ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
+        }
+        catch
+        {
+            if (transaction is not null)
+            {
+                try
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                }
+                catch
+                {
+                    // Preserve the original failure; disposing the transaction also rolls back.
+                }
+            }
+            db.ChangeTracker.Clear();
+            throw;
+        }
+        return await EmployeeProfileReadAsync(employee.Id, includeIdentifiers, EmployeeReadScope.Global, ct)
+            ?? throw new KeyNotFoundException();
     }
 
     private static IQueryable<Employee> ApplyEmployeeReadScope(IQueryable<Employee> query, EmployeeReadScope scope)

@@ -89,6 +89,16 @@ public sealed class EmployeeService(
                         throw new ArgumentException("A new assignment must start after the current assignment start date.");
                 }
                 request.Apply(employee);
+                // Phase 7 personal information is authoritative once the profile record exists;
+                // legacy master columns remain a compatibility mirror for existing consumers.
+                var personal = await repository.GetPersonalInformationAsync(employee.Id, ct);
+                if (personal is not null)
+                {
+                    employee.DateOfBirth = personal.BirthDate;
+                    employee.SexCode = personal.SexCode;
+                    employee.CivilStatusCode = personal.CivilStatusCode;
+                    employee.NationalityCode = personal.Citizenship;
+                }
             }
             else
             {

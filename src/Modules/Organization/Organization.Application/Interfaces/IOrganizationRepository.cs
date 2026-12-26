@@ -24,11 +24,38 @@ public interface IOrganizationRepository
     void AddEmployeeEmploymentHistory(EmployeeEmploymentHistory history);
     Task<bool> EmployeeNumberExistsAsync(string normalizedEmployeeNumber, Guid? exceptId, CancellationToken ct);
     Task<Employee> GetAsync(Guid id, CancellationToken ct);
+    Task<Employee> GetScopedAsync(Guid id, EmployeeReadScope scope, CancellationToken ct);
     Task<Guid?> SupervisorAsync(Guid id, CancellationToken ct);
     Task ValidateReferencesAsync(Employee employee, Guid? originalDepartmentId, Guid? originalPositionId,
         Guid? originalEmploymentTypeId, Guid? originalEmploymentStatusId, CancellationToken ct);
     Task<EmployeeResponse> WriteAsync(Func<Task<Employee>> change, CancellationToken ct);
     void Add(Employee employee);
+
+    Task<EmployeeProfileResponse?> EmployeeProfileReadAsync(Guid employeeId, bool includeIdentifiers,
+        EmployeeReadScope scope, CancellationToken ct);
+    Task<EmployeePersonalInformation?> GetPersonalInformationAsync(Guid employeeId, CancellationToken ct);
+    Task<EmployeeContactInformation?> GetContactInformationAsync(Guid employeeId, CancellationToken ct);
+    Task<EmployeeAddress?> GetEmployeeAddressAsync(Guid employeeId, Guid id, CancellationToken ct);
+    Task<EmployeeEmergencyContact?> GetEmployeeEmergencyContactAsync(Guid employeeId, Guid id, CancellationToken ct);
+    Task<EmployeeFamilyMember?> GetEmployeeFamilyMemberAsync(Guid employeeId, Guid id, CancellationToken ct);
+    Task<EmployeeGovernmentIdentification?> GetEmployeeGovernmentIdentificationAsync(Guid employeeId, Guid id,
+        CancellationToken ct);
+    Task<bool> EmployeeAddressTypeExistsAsync(Guid employeeId, string addressType, Guid? exceptId, CancellationToken ct);
+    Task<bool> EmployeeSpouseExistsAsync(Guid employeeId, Guid? exceptId, CancellationToken ct);
+    Task<bool> EmployeeGovernmentIdentificationExistsAsync(Guid employeeId, string idType, string number,
+        Guid? exceptId, CancellationToken ct);
+    void AddPersonalInformation(EmployeePersonalInformation information);
+    void AddContactInformation(EmployeeContactInformation information);
+    void AddEmployeeAddress(EmployeeAddress address);
+    void AddEmployeeEmergencyContact(EmployeeEmergencyContact contact);
+    void AddEmployeeFamilyMember(EmployeeFamilyMember member);
+    void AddEmployeeGovernmentIdentification(EmployeeGovernmentIdentification identification);
+    void RemoveEmployeeAddress(EmployeeAddress address);
+    void RemoveEmployeeEmergencyContact(EmployeeEmergencyContact contact);
+    void RemoveEmployeeFamilyMember(EmployeeFamilyMember member);
+    void RemoveEmployeeGovernmentIdentification(EmployeeGovernmentIdentification identification);
+    Task<EmployeeProfileResponse> WriteProfileAsync(Func<Task<Employee>> change, bool includeIdentifiers,
+        CancellationToken ct);
 
     Task<List<DepartmentResponse>> DepartmentsAsync(CancellationToken ct);
     Task<DepartmentResponse> GetDepartmentAsync(Guid id, CancellationToken ct);

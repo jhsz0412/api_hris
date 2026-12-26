@@ -14,7 +14,7 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
         ["identity.users.read", "identity.users.manage", "identity.roles.read", "identity.roles.manage",
          "identity.permissions.read", "identity.permissions.manage", "identity.grants.manage", "identity.sessions.manage",
          "identity.audit.read", "identity.audit.manage", "identity.mfa.manage", "identity.services.manage", "employees.read", "employees.manage",
-         "employees.private", "departments.read", "departments.manage", "positions.read", "positions.manage",
+         "employees.private", "employees.identifiers.read", "departments.read", "departments.manage", "positions.read", "positions.manage",
          "employment.read", "employment.manage",
          "navigation.menus.read", "navigation.menus.manage", "navigation.sections.manage",
          "navigation.preview.read", "navigation.audit.read"];

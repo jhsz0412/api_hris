@@ -15,6 +15,7 @@ public static class DependencyInjection
         services.AddDbContext<OrganizationDbContext>(o => o.UseSqlServer(config.GetConnectionString("HrisSys")));
         services.AddScoped<IOrganizationRepository, OrganizationRepository>();
         services.AddScoped<EmployeeService>();
+        services.AddScoped<EmployeeProfileService>();
         services.AddScoped<DepartmentService>();
         services.AddScoped<PositionService>();
         services.AddScoped<DepartmentPositionService>();
