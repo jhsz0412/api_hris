@@ -331,6 +331,149 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
             references.Select(EmployeeReferenceResponse.From).ToArray());
     }
 
+    public async Task<EmployeeCompletenessResponse?> EmployeeCompletenessReadAsync(Guid employeeId, bool privateAccess,
+        EmployeeReadScope scope, CancellationToken ct)
+    {
+        var employee = await ApplyEmployeeReadScope(db.Employees.AsNoTracking(), scope)
+            .Where(e => e.Id == employeeId)
+            .Select(e => new
+            {
+                e.Id,
+                e.EmployeeNumber,
+                e.FirstName,
+                e.LastName,
+                e.DepartmentId,
+                e.PositionId,
+                e.EmploymentTypeId,
+                e.EmploymentStatusId,
+                e.OriginalHireDate,
+                e.CurrentEmploymentStartDate,
+            })
+            .SingleOrDefaultAsync(ct);
+        if (employee is null) return null;
+
+        var sections = new List<EmployeeCompletenessSectionResponse>();
+
+        // 1. Personal information (requires employees.private)
+        if (privateAccess)
+        {
+            var personalMissing = new List<string>();
+            var hasPersonal = await db.EmployeePersonalInformations.AsNoTracking()
+                .AnyAsync(x => x.EmployeeId == employeeId && !string.IsNullOrEmpty(x.SexCode), ct);
+            if (!hasPersonal) personalMissing.Add("Personal information (birth date and sex)");
+
+            var hasContact = await db.EmployeeContactInformations.AsNoTracking()
+                .AnyAsync(x => x.EmployeeId == employeeId &&
+                    (!string.IsNullOrEmpty(x.PersonalEmail) ||
+                     !string.IsNullOrEmpty(x.MobileNumber) ||
+                     !string.IsNullOrEmpty(x.TelephoneNumber)), ct);
+            if (!hasContact) personalMissing.Add("Contact information (email or phone)");
+
+            var hasAddress = await db.EmployeeAddresses.AsNoTracking()
+                .AnyAsync(x => x.EmployeeId == employeeId, ct);
+            if (!hasAddress) personalMissing.Add("At least one address");
+
+            var hasEmergency = await db.EmployeeEmergencyContacts.AsNoTracking()
+                .AnyAsync(x => x.EmployeeId == employeeId, ct);
+            if (!hasEmergency) personalMissing.Add("Emergency contact");
+
+            var hasGovId = await db.EmployeeGovernmentIdentifications.AsNoTracking()
+                .AnyAsync(x => x.EmployeeId == employeeId, ct);
+            if (!hasGovId) personalMissing.Add("Government identification");
+
+            const int personalRequired = 5;
+            var personalCompleted = personalRequired - personalMissing.Count;
+            sections.Add(new EmployeeCompletenessSectionResponse(
+                "personal",
+                "Personal information",
+                personalMissing.Count == 0,
+                personalCompleted,
+                personalRequired,
+                personalMissing.ToArray()));
+        }
+
+        // 2. Employment information (always visible with employees.read)
+        var employmentMissing = new List<string>();
+        var hasMaster = !string.IsNullOrWhiteSpace(employee.EmployeeNumber)
+            && !string.IsNullOrWhiteSpace(employee.FirstName)
+            && !string.IsNullOrWhiteSpace(employee.LastName)
+            && employee.DepartmentId != Guid.Empty
+            && employee.PositionId != Guid.Empty
+            && employee.EmploymentTypeId != Guid.Empty
+            && employee.EmploymentStatusId != Guid.Empty
+            && employee.OriginalHireDate != default
+            && employee.CurrentEmploymentStartDate != default;
+        if (!hasMaster) employmentMissing.Add("Master employment details");
+
+        var hasAssignment = await db.EmployeeAssignments.AsNoTracking()
+            .AnyAsync(a => a.EmployeeId == employeeId && a.EffectiveTo == null, ct);
+        if (!hasAssignment) employmentMissing.Add("Active assignment record");
+
+        const int employmentRequired = 2;
+        var employmentCompleted = employmentRequired - employmentMissing.Count;
+        sections.Add(new EmployeeCompletenessSectionResponse(
+            "employment",
+            "Employment information",
+            employmentMissing.Count == 0,
+            employmentCompleted,
+            employmentRequired,
+            employmentMissing.ToArray()));
+
+        // 3. Supporting documents (requires employees.private)
+        if (privateAccess)
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var requiredDocTypes = await db.EmployeeDocumentTypes.AsNoTracking()
+                .Where(t => t.IsActive && t.IsRequired)
+                .OrderBy(t => t.SortOrder).ThenBy(t => t.Name)
+                .Select(t => new { t.Id, t.Name })
+                .ToListAsync(ct);
+
+            if (requiredDocTypes.Count == 0)
+            {
+                sections.Add(new EmployeeCompletenessSectionResponse(
+                    "documents",
+                    "Supporting documents",
+                    true,
+                    0,
+                    0,
+                    []));
+            }
+            else
+            {
+                var presentTypeIds = await db.EmployeeDocuments.AsNoTracking()
+                    .Where(d => d.EmployeeId == employeeId
+                        && d.Status == EmployeeDocumentStatus.Active
+                        && (!d.ExpirationDate.HasValue || d.ExpirationDate.Value >= today))
+                    .Select(d => d.DocumentTypeId)
+                    .Distinct()
+                    .ToListAsync(ct);
+                var presentSet = presentTypeIds.ToHashSet();
+                var docMissing = requiredDocTypes
+                    .Where(t => !presentSet.Contains(t.Id))
+                    .Select(t => t.Name)
+                    .ToArray();
+                var docRequired = requiredDocTypes.Count;
+                var docCompleted = docRequired - docMissing.Length;
+                sections.Add(new EmployeeCompletenessSectionResponse(
+                    "documents",
+                    "Supporting documents",
+                    docMissing.Length == 0,
+                    docCompleted,
+                    docRequired,
+                    docMissing));
+            }
+        }
+
+        var totalRequired = sections.Sum(s => s.RequiredCount);
+        var totalCompleted = sections.Sum(s => s.CompletedCount);
+        var percentage = totalRequired == 0
+            ? 100
+            : (int)Math.Round(totalCompleted * 100.0 / totalRequired, MidpointRounding.AwayFromZero);
+
+        return new EmployeeCompletenessResponse(employeeId, percentage, privateAccess, sections.ToArray());
+    }
+
     public Task<EmployeePersonalInformation?> GetPersonalInformationAsync(Guid employeeId, CancellationToken ct) =>
         db.EmployeePersonalInformations.SingleOrDefaultAsync(x => x.EmployeeId == employeeId, ct);
 

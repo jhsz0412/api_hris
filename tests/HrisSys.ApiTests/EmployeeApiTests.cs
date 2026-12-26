@@ -493,4 +493,48 @@ public sealed class EmployeeApiTests : WebApplicationFactory<Program>
             Payload("API-DENIED-P", OrganizationSeeder.HrDepartmentId,
                 OrganizationSeeder.HrOfficerPositionId))).StatusCode);
     }
+
+    [Fact]
+    public async Task CompletenessReflectsApplicableSectionsAndPrivatePermission()
+    {
+        using var admin = await StartAsync();
+        var permissions = (await admin.GetFromJsonAsync<PermissionResponse[]>("/api/permissions"))!;
+        var readId = permissions.Single(p => p.Code == "employees.read").Id;
+
+        var employee = await CreateEmployeeAsync(admin, Payload("API-COMP-01",
+            OrganizationSeeder.HrDepartmentId, OrganizationSeeder.HrOfficerPositionId));
+
+        var initial = (await admin.GetFromJsonAsync<EmployeeCompletenessResponse>(
+            $"/api/organization/employees/{employee.Id}/completeness"))!;
+        Assert.True(initial.PrivateAccess);
+        Assert.Contains(initial.Sections, s => s.Key == "employment" && s.IsComplete);
+        Assert.Contains(initial.Sections, s => s.Key == "personal" && !s.IsComplete);
+        Assert.True(initial.Percentage < 100);
+
+        // Add personal & contact information and verify completeness increases.
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync(
+            $"/api/organization/employees/{employee.Id}/personal-information",
+            new { birthDate = "1995-05-10", sexCode = "M" })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.PutAsJsonAsync(
+            $"/api/organization/employees/{employee.Id}/contact-information",
+            new { mobileNumber = "+639171234567" })).StatusCode);
+
+        var updated = (await admin.GetFromJsonAsync<EmployeeCompletenessResponse>(
+            $"/api/organization/employees/{employee.Id}/completeness"))!;
+        Assert.True(updated.Percentage > initial.Percentage);
+
+        // A reader without employees.private only sees non-private employment completeness.
+        var readOnlyUser = await CreateUserAsync(admin, "compreader");
+        var readOnlyRole = await CreateRoleAsync(admin, "EmployeeReadOnly", readId);
+        await AssignRoleAsync(admin, readOnlyUser, readOnlyRole.Id,
+            new { scopeType = ScopeType.Organization });
+        using var readOnlyClient = CreateBrowserClient();
+        await LoginAsync(readOnlyClient, "compreader", password);
+
+        var restricted = (await readOnlyClient.GetFromJsonAsync<EmployeeCompletenessResponse>(
+            $"/api/organization/employees/{employee.Id}/completeness"))!;
+        Assert.False(restricted.PrivateAccess);
+        Assert.Single(restricted.Sections);
+        Assert.Equal("employment", restricted.Sections[0].Key);
+    }
 }

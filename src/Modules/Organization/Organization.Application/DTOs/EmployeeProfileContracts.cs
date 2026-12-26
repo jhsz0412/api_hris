@@ -556,3 +556,17 @@ public sealed record EmployeeProfileResponse(
     EmployeeTrainingResponse[] Trainings,
     EmployeeSkillResponse[] Skills,
     EmployeeReferenceResponse[] References);
+
+public sealed record EmployeeCompletenessSectionResponse(
+    string Key,
+    string Label,
+    bool IsComplete,
+    int CompletedCount,
+    int RequiredCount,
+    string[] MissingItems);
+
+public sealed record EmployeeCompletenessResponse(
+    Guid EmployeeId,
+    int Percentage,
+    bool PrivateAccess,
+    EmployeeCompletenessSectionResponse[] Sections);

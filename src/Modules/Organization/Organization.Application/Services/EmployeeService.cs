@@ -31,6 +31,11 @@ public sealed class EmployeeService(
     public async Task<EmployeeResponse> GetAsync(Guid id, bool privateAccess, CancellationToken ct) =>
         await repository.GetEmployeeReadAsync(id, privateAccess, ReadScope(), ct) ?? throw new KeyNotFoundException();
 
+    public async Task<EmployeeCompletenessResponse> GetCompletenessAsync(Guid id, bool privateAccess,
+        CancellationToken ct) =>
+        await repository.EmployeeCompletenessReadAsync(id, privateAccess, ReadScope(), ct)
+            ?? throw new KeyNotFoundException();
+
     public async Task<List<EmployeeAssignmentResponse>> AssignmentsAsync(Guid employeeId, CancellationToken ct) =>
         await repository.EmployeeAssignmentsReadAsync(employeeId, ReadScope(), ct) ?? throw new KeyNotFoundException();
 
