@@ -284,6 +284,35 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
             .Where(x => x.EmployeeId == employeeId)
             .OrderBy(x => x.IdType).ThenBy(x => x.CreatedAtUtc).ThenBy(x => x.Id)
             .ToListAsync(ct);
+        var education = await db.EmployeeEducations.AsNoTracking()
+            .Where(x => x.EmployeeId == employeeId)
+            .OrderByDescending(x => x.StartDate).ThenBy(x => x.Id)
+            .ToListAsync(ct);
+        var workExperiences = await db.EmployeeWorkExperiences.AsNoTracking()
+            .Where(x => x.EmployeeId == employeeId)
+            .OrderByDescending(x => x.StartDate).ThenBy(x => x.Id)
+            .ToListAsync(ct);
+        var eligibilities = await db.EmployeeEligibilities.AsNoTracking()
+            .Where(x => x.EmployeeId == employeeId)
+            .OrderByDescending(x => x.ExaminationDate).ThenBy(x => x.EligibilityType).ThenBy(x => x.Id)
+            .ToListAsync(ct);
+        var licenses = await db.EmployeeLicenses.AsNoTracking()
+            .Where(x => x.EmployeeId == employeeId)
+            .OrderBy(x => x.ExpirationDate == null).ThenBy(x => x.ExpirationDate)
+            .ThenBy(x => x.LicenseName).ThenBy(x => x.Id)
+            .ToListAsync(ct);
+        var trainings = await db.EmployeeTrainings.AsNoTracking()
+            .Where(x => x.EmployeeId == employeeId)
+            .OrderByDescending(x => x.StartDate).ThenBy(x => x.Id)
+            .ToListAsync(ct);
+        var skills = await db.EmployeeSkills.AsNoTracking()
+            .Where(x => x.EmployeeId == employeeId)
+            .OrderBy(x => x.Category).ThenBy(x => x.SkillName).ThenBy(x => x.Id)
+            .ToListAsync(ct);
+        var references = await db.EmployeeReferences.AsNoTracking()
+            .Where(x => x.EmployeeId == employeeId)
+            .OrderBy(x => x.ReferenceName).ThenBy(x => x.Id)
+            .ToListAsync(ct);
 
         return new EmployeeProfileResponse(
             employeeId, visible.IsArchived, !includeIdentifiers,
@@ -292,7 +321,14 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
             addresses.Select(EmployeeAddressResponse.From).ToArray(),
             emergencyContacts.Select(EmployeeEmergencyContactResponse.From).ToArray(),
             familyMembers.Select(EmployeeFamilyMemberResponse.From).ToArray(),
-            identifications.Select(x => EmployeeGovernmentIdentificationResponse.From(x, includeIdentifiers)).ToArray());
+            identifications.Select(x => EmployeeGovernmentIdentificationResponse.From(x, includeIdentifiers)).ToArray(),
+            education.Select(EmployeeEducationResponse.From).ToArray(),
+            workExperiences.Select(EmployeeWorkExperienceResponse.From).ToArray(),
+            eligibilities.Select(EmployeeEligibilityResponse.From).ToArray(),
+            licenses.Select(EmployeeLicenseResponse.From).ToArray(),
+            trainings.Select(EmployeeTrainingResponse.From).ToArray(),
+            skills.Select(EmployeeSkillResponse.From).ToArray(),
+            references.Select(EmployeeReferenceResponse.From).ToArray());
     }
 
     public Task<EmployeePersonalInformation?> GetPersonalInformationAsync(Guid employeeId, CancellationToken ct) =>
@@ -330,6 +366,38 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
             (idType == "Other" ? x.Number == number : true) &&
             (exceptId == null || x.Id != exceptId), ct);
 
+    public Task<EmployeeEducation?> GetEmployeeEducationAsync(Guid employeeId, Guid id, CancellationToken ct) =>
+        db.EmployeeEducations.SingleOrDefaultAsync(x => x.EmployeeId == employeeId && x.Id == id, ct);
+
+    public Task<EmployeeWorkExperience?> GetEmployeeWorkExperienceAsync(Guid employeeId, Guid id,
+        CancellationToken ct) =>
+        db.EmployeeWorkExperiences.SingleOrDefaultAsync(x => x.EmployeeId == employeeId && x.Id == id, ct);
+
+    public Task<EmployeeEligibility?> GetEmployeeEligibilityAsync(Guid employeeId, Guid id, CancellationToken ct) =>
+        db.EmployeeEligibilities.SingleOrDefaultAsync(x => x.EmployeeId == employeeId && x.Id == id, ct);
+
+    public Task<EmployeeLicense?> GetEmployeeLicenseAsync(Guid employeeId, Guid id, CancellationToken ct) =>
+        db.EmployeeLicenses.SingleOrDefaultAsync(x => x.EmployeeId == employeeId && x.Id == id, ct);
+
+    public Task<EmployeeTraining?> GetEmployeeTrainingAsync(Guid employeeId, Guid id, CancellationToken ct) =>
+        db.EmployeeTrainings.SingleOrDefaultAsync(x => x.EmployeeId == employeeId && x.Id == id, ct);
+
+    public Task<EmployeeSkill?> GetEmployeeSkillAsync(Guid employeeId, Guid id, CancellationToken ct) =>
+        db.EmployeeSkills.SingleOrDefaultAsync(x => x.EmployeeId == employeeId && x.Id == id, ct);
+
+    public Task<EmployeeReference?> GetEmployeeReferenceAsync(Guid employeeId, Guid id, CancellationToken ct) =>
+        db.EmployeeReferences.SingleOrDefaultAsync(x => x.EmployeeId == employeeId && x.Id == id, ct);
+
+    public Task<bool> EmployeeLicenseNumberExistsAsync(Guid employeeId, string licenseNumber, Guid? exceptId,
+        CancellationToken ct) =>
+        db.EmployeeLicenses.AnyAsync(x => x.EmployeeId == employeeId && x.LicenseNumber == licenseNumber &&
+            (exceptId == null || x.Id != exceptId), ct);
+
+    public Task<bool> EmployeeSkillNameExistsAsync(Guid employeeId, string skillName, Guid? exceptId,
+        CancellationToken ct) =>
+        db.EmployeeSkills.AnyAsync(x => x.EmployeeId == employeeId && x.SkillName == skillName &&
+            (exceptId == null || x.Id != exceptId), ct);
+
     public void AddPersonalInformation(EmployeePersonalInformation information) =>
         db.EmployeePersonalInformations.Add(information);
 
@@ -346,6 +414,21 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
     public void AddEmployeeGovernmentIdentification(EmployeeGovernmentIdentification identification) =>
         db.EmployeeGovernmentIdentifications.Add(identification);
 
+    public void AddEmployeeEducation(EmployeeEducation education) => db.EmployeeEducations.Add(education);
+
+    public void AddEmployeeWorkExperience(EmployeeWorkExperience experience) =>
+        db.EmployeeWorkExperiences.Add(experience);
+
+    public void AddEmployeeEligibility(EmployeeEligibility eligibility) => db.EmployeeEligibilities.Add(eligibility);
+
+    public void AddEmployeeLicense(EmployeeLicense license) => db.EmployeeLicenses.Add(license);
+
+    public void AddEmployeeTraining(EmployeeTraining training) => db.EmployeeTrainings.Add(training);
+
+    public void AddEmployeeSkill(EmployeeSkill skill) => db.EmployeeSkills.Add(skill);
+
+    public void AddEmployeeReference(EmployeeReference reference) => db.EmployeeReferences.Add(reference);
+
     public void RemoveEmployeeAddress(EmployeeAddress address) => db.EmployeeAddresses.Remove(address);
 
     public void RemoveEmployeeEmergencyContact(EmployeeEmergencyContact contact) =>
@@ -355,6 +438,21 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
 
     public void RemoveEmployeeGovernmentIdentification(EmployeeGovernmentIdentification identification) =>
         db.EmployeeGovernmentIdentifications.Remove(identification);
+
+    public void RemoveEmployeeEducation(EmployeeEducation education) => db.EmployeeEducations.Remove(education);
+
+    public void RemoveEmployeeWorkExperience(EmployeeWorkExperience experience) =>
+        db.EmployeeWorkExperiences.Remove(experience);
+
+    public void RemoveEmployeeEligibility(EmployeeEligibility eligibility) => db.EmployeeEligibilities.Remove(eligibility);
+
+    public void RemoveEmployeeLicense(EmployeeLicense license) => db.EmployeeLicenses.Remove(license);
+
+    public void RemoveEmployeeTraining(EmployeeTraining training) => db.EmployeeTrainings.Remove(training);
+
+    public void RemoveEmployeeSkill(EmployeeSkill skill) => db.EmployeeSkills.Remove(skill);
+
+    public void RemoveEmployeeReference(EmployeeReference reference) => db.EmployeeReferences.Remove(reference);
 
     public async Task<EmployeeProfileResponse> WriteProfileAsync(Func<Task<Employee>> change, bool includeIdentifiers,
         CancellationToken ct)

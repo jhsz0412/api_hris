@@ -134,6 +134,138 @@ public sealed class EmployeeGovernmentIdentificationRequest
     }
 }
 
+public sealed class EmployeeEducationRequest
+{
+    [MaxLength(100)] public string? EducationLevel { get; init; }
+    [MaxLength(200)] public string? School { get; init; }
+    [MaxLength(200)] public string? Degree { get; init; }
+    public DateOnly? StartDate { get; init; }
+    public DateOnly? EndDate { get; init; }
+    [MaxLength(200)] public string? Honors { get; init; }
+    public byte[]? RowVersion { get; init; }
+
+    public void Apply(EmployeeEducation entity)
+    {
+        entity.EducationLevel = EducationLevel ?? string.Empty;
+        entity.School = School ?? string.Empty;
+        entity.Degree = Degree;
+        entity.StartDate = StartDate ?? default;
+        entity.EndDate = EndDate;
+        entity.Honors = Honors;
+        entity.Validate();
+    }
+}
+
+public sealed class EmployeeWorkExperienceRequest
+{
+    [MaxLength(200)] public string? Employer { get; init; }
+    [MaxLength(200)] public string? Position { get; init; }
+    public DateOnly? StartDate { get; init; }
+    public DateOnly? EndDate { get; init; }
+    [MaxLength(2000)] public string? Responsibilities { get; init; }
+    public byte[]? RowVersion { get; init; }
+
+    public void Apply(EmployeeWorkExperience entity)
+    {
+        entity.Employer = Employer ?? string.Empty;
+        entity.Position = Position ?? string.Empty;
+        entity.StartDate = StartDate ?? default;
+        entity.EndDate = EndDate;
+        entity.Responsibilities = Responsibilities;
+        entity.Validate();
+    }
+}
+
+public sealed class EmployeeEligibilityRequest
+{
+    [MaxLength(200)] public string? EligibilityType { get; init; }
+    [MaxLength(50)] public string? Rating { get; init; }
+    public DateOnly? ExaminationDate { get; init; }
+    [MaxLength(100)] public string? LicenseReference { get; init; }
+    public byte[]? RowVersion { get; init; }
+
+    public void Apply(EmployeeEligibility entity)
+    {
+        entity.EligibilityType = EligibilityType ?? string.Empty;
+        entity.Rating = Rating;
+        entity.ExaminationDate = ExaminationDate ?? default;
+        entity.LicenseReference = LicenseReference;
+        entity.Validate();
+    }
+}
+
+public sealed class EmployeeLicenseRequest
+{
+    [MaxLength(200)] public string? LicenseName { get; init; }
+    [MaxLength(100)] public string? LicenseNumber { get; init; }
+    [MaxLength(200)] public string? IssuingAuthority { get; init; }
+    public DateOnly? IssueDate { get; init; }
+    public DateOnly? ExpirationDate { get; init; }
+    public byte[]? RowVersion { get; init; }
+
+    public void Apply(EmployeeLicense entity)
+    {
+        entity.LicenseName = LicenseName ?? string.Empty;
+        entity.LicenseNumber = LicenseNumber ?? string.Empty;
+        entity.IssuingAuthority = IssuingAuthority ?? string.Empty;
+        entity.IssueDate = IssueDate ?? default;
+        entity.ExpirationDate = ExpirationDate;
+        entity.Validate();
+    }
+}
+
+public sealed class EmployeeTrainingRequest
+{
+    [MaxLength(200)] public string? TrainingTitle { get; init; }
+    [MaxLength(200)] public string? Provider { get; init; }
+    public DateOnly? StartDate { get; init; }
+    public DateOnly? EndDate { get; init; }
+    public decimal? TrainingHours { get; init; }
+    public byte[]? RowVersion { get; init; }
+
+    public void Apply(EmployeeTraining entity)
+    {
+        entity.TrainingTitle = TrainingTitle ?? string.Empty;
+        entity.Provider = Provider ?? string.Empty;
+        entity.StartDate = StartDate ?? default;
+        entity.EndDate = EndDate;
+        entity.TrainingHours = TrainingHours ?? 0;
+        entity.Validate();
+    }
+}
+
+public sealed class EmployeeSkillRequest
+{
+    [MaxLength(150)] public string? SkillName { get; init; }
+    [MaxLength(100)] public string? Category { get; init; }
+    [MaxLength(50)] public string? Proficiency { get; init; }
+    public byte[]? RowVersion { get; init; }
+
+    public void Apply(EmployeeSkill entity)
+    {
+        entity.SkillName = SkillName ?? string.Empty;
+        entity.Category = Category ?? string.Empty;
+        entity.Proficiency = Proficiency ?? string.Empty;
+        entity.Validate();
+    }
+}
+
+public sealed class EmployeeReferenceRequest
+{
+    [MaxLength(200)] public string? ReferenceName { get; init; }
+    [MaxLength(100)] public string? Relationship { get; init; }
+    [MaxLength(300)] public string? ContactDetails { get; init; }
+    public byte[]? RowVersion { get; init; }
+
+    public void Apply(EmployeeReference entity)
+    {
+        entity.ReferenceName = ReferenceName ?? string.Empty;
+        entity.Relationship = Relationship ?? string.Empty;
+        entity.ContactDetails = ContactDetails ?? string.Empty;
+        entity.Validate();
+    }
+}
+
 public sealed record EmployeePersonalInformationResponse(
     DateOnly BirthDate,
     string? BirthPlace,
@@ -263,6 +395,150 @@ public sealed record EmployeeGovernmentIdentificationResponse(
         entity.CreatedByUserId, entity.UpdatedByUserId, entity.RowVersion);
 }
 
+public sealed record EmployeeEducationResponse(
+    Guid Id,
+    Guid EmployeeId,
+    string EducationLevel,
+    string School,
+    string? Degree,
+    DateOnly StartDate,
+    DateOnly? EndDate,
+    string? Honors,
+    DateTime CreatedAtUtc,
+    DateTime? UpdatedAtUtc,
+    Guid? CreatedByUserId,
+    Guid? UpdatedByUserId,
+    byte[] RowVersion)
+{
+    public static EmployeeEducationResponse From(EmployeeEducation entity) =>
+        new(entity.Id, entity.EmployeeId, entity.EducationLevel, entity.School, entity.Degree,
+            entity.StartDate, entity.EndDate, entity.Honors, entity.CreatedAtUtc, entity.UpdatedAtUtc,
+            entity.CreatedByUserId, entity.UpdatedByUserId, entity.RowVersion);
+}
+
+public sealed record EmployeeWorkExperienceResponse(
+    Guid Id,
+    Guid EmployeeId,
+    string Employer,
+    string Position,
+    DateOnly StartDate,
+    DateOnly? EndDate,
+    string? Responsibilities,
+    DateTime CreatedAtUtc,
+    DateTime? UpdatedAtUtc,
+    Guid? CreatedByUserId,
+    Guid? UpdatedByUserId,
+    byte[] RowVersion)
+{
+    public static EmployeeWorkExperienceResponse From(EmployeeWorkExperience entity) =>
+        new(entity.Id, entity.EmployeeId, entity.Employer, entity.Position, entity.StartDate, entity.EndDate,
+            entity.Responsibilities, entity.CreatedAtUtc, entity.UpdatedAtUtc, entity.CreatedByUserId,
+            entity.UpdatedByUserId, entity.RowVersion);
+}
+
+public sealed record EmployeeEligibilityResponse(
+    Guid Id,
+    Guid EmployeeId,
+    string EligibilityType,
+    string? Rating,
+    DateOnly ExaminationDate,
+    string? LicenseReference,
+    DateTime CreatedAtUtc,
+    DateTime? UpdatedAtUtc,
+    Guid? CreatedByUserId,
+    Guid? UpdatedByUserId,
+    byte[] RowVersion)
+{
+    public static EmployeeEligibilityResponse From(EmployeeEligibility entity) =>
+        new(entity.Id, entity.EmployeeId, entity.EligibilityType, entity.Rating, entity.ExaminationDate,
+            entity.LicenseReference, entity.CreatedAtUtc, entity.UpdatedAtUtc, entity.CreatedByUserId,
+            entity.UpdatedByUserId, entity.RowVersion);
+}
+
+public sealed record EmployeeLicenseResponse(
+    Guid Id,
+    Guid EmployeeId,
+    string LicenseName,
+    string LicenseNumber,
+    string IssuingAuthority,
+    DateOnly IssueDate,
+    DateOnly? ExpirationDate,
+    bool IsExpired,
+    bool IsExpiringSoon,
+    DateTime CreatedAtUtc,
+    DateTime? UpdatedAtUtc,
+    Guid? CreatedByUserId,
+    Guid? UpdatedByUserId,
+    byte[] RowVersion)
+{
+    public static EmployeeLicenseResponse From(EmployeeLicense entity)
+    {
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        return new(entity.Id, entity.EmployeeId, entity.LicenseName, entity.LicenseNumber,
+            entity.IssuingAuthority, entity.IssueDate, entity.ExpirationDate,
+            EmployeeProfessionalRules.IsExpired(entity.ExpirationDate, today),
+            EmployeeProfessionalRules.IsExpiringSoon(entity.ExpirationDate, today),
+            entity.CreatedAtUtc, entity.UpdatedAtUtc, entity.CreatedByUserId, entity.UpdatedByUserId,
+            entity.RowVersion);
+    }
+}
+
+public sealed record EmployeeTrainingResponse(
+    Guid Id,
+    Guid EmployeeId,
+    string TrainingTitle,
+    string Provider,
+    DateOnly StartDate,
+    DateOnly? EndDate,
+    decimal TrainingHours,
+    DateTime CreatedAtUtc,
+    DateTime? UpdatedAtUtc,
+    Guid? CreatedByUserId,
+    Guid? UpdatedByUserId,
+    byte[] RowVersion)
+{
+    public static EmployeeTrainingResponse From(EmployeeTraining entity) =>
+        new(entity.Id, entity.EmployeeId, entity.TrainingTitle, entity.Provider, entity.StartDate, entity.EndDate,
+            entity.TrainingHours, entity.CreatedAtUtc, entity.UpdatedAtUtc, entity.CreatedByUserId,
+            entity.UpdatedByUserId, entity.RowVersion);
+}
+
+public sealed record EmployeeSkillResponse(
+    Guid Id,
+    Guid EmployeeId,
+    string SkillName,
+    string Category,
+    string Proficiency,
+    DateTime CreatedAtUtc,
+    DateTime? UpdatedAtUtc,
+    Guid? CreatedByUserId,
+    Guid? UpdatedByUserId,
+    byte[] RowVersion)
+{
+    public static EmployeeSkillResponse From(EmployeeSkill entity) =>
+        new(entity.Id, entity.EmployeeId, entity.SkillName, entity.Category, entity.Proficiency,
+            entity.CreatedAtUtc, entity.UpdatedAtUtc, entity.CreatedByUserId, entity.UpdatedByUserId,
+            entity.RowVersion);
+}
+
+public sealed record EmployeeReferenceResponse(
+    Guid Id,
+    Guid EmployeeId,
+    string ReferenceName,
+    string Relationship,
+    string ContactDetails,
+    DateTime CreatedAtUtc,
+    DateTime? UpdatedAtUtc,
+    Guid? CreatedByUserId,
+    Guid? UpdatedByUserId,
+    byte[] RowVersion)
+{
+    public static EmployeeReferenceResponse From(EmployeeReference entity) =>
+        new(entity.Id, entity.EmployeeId, entity.ReferenceName, entity.Relationship, entity.ContactDetails,
+            entity.CreatedAtUtc, entity.UpdatedAtUtc, entity.CreatedByUserId, entity.UpdatedByUserId,
+            entity.RowVersion);
+}
+
 public sealed record EmployeeProfileResponse(
     Guid EmployeeId,
     bool IsArchived,
@@ -272,4 +548,11 @@ public sealed record EmployeeProfileResponse(
     EmployeeAddressResponse[] Addresses,
     EmployeeEmergencyContactResponse[] EmergencyContacts,
     EmployeeFamilyMemberResponse[] FamilyMembers,
-    EmployeeGovernmentIdentificationResponse[] GovernmentIdentifications);
+    EmployeeGovernmentIdentificationResponse[] GovernmentIdentifications,
+    EmployeeEducationResponse[] Education,
+    EmployeeWorkExperienceResponse[] WorkExperiences,
+    EmployeeEligibilityResponse[] Eligibilities,
+    EmployeeLicenseResponse[] Licenses,
+    EmployeeTrainingResponse[] Trainings,
+    EmployeeSkillResponse[] Skills,
+    EmployeeReferenceResponse[] References);

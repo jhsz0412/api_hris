@@ -44,16 +44,40 @@ public interface IOrganizationRepository
     Task<bool> EmployeeSpouseExistsAsync(Guid employeeId, Guid? exceptId, CancellationToken ct);
     Task<bool> EmployeeGovernmentIdentificationExistsAsync(Guid employeeId, string idType, string number,
         Guid? exceptId, CancellationToken ct);
+    Task<EmployeeEducation?> GetEmployeeEducationAsync(Guid employeeId, Guid id, CancellationToken ct);
+    Task<EmployeeWorkExperience?> GetEmployeeWorkExperienceAsync(Guid employeeId, Guid id, CancellationToken ct);
+    Task<EmployeeEligibility?> GetEmployeeEligibilityAsync(Guid employeeId, Guid id, CancellationToken ct);
+    Task<EmployeeLicense?> GetEmployeeLicenseAsync(Guid employeeId, Guid id, CancellationToken ct);
+    Task<EmployeeTraining?> GetEmployeeTrainingAsync(Guid employeeId, Guid id, CancellationToken ct);
+    Task<EmployeeSkill?> GetEmployeeSkillAsync(Guid employeeId, Guid id, CancellationToken ct);
+    Task<EmployeeReference?> GetEmployeeReferenceAsync(Guid employeeId, Guid id, CancellationToken ct);
+    Task<bool> EmployeeLicenseNumberExistsAsync(Guid employeeId, string licenseNumber, Guid? exceptId,
+        CancellationToken ct);
+    Task<bool> EmployeeSkillNameExistsAsync(Guid employeeId, string skillName, Guid? exceptId, CancellationToken ct);
     void AddPersonalInformation(EmployeePersonalInformation information);
     void AddContactInformation(EmployeeContactInformation information);
     void AddEmployeeAddress(EmployeeAddress address);
     void AddEmployeeEmergencyContact(EmployeeEmergencyContact contact);
     void AddEmployeeFamilyMember(EmployeeFamilyMember member);
     void AddEmployeeGovernmentIdentification(EmployeeGovernmentIdentification identification);
+    void AddEmployeeEducation(EmployeeEducation education);
+    void AddEmployeeWorkExperience(EmployeeWorkExperience experience);
+    void AddEmployeeEligibility(EmployeeEligibility eligibility);
+    void AddEmployeeLicense(EmployeeLicense license);
+    void AddEmployeeTraining(EmployeeTraining training);
+    void AddEmployeeSkill(EmployeeSkill skill);
+    void AddEmployeeReference(EmployeeReference reference);
     void RemoveEmployeeAddress(EmployeeAddress address);
     void RemoveEmployeeEmergencyContact(EmployeeEmergencyContact contact);
     void RemoveEmployeeFamilyMember(EmployeeFamilyMember member);
     void RemoveEmployeeGovernmentIdentification(EmployeeGovernmentIdentification identification);
+    void RemoveEmployeeEducation(EmployeeEducation education);
+    void RemoveEmployeeWorkExperience(EmployeeWorkExperience experience);
+    void RemoveEmployeeEligibility(EmployeeEligibility eligibility);
+    void RemoveEmployeeLicense(EmployeeLicense license);
+    void RemoveEmployeeTraining(EmployeeTraining training);
+    void RemoveEmployeeSkill(EmployeeSkill skill);
+    void RemoveEmployeeReference(EmployeeReference reference);
     Task<EmployeeProfileResponse> WriteProfileAsync(Func<Task<Employee>> change, bool includeIdentifiers,
         CancellationToken ct);
 

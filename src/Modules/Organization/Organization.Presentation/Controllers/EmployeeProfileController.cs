@@ -97,5 +97,131 @@ public sealed class EmployeeProfileController(EmployeeProfileService service) : 
         [FromBody] EmployeeProfileDeleteRequest request, CancellationToken ct) =>
         service.DeleteGovernmentIdentificationAsync(employeeId, id, request, IdentifiersVisible(), ct);
 
+    [HttpPost("education"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> CreateEducation(Guid employeeId, EmployeeEducationRequest request,
+        CancellationToken ct) =>
+        service.CreateEducationAsync(employeeId, request, IdentifiersVisible(), ct);
+
+    [HttpPut("education/{id:guid}"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> UpdateEducation(Guid employeeId, Guid id,
+        EmployeeEducationRequest request, CancellationToken ct) =>
+        service.UpdateEducationAsync(employeeId, id, request, IdentifiersVisible(), ct);
+
+    [HttpDelete("education/{id:guid}"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> DeleteEducation(Guid employeeId, Guid id,
+        [FromBody] EmployeeProfileDeleteRequest request, CancellationToken ct) =>
+        service.DeleteEducationAsync(employeeId, id, request, IdentifiersVisible(), ct);
+
+    [HttpPost("work-experiences"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> CreateWorkExperience(Guid employeeId,
+        EmployeeWorkExperienceRequest request, CancellationToken ct) =>
+        service.CreateWorkExperienceAsync(employeeId, request, IdentifiersVisible(), ct);
+
+    [HttpPut("work-experiences/{id:guid}"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> UpdateWorkExperience(Guid employeeId, Guid id,
+        EmployeeWorkExperienceRequest request, CancellationToken ct) =>
+        service.UpdateWorkExperienceAsync(employeeId, id, request, IdentifiersVisible(), ct);
+
+    [HttpDelete("work-experiences/{id:guid}"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> DeleteWorkExperience(Guid employeeId, Guid id,
+        [FromBody] EmployeeProfileDeleteRequest request, CancellationToken ct) =>
+        service.DeleteWorkExperienceAsync(employeeId, id, request, IdentifiersVisible(), ct);
+
+    [HttpPost("eligibilities"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> CreateEligibility(Guid employeeId,
+        EmployeeEligibilityRequest request, CancellationToken ct) =>
+        service.CreateEligibilityAsync(employeeId, request, IdentifiersVisible(), ct);
+
+    [HttpPut("eligibilities/{id:guid}"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> UpdateEligibility(Guid employeeId, Guid id,
+        EmployeeEligibilityRequest request, CancellationToken ct) =>
+        service.UpdateEligibilityAsync(employeeId, id, request, IdentifiersVisible(), ct);
+
+    [HttpDelete("eligibilities/{id:guid}"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> DeleteEligibility(Guid employeeId, Guid id,
+        [FromBody] EmployeeProfileDeleteRequest request, CancellationToken ct) =>
+        service.DeleteEligibilityAsync(employeeId, id, request, IdentifiersVisible(), ct);
+
+    [HttpPost("licenses"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> CreateLicense(Guid employeeId, EmployeeLicenseRequest request,
+        CancellationToken ct) =>
+        service.CreateLicenseAsync(employeeId, request, IdentifiersVisible(), ct);
+
+    [HttpPut("licenses/{id:guid}"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> UpdateLicense(Guid employeeId, Guid id,
+        EmployeeLicenseRequest request, CancellationToken ct) =>
+        service.UpdateLicenseAsync(employeeId, id, request, IdentifiersVisible(), ct);
+
+    [HttpDelete("licenses/{id:guid}"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> DeleteLicense(Guid employeeId, Guid id,
+        [FromBody] EmployeeProfileDeleteRequest request, CancellationToken ct) =>
+        service.DeleteLicenseAsync(employeeId, id, request, IdentifiersVisible(), ct);
+
+    [HttpPost("trainings"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> CreateTraining(Guid employeeId, EmployeeTrainingRequest request,
+        CancellationToken ct) =>
+        service.CreateTrainingAsync(employeeId, request, IdentifiersVisible(), ct);
+
+    [HttpPut("trainings/{id:guid}"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> UpdateTraining(Guid employeeId, Guid id,
+        EmployeeTrainingRequest request, CancellationToken ct) =>
+        service.UpdateTrainingAsync(employeeId, id, request, IdentifiersVisible(), ct);
+
+    [HttpDelete("trainings/{id:guid}"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> DeleteTraining(Guid employeeId, Guid id,
+        [FromBody] EmployeeProfileDeleteRequest request, CancellationToken ct) =>
+        service.DeleteTrainingAsync(employeeId, id, request, IdentifiersVisible(), ct);
+
+    [HttpPost("skills"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> CreateSkill(Guid employeeId, EmployeeSkillRequest request,
+        CancellationToken ct) =>
+        service.CreateSkillAsync(employeeId, request, IdentifiersVisible(), ct);
+
+    [HttpPut("skills/{id:guid}"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> UpdateSkill(Guid employeeId, Guid id,
+        EmployeeSkillRequest request, CancellationToken ct) =>
+        service.UpdateSkillAsync(employeeId, id, request, IdentifiersVisible(), ct);
+
+    [HttpDelete("skills/{id:guid}"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> DeleteSkill(Guid employeeId, Guid id,
+        [FromBody] EmployeeProfileDeleteRequest request, CancellationToken ct) =>
+        service.DeleteSkillAsync(employeeId, id, request, IdentifiersVisible(), ct);
+
+    [HttpPost("references"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> CreateReference(Guid employeeId, EmployeeReferenceRequest request,
+        CancellationToken ct) =>
+        service.CreateReferenceAsync(employeeId, request, IdentifiersVisible(), ct);
+
+    [HttpPut("references/{id:guid}"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> UpdateReference(Guid employeeId, Guid id,
+        EmployeeReferenceRequest request, CancellationToken ct) =>
+        service.UpdateReferenceAsync(employeeId, id, request, IdentifiersVisible(), ct);
+
+    [HttpDelete("references/{id:guid}"), Authorize(Policy = "permission:employees.manage")]
+    [Authorize(Policy = "permission:employees.private")]
+    public Task<EmployeeProfileResponse> DeleteReference(Guid employeeId, Guid id,
+        [FromBody] EmployeeProfileDeleteRequest request, CancellationToken ct) =>
+        service.DeleteReferenceAsync(employeeId, id, request, IdentifiersVisible(), ct);
+
     private bool IdentifiersVisible() => User.HasClaim("permission", "employees.identifiers.read");
 }

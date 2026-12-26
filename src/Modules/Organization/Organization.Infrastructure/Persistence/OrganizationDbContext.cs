@@ -17,6 +17,13 @@ public sealed class OrganizationDbContext(DbContextOptions<OrganizationDbContext
     public DbSet<EmployeeEmergencyContact> EmployeeEmergencyContacts => Set<EmployeeEmergencyContact>();
     public DbSet<EmployeeFamilyMember> EmployeeFamilyMembers => Set<EmployeeFamilyMember>();
     public DbSet<EmployeeGovernmentIdentification> EmployeeGovernmentIdentifications => Set<EmployeeGovernmentIdentification>();
+    public DbSet<EmployeeEducation> EmployeeEducations => Set<EmployeeEducation>();
+    public DbSet<EmployeeWorkExperience> EmployeeWorkExperiences => Set<EmployeeWorkExperience>();
+    public DbSet<EmployeeEligibility> EmployeeEligibilities => Set<EmployeeEligibility>();
+    public DbSet<EmployeeLicense> EmployeeLicenses => Set<EmployeeLicense>();
+    public DbSet<EmployeeTraining> EmployeeTrainings => Set<EmployeeTraining>();
+    public DbSet<EmployeeSkill> EmployeeSkills => Set<EmployeeSkill>();
+    public DbSet<EmployeeReference> EmployeeReferences => Set<EmployeeReference>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<Position> Positions => Set<Position>();
     public DbSet<DepartmentPosition> DepartmentPositions => Set<DepartmentPosition>();

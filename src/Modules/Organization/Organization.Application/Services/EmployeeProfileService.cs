@@ -242,6 +242,280 @@ public sealed class EmployeeProfileService(
             return employee;
         }, includeIdentifiers, ct);
 
+    public Task<EmployeeProfileResponse> CreateEducationAsync(Guid employeeId, EmployeeEducationRequest request,
+        bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var created = new EmployeeEducation { EmployeeId = employeeId };
+            request.Apply(created);
+            repository.AddEmployeeEducation(created);
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> UpdateEducationAsync(Guid employeeId, Guid id,
+        EmployeeEducationRequest request, bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var existing = await repository.GetEmployeeEducationAsync(employeeId, id, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(existing.RowVersion, request.RowVersion);
+            var candidate = new EmployeeEducation { EmployeeId = employeeId };
+            request.Apply(candidate);
+            CopyEducation(existing, candidate);
+            existing.Validate();
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> DeleteEducationAsync(Guid employeeId, Guid id,
+        EmployeeProfileDeleteRequest request, bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var existing = await repository.GetEmployeeEducationAsync(employeeId, id, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(existing.RowVersion, request.RowVersion);
+            repository.RemoveEmployeeEducation(existing);
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> CreateWorkExperienceAsync(Guid employeeId,
+        EmployeeWorkExperienceRequest request, bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var created = new EmployeeWorkExperience { EmployeeId = employeeId };
+            request.Apply(created);
+            repository.AddEmployeeWorkExperience(created);
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> UpdateWorkExperienceAsync(Guid employeeId, Guid id,
+        EmployeeWorkExperienceRequest request, bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var existing = await repository.GetEmployeeWorkExperienceAsync(employeeId, id, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(existing.RowVersion, request.RowVersion);
+            var candidate = new EmployeeWorkExperience { EmployeeId = employeeId };
+            request.Apply(candidate);
+            CopyWorkExperience(existing, candidate);
+            existing.Validate();
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> DeleteWorkExperienceAsync(Guid employeeId, Guid id,
+        EmployeeProfileDeleteRequest request, bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var existing = await repository.GetEmployeeWorkExperienceAsync(employeeId, id, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(existing.RowVersion, request.RowVersion);
+            repository.RemoveEmployeeWorkExperience(existing);
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> CreateEligibilityAsync(Guid employeeId, EmployeeEligibilityRequest request,
+        bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var created = new EmployeeEligibility { EmployeeId = employeeId };
+            request.Apply(created);
+            repository.AddEmployeeEligibility(created);
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> UpdateEligibilityAsync(Guid employeeId, Guid id,
+        EmployeeEligibilityRequest request, bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var existing = await repository.GetEmployeeEligibilityAsync(employeeId, id, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(existing.RowVersion, request.RowVersion);
+            var candidate = new EmployeeEligibility { EmployeeId = employeeId };
+            request.Apply(candidate);
+            CopyEligibility(existing, candidate);
+            existing.Validate();
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> DeleteEligibilityAsync(Guid employeeId, Guid id,
+        EmployeeProfileDeleteRequest request, bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var existing = await repository.GetEmployeeEligibilityAsync(employeeId, id, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(existing.RowVersion, request.RowVersion);
+            repository.RemoveEmployeeEligibility(existing);
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> CreateLicenseAsync(Guid employeeId, EmployeeLicenseRequest request,
+        bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var created = new EmployeeLicense { EmployeeId = employeeId };
+            request.Apply(created);
+            if (await repository.EmployeeLicenseNumberExistsAsync(employeeId, created.LicenseNumber, null, ct))
+                throw new InvalidOperationException("A license with this number is already recorded for the employee.");
+            repository.AddEmployeeLicense(created);
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> UpdateLicenseAsync(Guid employeeId, Guid id,
+        EmployeeLicenseRequest request, bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var existing = await repository.GetEmployeeLicenseAsync(employeeId, id, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(existing.RowVersion, request.RowVersion);
+            var candidate = new EmployeeLicense { EmployeeId = employeeId };
+            request.Apply(candidate);
+            if (await repository.EmployeeLicenseNumberExistsAsync(employeeId, candidate.LicenseNumber, id, ct))
+                throw new InvalidOperationException("A license with this number is already recorded for the employee.");
+            CopyLicense(existing, candidate);
+            existing.Validate();
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> DeleteLicenseAsync(Guid employeeId, Guid id,
+        EmployeeProfileDeleteRequest request, bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var existing = await repository.GetEmployeeLicenseAsync(employeeId, id, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(existing.RowVersion, request.RowVersion);
+            repository.RemoveEmployeeLicense(existing);
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> CreateTrainingAsync(Guid employeeId, EmployeeTrainingRequest request,
+        bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var created = new EmployeeTraining { EmployeeId = employeeId };
+            request.Apply(created);
+            repository.AddEmployeeTraining(created);
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> UpdateTrainingAsync(Guid employeeId, Guid id,
+        EmployeeTrainingRequest request, bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var existing = await repository.GetEmployeeTrainingAsync(employeeId, id, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(existing.RowVersion, request.RowVersion);
+            var candidate = new EmployeeTraining { EmployeeId = employeeId };
+            request.Apply(candidate);
+            CopyTraining(existing, candidate);
+            existing.Validate();
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> DeleteTrainingAsync(Guid employeeId, Guid id,
+        EmployeeProfileDeleteRequest request, bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var existing = await repository.GetEmployeeTrainingAsync(employeeId, id, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(existing.RowVersion, request.RowVersion);
+            repository.RemoveEmployeeTraining(existing);
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> CreateSkillAsync(Guid employeeId, EmployeeSkillRequest request,
+        bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var created = new EmployeeSkill { EmployeeId = employeeId };
+            request.Apply(created);
+            if (await repository.EmployeeSkillNameExistsAsync(employeeId, created.SkillName, null, ct))
+                throw new InvalidOperationException("This skill is already recorded for the employee.");
+            repository.AddEmployeeSkill(created);
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> UpdateSkillAsync(Guid employeeId, Guid id, EmployeeSkillRequest request,
+        bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var existing = await repository.GetEmployeeSkillAsync(employeeId, id, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(existing.RowVersion, request.RowVersion);
+            var candidate = new EmployeeSkill { EmployeeId = employeeId };
+            request.Apply(candidate);
+            if (await repository.EmployeeSkillNameExistsAsync(employeeId, candidate.SkillName, id, ct))
+                throw new InvalidOperationException("This skill is already recorded for the employee.");
+            CopySkill(existing, candidate);
+            existing.Validate();
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> DeleteSkillAsync(Guid employeeId, Guid id,
+        EmployeeProfileDeleteRequest request, bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var existing = await repository.GetEmployeeSkillAsync(employeeId, id, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(existing.RowVersion, request.RowVersion);
+            repository.RemoveEmployeeSkill(existing);
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> CreateReferenceAsync(Guid employeeId, EmployeeReferenceRequest request,
+        bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var created = new EmployeeReference { EmployeeId = employeeId };
+            request.Apply(created);
+            repository.AddEmployeeReference(created);
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> UpdateReferenceAsync(Guid employeeId, Guid id,
+        EmployeeReferenceRequest request, bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var existing = await repository.GetEmployeeReferenceAsync(employeeId, id, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(existing.RowVersion, request.RowVersion);
+            var candidate = new EmployeeReference { EmployeeId = employeeId };
+            request.Apply(candidate);
+            CopyReference(existing, candidate);
+            existing.Validate();
+            return employee;
+        }, includeIdentifiers, ct);
+
+    public Task<EmployeeProfileResponse> DeleteReferenceAsync(Guid employeeId, Guid id,
+        EmployeeProfileDeleteRequest request, bool includeIdentifiers, CancellationToken ct) =>
+        repository.WriteProfileAsync(async () =>
+        {
+            var employee = await LoadWritableEmployeeAsync(employeeId, ct);
+            var existing = await repository.GetEmployeeReferenceAsync(employeeId, id, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(existing.RowVersion, request.RowVersion);
+            repository.RemoveEmployeeReference(existing);
+            return employee;
+        }, includeIdentifiers, ct);
+
     private async Task<Employee> LoadWritableEmployeeAsync(Guid employeeId, CancellationToken ct)
     {
         var employee = await repository.GetScopedAsync(employeeId, ReadScope(), ct);
@@ -298,5 +572,64 @@ public sealed class EmployeeProfileService(
         target.Employer = source.Employer;
         target.ContactNumber = source.ContactNumber;
         target.IsDependent = source.IsDependent;
+    }
+
+    private static void CopyEducation(EmployeeEducation target, EmployeeEducation source)
+    {
+        target.EducationLevel = source.EducationLevel;
+        target.School = source.School;
+        target.Degree = source.Degree;
+        target.StartDate = source.StartDate;
+        target.EndDate = source.EndDate;
+        target.Honors = source.Honors;
+    }
+
+    private static void CopyWorkExperience(EmployeeWorkExperience target, EmployeeWorkExperience source)
+    {
+        target.Employer = source.Employer;
+        target.Position = source.Position;
+        target.StartDate = source.StartDate;
+        target.EndDate = source.EndDate;
+        target.Responsibilities = source.Responsibilities;
+    }
+
+    private static void CopyEligibility(EmployeeEligibility target, EmployeeEligibility source)
+    {
+        target.EligibilityType = source.EligibilityType;
+        target.Rating = source.Rating;
+        target.ExaminationDate = source.ExaminationDate;
+        target.LicenseReference = source.LicenseReference;
+    }
+
+    private static void CopyLicense(EmployeeLicense target, EmployeeLicense source)
+    {
+        target.LicenseName = source.LicenseName;
+        target.LicenseNumber = source.LicenseNumber;
+        target.IssuingAuthority = source.IssuingAuthority;
+        target.IssueDate = source.IssueDate;
+        target.ExpirationDate = source.ExpirationDate;
+    }
+
+    private static void CopyTraining(EmployeeTraining target, EmployeeTraining source)
+    {
+        target.TrainingTitle = source.TrainingTitle;
+        target.Provider = source.Provider;
+        target.StartDate = source.StartDate;
+        target.EndDate = source.EndDate;
+        target.TrainingHours = source.TrainingHours;
+    }
+
+    private static void CopySkill(EmployeeSkill target, EmployeeSkill source)
+    {
+        target.SkillName = source.SkillName;
+        target.Category = source.Category;
+        target.Proficiency = source.Proficiency;
+    }
+
+    private static void CopyReference(EmployeeReference target, EmployeeReference source)
+    {
+        target.ReferenceName = source.ReferenceName;
+        target.Relationship = source.Relationship;
+        target.ContactDetails = source.ContactDetails;
     }
 }
