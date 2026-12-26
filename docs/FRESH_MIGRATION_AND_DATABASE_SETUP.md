@@ -119,9 +119,9 @@ Use a password of **12 to 128 characters** (the defaults from `IdentitySettings`
 
 1. Creates `HrisSysDb` if it does not exist.
 2. Applies Organization migrations first, then Identity migrations, then Navigation migrations.
-3. Seeds Organization reference data (departments, positions, employment types, employment statuses and their default transitions, work locations, separation reasons).
-4. Creates the `System Administrator` role with all 26 initial permission codes (including `positions.read`, `positions.manage`, `employment.read`, `employment.manage`, `navigation.menus.read`, `navigation.menus.manage`, `navigation.sections.manage`, `navigation.preview.read` and `navigation.audit.read`), creates the `ADMINISTRATOR` account with no employee link, and assigns the role with `Organization` scope.
-5. Seeds the Navigation `Workspace` and `Administration` sections and their default menu items, including the protected system menus. Seeding is idempotent and does not overwrite existing menu customizations.
+3. Seeds Organization reference data (departments, positions, department-position assignments, employment types, employment statuses and their default transitions, work locations, separation reasons and document types).
+4. Creates the `System Administrator` role with all 30 initial permission codes (including `employees.private`, `employees.identifiers.read`, `employees.history.read`, `employees.documents.read`, `employees.documents.manage`, `positions.read`, `positions.manage`, `employment.read`, `employment.manage`, `navigation.menus.read`, `navigation.menus.manage`, `navigation.sections.manage`, `navigation.preview.read` and `navigation.audit.read`), creates the `ADMINISTRATOR` account with no employee link, and assigns the role with `Organization` scope.
+5. Seeds the Navigation `Workspace` and `Administration` sections and their 12 default menu items, including the protected system menus. Seeding is idempotent and does not overwrite existing menu customizations.
 6. Clears nothing automatically: remove `HRIS_ADMIN_PASSWORD` in your CMD window after setup as shown above.
 
 Expected output:

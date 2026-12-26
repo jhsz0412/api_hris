@@ -21,12 +21,14 @@ public sealed class EmployeeService(
 
     private async Task<IEnumerable<EmployeeResponse>> ListCoreAsync(bool includeArchived, bool privateAccess,
         CancellationToken ct) =>
-        await repository.EmployeesReadAsync(includeArchived, privateAccess, ReadScope(), ct);
+        await repository.EmployeesReadAsync(includeArchived, privateAccess, ReadScope(),
+            ReadScope("employees.private"), ct);
 
     public Task<EmployeePageResponse> DirectoryAsync(EmployeeDirectoryQuery query, bool privateAccess, CancellationToken ct)
     {
         query.Validate();
-        return repository.EmployeeDirectoryAsync(query, privateAccess, ReadScope(), ct);
+        return repository.EmployeeDirectoryAsync(query, privateAccess, ReadScope(),
+            ReadScope("employees.private"), ct);
     }
 
     public async Task<EmployeeResponse> GetAsync(Guid id, bool privateAccess, CancellationToken ct)
@@ -77,6 +79,7 @@ public sealed class EmployeeService(
         repository.WriteAsync(async () =>
         {
             var employee = id.HasValue ? await repository.GetAsync(id.Value, ct) : new Employee();
+            if (id.HasValue) await EnsurePrivateScopeAsync(id.Value, ct);
             Guid? originalDepartmentId = null;
             Guid? originalPositionId = null;
             Guid? originalEmploymentTypeId = null;
@@ -183,6 +186,7 @@ public sealed class EmployeeService(
         repository.WriteAsync(async () =>
         {
             var employee = await repository.GetAsync(employeeId, ct);
+            await EnsurePrivateScopeAsync(employeeId, ct);
             CheckVersion(employee, request.RowVersion);
             var originalDepartmentId = employee.DepartmentId;
             var originalPositionId = employee.PositionId;
@@ -233,6 +237,7 @@ public sealed class EmployeeService(
         repository.WriteAsync(async () =>
         {
             var employee = await repository.GetAsync(employeeId, ct);
+            await EnsurePrivateScopeAsync(employeeId, ct);
             CheckVersion(employee, request.RowVersion);
             var originalDepartmentId = employee.DepartmentId;
             var originalPositionId = employee.PositionId;
@@ -271,10 +276,17 @@ public sealed class EmployeeService(
         repository.WriteAsync(async () =>
         {
             var employee = await repository.GetAsync(id, ct);
+            await EnsurePrivateScopeAsync(id, ct);
             CheckVersion(employee, version);
             employee.Archive(actor);
             return employee;
         }, ct);
+
+    private async Task EnsurePrivateScopeAsync(Guid employeeId, CancellationToken ct)
+    {
+        if (!await repository.IsInScopeAsync(employeeId, ReadScope("employees.private"), ct))
+            throw new KeyNotFoundException();
+    }
 
     private async Task ValidateSupervisorChainAsync(Guid employeeId, Guid? supervisorId, CancellationToken ct)
     {

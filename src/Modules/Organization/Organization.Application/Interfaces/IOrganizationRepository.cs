@@ -9,9 +9,9 @@ public interface IOrganizationRepository
     Task<Dictionary<Guid, string>> EmploymentTypeNamesAsync(CancellationToken ct);
     Task<Dictionary<Guid, string>> EmploymentStatusNamesAsync(CancellationToken ct);
     Task<List<EmployeeResponse>> EmployeesReadAsync(bool includeArchived, bool privateAccess,
-        EmployeeReadScope scope, CancellationToken ct);
+        EmployeeReadScope scope, EmployeeReadScope privateScope, CancellationToken ct);
     Task<EmployeePageResponse> EmployeeDirectoryAsync(EmployeeDirectoryQuery query, bool privateAccess,
-        EmployeeReadScope scope, CancellationToken ct);
+        EmployeeReadScope scope, EmployeeReadScope privateScope, CancellationToken ct);
     Task<EmployeeResponse?> GetEmployeeReadAsync(Guid id, bool privateAccess,
         EmployeeReadScope scope, CancellationToken ct);
     Task<List<EmployeeAssignmentResponse>?> EmployeeAssignmentsReadAsync(Guid employeeId,

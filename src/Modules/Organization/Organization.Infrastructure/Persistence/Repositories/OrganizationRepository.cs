@@ -19,16 +19,16 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
         db.EmploymentStatuses.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
 
     public async Task<List<EmployeeResponse>> EmployeesReadAsync(bool includeArchived, bool privateAccess,
-        EmployeeReadScope scope, CancellationToken ct)
+        EmployeeReadScope scope, EmployeeReadScope privateScope, CancellationToken ct)
     {
         var query = ApplyEmployeeReadScope(db.Employees.AsNoTracking(), scope);
         if (!includeArchived) query = query.Where(e => !e.IsArchived);
         var employees = await query.OrderBy(e => e.EmployeeNumber).ThenBy(e => e.Id).ToListAsync(ct);
-        return await DescribeEmployeesAsync(employees, privateAccess, ct);
+        return await DescribeEmployeesAsync(employees, privateAccess, privateScope, ct);
     }
 
     public async Task<EmployeePageResponse> EmployeeDirectoryAsync(EmployeeDirectoryQuery query, bool privateAccess,
-        EmployeeReadScope scope, CancellationToken ct)
+        EmployeeReadScope scope, EmployeeReadScope privateScope, CancellationToken ct)
     {
         var employees = ApplyEmployeeReadScope(db.Employees.AsNoTracking(), scope);
         if (query.ArchivedOnly) employees = employees.Where(e => e.IsArchived);
@@ -58,7 +58,7 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
         var total = await employees.CountAsync(ct);
         var page = await employees.OrderBy(e => e.EmployeeNumber).ThenBy(e => e.Id)
             .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToListAsync(ct);
-        return new EmployeePageResponse((await DescribeEmployeesAsync(page, privateAccess, ct)).ToArray(), total);
+        return new EmployeePageResponse((await DescribeEmployeesAsync(page, privateAccess, privateScope, ct)).ToArray(), total);
     }
 
     public async Task<EmployeeResponse?> GetEmployeeReadAsync(Guid id, bool privateAccess,
@@ -673,9 +673,14 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
     }
 
     private async Task<List<EmployeeResponse>> DescribeEmployeesAsync(
-        IReadOnlyCollection<Employee> employees, bool privateAccess, CancellationToken ct)
+        IReadOnlyCollection<Employee> employees, bool privateAccess, CancellationToken ct) =>
+        await DescribeEmployeesAsync(employees, privateAccess, EmployeeReadScope.Global, ct);
+
+    private async Task<List<EmployeeResponse>> DescribeEmployeesAsync(
+        IReadOnlyCollection<Employee> employees, bool privateAccess, EmployeeReadScope privateScope, CancellationToken ct)
     {
         if (employees.Count == 0) return [];
+        var privateIds = await PrivateEmployeeIdsAsync(employees, privateAccess, privateScope, ct);
         var departmentIds = employees.Select(e => e.DepartmentId).Distinct().ToArray();
         var positionIds = employees.Select(e => e.PositionId).Distinct().ToArray();
         var typeIds = employees.Select(e => e.EmploymentTypeId).Distinct().ToArray();
@@ -706,7 +711,7 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
             await db.SeparationReasons.AsNoTracking().Where(x => reasonIds.Contains(x.Id))
                 .ToDictionaryAsync(x => x.Id, x => x.Name, ct);
 
-        return employees.Select(e => EmployeeResponse.From(e, privateAccess,
+        return employees.Select(e => EmployeeResponse.From(e, privateIds.Contains(e.Id),
             typeNames.GetValueOrDefault(e.EmploymentTypeId),
             statusNames.GetValueOrDefault(e.EmploymentStatusId),
             departmentNames.GetValueOrDefault(e.DepartmentId),
@@ -714,6 +719,18 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
             e.ReportsToEmployeeId is Guid supervisorId ? supervisorNames.GetValueOrDefault(supervisorId) : null,
             e.WorkLocationId is Guid locationId ? locationNames.GetValueOrDefault(locationId) : null,
             e.SeparationReasonId is Guid reasonId ? reasonNames.GetValueOrDefault(reasonId) : null)).ToList();
+    }
+
+    private async Task<HashSet<Guid>> PrivateEmployeeIdsAsync(IReadOnlyCollection<Employee> employees,
+        bool privateAccess, EmployeeReadScope privateScope, CancellationToken ct)
+    {
+        var ids = employees.Select(e => e.Id).ToArray();
+        if (!privateAccess) return [];
+        if (privateScope.HasGlobalAccess) return ids.ToHashSet();
+        var scopedIds = await ApplyEmployeeReadScope(
+                db.Employees.AsNoTracking().Where(e => ids.Contains(e.Id)), privateScope)
+            .Select(e => e.Id).ToListAsync(ct);
+        return scopedIds.ToHashSet();
     }
 
     private static string BuildFullName(string first, string? middle, string last, string? suffix) =>

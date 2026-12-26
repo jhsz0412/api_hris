@@ -62,7 +62,7 @@ SetupAdministrator.cmd
 set "HRIS_ADMIN_PASSWORD="
 ```
 
-Use a unique password of 12 to 128 characters. The [CMD wrapper](SetupAdministrator.cmd) runs the setup console in its own `setlocal` scope, so clear `HRIS_ADMIN_PASSWORD` in your CMD window after it exits. The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization migrations first, then Identity, then Navigation; seeds organization reference data; creates the System Administrator role with all 23 initial permission codes and assigns it to `ADMINISTRATOR` with `Organization` scope. This account has no employee link. It then seeds the Navigation `Workspace` and `Administration` sections and their 11 default menu items, including the protected system menu items (Dashboard, Administration group and Menu Items).
+Use a unique password of 12 to 128 characters. The [CMD wrapper](SetupAdministrator.cmd) runs the setup console in its own `setlocal` scope, so clear `HRIS_ADMIN_PASSWORD` in your CMD window after it exits. The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization migrations first, then Identity, then Navigation; seeds organization reference data; creates the System Administrator role with all 30 initial permission codes and assigns it to `ADMINISTRATOR` with `Organization` scope. This account has no employee link. It then seeds the Navigation `Workspace` and `Administration` sections and their 12 default menu items, including the protected system menu items (Dashboard, Administration group and Menu Items).
 
 Rerunning setup applies pending migrations, synchronizes the System Administrator role with full access to every registered permission (including custom permissions), restores missing seeded Navigation sections or items, and preserves existing passwords, permission metadata, custom permission state, and menu customizations. An interrupted first run can leave the schema and grants ready before the account exists. Rerun setup to finish.
 
@@ -89,6 +89,9 @@ For a clean database reset or regeneration of the baseline migrations, follow [F
 | `Jwt__Audience` | `ui_hris` |
 | `Jwt__AccessTokenMinutes` | 15 by default, allowed range 1–60 |
 | `Cors__Origin` | `http://localhost:5174`. One exact frontend origin, without a trailing slash or path. |
+| `Documents__StoragePath` | Optional private folder for employee documents. Empty uses `App_Data/employee-documents` under the API content root. |
+| `Documents__MaxFileSizeBytes` | Optional maximum upload size in bytes. Default `10485760` (10 MB). |
+| `Documents__MaxVersionsPerDocument` | Optional maximum document versions. Default `50`. |
 | `HRIS_ADMIN_PASSWORD` | Setup only, when creating the first administrator unattended. Remove it after initialization. |
 
 Example for local development only. The backend does not automatically read a `.env` file.
@@ -195,18 +198,24 @@ Navigation owns its sections, items, permission links and append-only audit log 
 
 | Endpoint | Permission | Body |
 | --- | --- | --- |
-| GET /api/users | users.read | |
-| POST /api/users | users.manage | username, password, optional employeeId, email, mustChangePassword |
-| PUT /api/users/{id} | users.manage | employeeId, email, mustChangePassword, rowVersion |
-| PUT /api/users/{id}/status | users.manage | isActive, reason, rowVersion |
-| PUT /api/users/{id}/roles | roles.manage | ids array of role GUIDs, rowVersion |
-| GET /api/roles | roles.read | |
-| POST /api/roles | roles.manage | name |
-| PUT /api/roles/{id}/permissions | roles.manage | ids array of permission GUIDs |
-| GET /api/permissions | permissions.read | |
-| POST /api/permissions | permissions.manage | name containing a dotted code |
+| GET /api/users | identity.users.read | |
+| POST /api/users | identity.users.manage | username, password, optional employeeId, email, mustChangePassword |
+| PUT /api/users/{id} | identity.users.manage | employeeId, email, mustChangePassword, rowVersion |
+| PUT /api/users/{id}/status | identity.users.manage | isActive, reason, rowVersion |
+| POST /api/users/{id}/unlock | identity.users.manage | rowVersion |
+| DELETE /api/users/{id} | identity.users.manage | |
+| PUT /api/users/{id}/roles | identity.users.manage and identity.grants.manage | assignments array of `{ roleId, scopes }`, rowVersion |
+| GET /api/roles | identity.roles.read | |
+| POST /api/roles | identity.roles.manage | name |
+| PUT /api/roles/{id} | identity.roles.manage and identity.grants.manage | name, description, isActive, rowVersion |
+| PUT /api/roles/{id}/permissions | identity.roles.manage and identity.grants.manage | ids array of permission GUIDs |
+| DELETE /api/roles/{id} | identity.roles.manage and identity.grants.manage | |
+| GET /api/permissions | identity.permissions.read | |
+| POST /api/permissions | identity.permissions.manage | code, name, module, description, isActive |
+| PUT /api/permissions/{id} | identity.permissions.manage | name, module, description, isActive, rowVersion |
+| DELETE /api/permissions/{id} | identity.permissions.manage | |
 
-Assignments replace the entire set. An empty array clears it. Treat `roles.manage` as privileged because it can grant administrative access. The bootstrap account must stay active and retain its administrator role, which must keep all 22 initial permissions (including the five `navigation.*` permissions). New permission codes take effect wherever a backend action requires the corresponding policy.
+Assignments replace the entire set. An empty array clears all roles. Each assignment needs a role and at least one scope. Changing role assignments also requires `identity.grants.manage`. Treat `identity.roles.manage`, `identity.grants.manage`, `identity.permissions.manage` and `identity.users.manage` as privileged because they can grant administrative access. The bootstrap account must stay active and retain its administrator role, which must keep all 30 initial permissions (including the five `navigation.*` permissions). New permission codes take effect wherever a backend action requires the corresponding policy.
 
 ### Organization
 
@@ -214,12 +223,14 @@ Use Swagger for administrative operations. All paths below start with `/api/orga
 
 | Resource | Methods | Permissions |
 | --- | --- | --- |
-| departments | GET, POST, PUT /{id} | departments.read or departments.manage by action |
-| positions | GET, POST, PUT /{id} | positions.read or positions.manage by action |
-| employees | GET, POST, PUT /{id}, POST /{id}/archive | employees.read for listing, both employees.manage and employees.private for writes |
-| employment-types, employment-statuses, work-locations, separation-reasons | GET | employees.read |
+| departments | GET, POST, PUT /{id}, PUT /{id}/status, DELETE /{id} | departments.read for reads, departments.manage for writes |
+| positions | GET, POST, PUT /{id}, PUT /{id}/status, DELETE /{id} | positions.read for reads, positions.manage for writes |
+| department-positions | GET, POST, PUT /{id}, PUT /{id}/status, DELETE /{id} | positions.read for reads, positions.manage for writes |
+| employment-types, employment-statuses | GET, POST, PUT /{id}, PUT /{id}/status, DELETE /{id} | employment.read for reads, employment.manage for writes |
+| work-locations, separation-reasons | GET | employees.read |
+| employees | GET, GET /directory, GET /{id}, POST, PUT /{id}, POST /{id}/archive | employees.read for reads; writes need employees.manage and employees.private |
 
-The default departments are Administration and Human Resources. The positions are HR Officer and Manager. The seed also provides Regular, Contract and Probationary types, Active, On Leave and Separated statuses, Main Office and three separation reasons. No example employees are created.
+The default departments are HR (Human Resources) and ADMIN (Administration), with the HR Officer and Manager positions assigned to both. The seed provides six employment types (Permanent, Contractual, Probationary, Casual, Job Order and Contract of Service), eight employment statuses (Active, Inactive, Suspended, On Leave, Resigned, Retired, Terminated and Separated) with default allowed transitions, Main Office, three separation reasons and ten document types. A seeded employee with number `ADMIN-001` exists for the initial assignment and status history. No other example employees are created.
 
 1. Read reference IDs, then create an employee with employeeNumber, firstName, lastName, departmentId, positionId, employmentTypeId, employmentStatusId, originalHireDate and currentEmploymentStartDate. Use ISO dates. Supervisor chains cannot contain cycles.
 2. Create or update a user with that employeeId. A filtered unique index and a no-action foreign key protect the optional one-to-one link. Work email and account email are independent. An API adapter resolves employment eligibility without a module-to-module project reference.
@@ -228,9 +239,9 @@ The default departments are Administration and Human Resources. The positions ar
 
 ### Navigation
 
-Navigation stores menu sections and items in the `Navigation` schema and serves the portal's database-driven sidebar and breadcrumbs. The initial seed creates two sections and 11 items:
+Navigation stores menu sections and items in the `Navigation` schema and serves the portal's database-driven sidebar and breadcrumbs. The initial seed creates two sections and 12 items:
 
-- `Workspace`: Dashboard, Employees, Departments and Positions.
+- `Workspace`: Dashboard, Employees, Departments, Positions and Employment classifications.
 - `Administration`: an `Administration` group containing Users, Roles, Permissions, Service accounts, Audit log and Menu Items.
 
 All endpoints start with `/api/navigation`.
@@ -256,7 +267,7 @@ Item requests carry `code`, `label`, `description`, `menuSectionId`, optional `p
 
 Rules enforced by `NavigationService`:
 
-- Internal routes must be registered in `NavigationRouteCatalog.Routes`: `/dashboard`, `/account`, `/users`, `/identity/roles`, `/identity/permissions`, `/identity/service-accounts`, `/identity/audit`, `/organization/employees`, `/organization/departments`, `/organization/positions` and `/navigation/menus`.
+- Internal routes must be registered in `NavigationRouteCatalog.Routes`: `/dashboard`, `/account`, `/users`, `/identity/roles`, `/identity/permissions`, `/identity/service-accounts`, `/identity/audit`, `/organization/employees`, `/organization/departments`, `/organization/positions`, `/organization/employment-classifications` and `/navigation/menus`.
 - External links must be absolute HTTPS URLs without user info or loopback hosts. Only group items may be parents; parents must be in the same section and cycles are rejected.
 - The seeded system items (`Dashboard`, the `Administration` group and `Menu Items`) cannot change code, menu type or internal route, cannot be deactivated, hidden or deleted, and must remain in an active section under an active and visible group parent. A section containing a system item cannot be deactivated. Sections and items with children cannot be deleted until their children are moved or removed.
 - Writes validate row versions and reject stale updates with `409`. Section and item creates, updates, deletes, reorders and cross-section moves append audit snapshots with the acting user and correlation ID. `NavigationDbContext` rejects edits or deletes of audit rows.
@@ -294,3 +305,32 @@ Assignment dates are inclusive. A new assignment ends its predecessor on the pre
 Standard employee edits still record changed assignment or status fields with the effective date inferred from the edit. Use the dedicated movement dialogs when you need to control the date and record a reason. The optional Personnel Actions reference is reserved for correlation. It carries no approval authority.
 
 The `AddEmployeeAssignmentsAndHistory` Organization migration creates both tables and uses the existing employee snapshot as a baseline. It preserves employee IDs and links. The baseline does not reconstruct earlier movements. Review and apply it using the [database setup guide](docs/FRESH_MIGRATION_AND_DATABASE_SETUP.md) before deploying the Phase 6 API.
+
+## Employee 201 records, documents and access scopes
+
+The portal shows the unified Employee 201 profile at `/organization/employees/{id}`. It uses the same `/api/organization/employees/{id}` base path as the employee snapshot. All writes require the latest base64 `rowVersion` and return `409` when it is stale. Archived employees stay readable but reject writes.
+
+| Area | Path under `/api/organization/employees/{id}` | Permissions |
+| --- | --- | --- |
+| Profile | GET `/profile` | employees.read and employees.private |
+| Personal and contact | PUT `/personal-information`, `/contact-information` | employees.manage and employees.private |
+| Addresses, emergency contacts, family members, government identifications, education, work experience, eligibilities, licenses, trainings, skills, references | POST, PUT `/{item}`, DELETE `/{item}` | employees.manage and employees.private |
+| History | GET `/assignments`, `/employment-history` | employees.read and employees.history.read |
+| Completeness | GET `/completeness` | employees.read |
+| Documents | GET `/documents`, GET `/documents/{documentId}`, GET `/documents/{documentId}/versions/{versionId}/content` | employees.read and employees.documents.read |
+| Document writes | POST `/documents`, POST `/documents/{documentId}/replace`, PUT `/documents/{documentId}`, PUT `/documents/{documentId}/status`, DELETE `/documents/{documentId}` | employees.read and employees.documents.manage |
+| Document types | GET, POST, PUT, DELETE under `/api/organization/document-types` | employees.documents.read for reads, employees.documents.manage for writes |
+
+Access rules:
+
+- Scope grants restrict what a user can read. For example, a department-scoped `employees.read` grant limits the employee list, directory, profile, history and documents to employees in that department. Team scope includes the caller and direct reports. Own scope includes only the caller's linked employee record.
+- `employees.private` limits private fields (birth date, sex, civil status and nationality) to employees inside its scope. List, directory and detail responses mask those fields outside the scope.
+- `employees.identifiers.read` unmasks government identification numbers. Without it, numbers show only the last four characters with a `****` prefix and `identifiersMasked` is `true`.
+- `employees.history.read` limits assignment and employment status history. `employees.documents.read` limits document metadata and file content.
+- Reads of profiles, assignment history, employment history and document content append audit entries with the actor and record key only. Audit entries do not include HR values or file contents.
+- Writes require global `employees.manage` and `employees.private` (or global `employees.documents.manage` for documents). Scoped write grants do not authorize writes.
+- `GET /completeness` reports the completion of the sections the caller can access: personal information (personal details, contact, address, emergency contact, government identification), employment information (master details and active assignment) and supporting documents (active, unexpired documents for each active required document type).
+
+Employee document files are private and stored outside any public web root. Supported formats are PDF, JPEG, PNG and DOCX. The API checks file signatures and rejects executable or script content. Configure storage with `Documents:StoragePath`, `Documents:MaxFileSizeBytes` and `Documents:MaxVersionsPerDocument`. Back up the storage folder together with the database.
+
+The Organization migrations for these features are `AddEmployeeProfilePhoto`, `AddEmployeeAssignmentsAndHistory`, `AddEmployeeProfileRecords`, `AddEmployeeProfessionalBackgroundRecords` and `AddEmployeeDocumentManagement`. Apply them with the setup console or `dotnet ef database update` before using the profile, history and document endpoints.

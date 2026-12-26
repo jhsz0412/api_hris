@@ -531,6 +531,8 @@ public sealed class EmployeeProfileService(
     {
         if (!await repository.IsInScopeAsync(employeeId, ReadScope("employees.read"), ct))
             throw new KeyNotFoundException();
+        if (!await repository.IsInScopeAsync(employeeId, ReadScope("employees.private"), ct))
+            throw new KeyNotFoundException();
         var employee = await repository.GetScopedAsync(employeeId, ReadScope("employees.manage"), ct);
         if (employee.IsArchived) throw new ArgumentException("Archived employee records are read-only.");
         return employee;
