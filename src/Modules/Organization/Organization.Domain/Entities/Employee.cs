@@ -16,6 +16,7 @@ public sealed class Employee
     public string? WorkEmail { get; set; }
     public string? WorkPhone { get; set; }
     public string? WorkPhoneExtension { get; set; }
+    public string? ProfilePhoto { get; set; }
     public Guid DepartmentId { get; set; }
     public Guid PositionId { get; set; }
     public Guid? ReportsToEmployeeId { get; set; }
@@ -40,16 +41,47 @@ public sealed class Employee
 
     public void Validate()
     {
-        EmployeeNumber = EmployeeNumber.Trim();
+        EmployeeNumber = NormalizeRequired(EmployeeNumber, 50, "Employee number");
         NormalizedEmployeeNumber = EmployeeNumber.ToUpperInvariant();
-        if (string.IsNullOrWhiteSpace(EmployeeNumber) || string.IsNullOrWhiteSpace(FirstName) || string.IsNullOrWhiteSpace(LastName))
+        if (string.IsNullOrWhiteSpace(FirstName) || string.IsNullOrWhiteSpace(LastName))
             throw new ArgumentException("Employee number and name are required.");
+        FirstName = NormalizeRequired(FirstName, 100, "First name");
+        MiddleName = NormalizeOptional(MiddleName, 100, "Middle name");
+        LastName = NormalizeRequired(LastName, 100, "Last name");
+        NameSuffix = NormalizeOptional(NameSuffix, 20, "Name suffix");
+        PreferredName = NormalizeOptional(PreferredName, 100, "Preferred name");
+        SexCode = NormalizeOptional(SexCode, 30, "Sex code");
+        CivilStatusCode = NormalizeOptional(CivilStatusCode, 30, "Civil status code");
+        NationalityCode = NormalizeOptional(NationalityCode, 3, "Nationality code");
+        WorkEmail = NormalizeOptional(WorkEmail, 254, "Work email");
+        WorkPhone = NormalizeOptional(WorkPhone, 30, "Work phone");
+        WorkPhoneExtension = NormalizeOptional(WorkPhoneExtension, 10, "Work phone extension");
+        ProfilePhoto = NormalizeOptional(ProfilePhoto, 500, "Profile photo");
         if (ReportsToEmployeeId == Id) throw new ArgumentException("An employee cannot supervise themselves.");
         if (OriginalHireDate == default || CurrentEmploymentStartDate < OriginalHireDate ||
             SeparationDate < CurrentEmploymentStartDate || RegularizationDate < CurrentEmploymentStartDate)
             throw new ArgumentException("Check hire, employment start, regularization and separation dates.");
         if (SeparationReasonId.HasValue && !SeparationDate.HasValue)
             throw new ArgumentException("A separation reason requires a separation date.");
+    }
+
+    private static string NormalizeRequired(string? value, int maxLength, string fieldName)
+    {
+        var normalized = value?.Trim();
+        if (string.IsNullOrWhiteSpace(normalized))
+            throw new ArgumentException("Employee number and name are required.");
+        if (normalized.Length > maxLength)
+            throw new ArgumentException($"{fieldName} must be at most {maxLength} characters.");
+        return normalized;
+    }
+
+    private static string? NormalizeOptional(string? value, int maxLength, string fieldName)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var normalized = value.Trim();
+        if (normalized.Length > maxLength)
+            throw new ArgumentException($"{fieldName} must be at most {maxLength} characters.");
+        return normalized;
     }
 
     public void Archive(Guid actor)

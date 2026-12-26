@@ -4,17 +4,27 @@ using Organization.Domain.Entities;
 
 namespace Organization.Application.Services;
 
-public sealed class EmployeeService(IOrganizationRepository repository)
+public sealed class EmployeeService(
+    IOrganizationRepository repository,
+    IEmployeeReadScopeResolver? scopeResolver = null)
 {
-    public async Task<IEnumerable<EmployeeResponse>> ListAsync(bool includeArchived, bool privateAccess, CancellationToken ct)
+    private EmployeeReadScope ReadScope() => scopeResolver?.Resolve() ?? EmployeeReadScope.Global;
+
+    public Task<IEnumerable<EmployeeResponse>> ListAsync(bool includeArchived, bool privateAccess, CancellationToken ct) =>
+        ListCoreAsync(includeArchived, privateAccess, ct);
+
+    private async Task<IEnumerable<EmployeeResponse>> ListCoreAsync(bool includeArchived, bool privateAccess,
+        CancellationToken ct) =>
+        await repository.EmployeesReadAsync(includeArchived, privateAccess, ReadScope(), ct);
+
+    public Task<EmployeePageResponse> DirectoryAsync(EmployeeDirectoryQuery query, bool privateAccess, CancellationToken ct)
     {
-        var employees = await repository.EmployeesAsync(includeArchived, ct);
-        var typeNames = await repository.EmploymentTypeNamesAsync(ct);
-        var statusNames = await repository.EmploymentStatusNamesAsync(ct);
-        return employees.Select(e => EmployeeResponse.From(e, privateAccess,
-            typeNames.GetValueOrDefault(e.EmploymentTypeId),
-            statusNames.GetValueOrDefault(e.EmploymentStatusId)));
+        query.Validate();
+        return repository.EmployeeDirectoryAsync(query, privateAccess, ReadScope(), ct);
     }
+
+    public async Task<EmployeeResponse> GetAsync(Guid id, bool privateAccess, CancellationToken ct) =>
+        await repository.GetEmployeeReadAsync(id, privateAccess, ReadScope(), ct) ?? throw new KeyNotFoundException();
 
     public Task<EmployeeResponse> SaveAsync(Guid? id, EmployeeRequest request, CancellationToken ct) =>
         repository.WriteAsync(async () =>
@@ -32,6 +42,10 @@ public sealed class EmployeeService(IOrganizationRepository repository)
                 originalEmploymentTypeId = employee.EmploymentTypeId;
                 originalEmploymentStatusId = employee.EmploymentStatusId;
             }
+            var candidateNumber = request.EmployeeNumber?.Trim();
+            if (!string.IsNullOrWhiteSpace(candidateNumber) &&
+                await repository.EmployeeNumberExistsAsync(candidateNumber.ToUpperInvariant(), id, ct))
+                throw new InvalidOperationException("An employee with this employee number already exists.");
             request.Apply(employee);
             await repository.ValidateReferencesAsync(employee, originalDepartmentId, originalPositionId,
                 originalEmploymentTypeId, originalEmploymentStatusId, ct);

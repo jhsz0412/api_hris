@@ -8,6 +8,13 @@ public interface IOrganizationRepository
     Task<List<Employee>> EmployeesAsync(bool includeArchived, CancellationToken ct);
     Task<Dictionary<Guid, string>> EmploymentTypeNamesAsync(CancellationToken ct);
     Task<Dictionary<Guid, string>> EmploymentStatusNamesAsync(CancellationToken ct);
+    Task<List<EmployeeResponse>> EmployeesReadAsync(bool includeArchived, bool privateAccess,
+        EmployeeReadScope scope, CancellationToken ct);
+    Task<EmployeePageResponse> EmployeeDirectoryAsync(EmployeeDirectoryQuery query, bool privateAccess,
+        EmployeeReadScope scope, CancellationToken ct);
+    Task<EmployeeResponse?> GetEmployeeReadAsync(Guid id, bool privateAccess,
+        EmployeeReadScope scope, CancellationToken ct);
+    Task<bool> EmployeeNumberExistsAsync(string normalizedEmployeeNumber, Guid? exceptId, CancellationToken ct);
     Task<Employee> GetAsync(Guid id, CancellationToken ct);
     Task<Guid?> SupervisorAsync(Guid id, CancellationToken ct);
     Task ValidateReferencesAsync(Employee employee, Guid? originalDepartmentId, Guid? originalPositionId,

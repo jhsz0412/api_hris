@@ -1,5 +1,6 @@
 using HrisSys.Api.Integrations;
 using Identity.Application.Interfaces;
+using Organization.Application.Interfaces;
 using Organization.Infrastructure;
 using Organization.Presentation.Controllers;
 using System.Text;
@@ -27,6 +28,7 @@ if (organizationEnabled)
 {
     services.AddOrganizationInfrastructure(config);
     services.AddScoped<IEmployeeDirectory, EmployeeDirectory>();
+    services.AddScoped<IEmployeeReadScopeResolver, EmployeeReadScopeResolver>();
 }
 else services.AddScoped<IEmployeeDirectory, UnconfiguredEmployeeDirectory>();
 services.AddIdentityInfrastructure(config);

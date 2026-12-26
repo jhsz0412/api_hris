@@ -20,6 +20,7 @@ public sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
         builder.Property(x => x.WorkEmail).HasMaxLength(254);
         builder.Property(x => x.WorkPhone).HasMaxLength(30);
         builder.Property(x => x.WorkPhoneExtension).HasMaxLength(10);
+        builder.Property(x => x.ProfilePhoto).HasMaxLength(500);
         builder.Property(x => x.NormalizedEmployeeNumber).HasMaxLength(50);
         builder.HasIndex(x => x.NormalizedEmployeeNumber).IsUnique();
         builder.Property(x => x.IsArchived).HasDefaultValue(false);

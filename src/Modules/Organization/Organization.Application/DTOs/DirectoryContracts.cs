@@ -21,6 +21,7 @@ public sealed class EmployeeRequest
     [EmailAddress, MaxLength(254)] public string? WorkEmail { get; init; }
     [MaxLength(30)] public string? WorkPhone { get; init; }
     [MaxLength(10)] public string? WorkPhoneExtension { get; init; }
+    [MaxLength(500)] public string? ProfilePhoto { get; init; }
     public Guid DepartmentId { get; init; }
     public Guid PositionId { get; init; }
     public Guid? ReportsToEmployeeId { get; init; }
@@ -49,6 +50,7 @@ public sealed class EmployeeRequest
         employee.WorkEmail = WorkEmail?.Trim();
         employee.WorkPhone = WorkPhone?.Trim();
         employee.WorkPhoneExtension = WorkPhoneExtension?.Trim();
+        employee.ProfilePhoto = ProfilePhoto?.Trim();
         employee.DepartmentId = DepartmentId;
         employee.PositionId = PositionId;
         employee.ReportsToEmployeeId = ReportsToEmployeeId;
@@ -63,6 +65,30 @@ public sealed class EmployeeRequest
         employee.Validate();
     }
 }
+
+public sealed class EmployeeDirectoryQuery
+{
+    public const int MaximumPageSize = 100;
+
+    public int Page { get; init; } = 1;
+    public int PageSize { get; init; } = 20;
+    public string? Search { get; init; }
+    public Guid? DepartmentId { get; init; }
+    public Guid? PositionId { get; init; }
+    public Guid? EmploymentTypeId { get; init; }
+    public Guid? EmploymentStatusId { get; init; }
+    public bool IncludeArchived { get; init; }
+    public bool ArchivedOnly { get; init; }
+
+    public void Validate()
+    {
+        if (Page < 1) throw new ArgumentException("Page must be at least 1.");
+        if (PageSize is < 1 or > MaximumPageSize)
+            throw new ArgumentException($"Page size must be between 1 and {MaximumPageSize}.");
+    }
+}
+
+public sealed record EmployeePageResponse(EmployeeResponse[] Items, int Total);
 
 public sealed record EmployeeResponse(Guid Id,
     string EmployeeNumber,
@@ -91,10 +117,29 @@ public sealed record EmployeeResponse(Guid Id,
     Guid? SeparationReasonId,
     string? EmploymentTypeName,
     string? EmploymentStatusName,
-    bool IsArchived, byte[] RowVersion)
+    bool IsArchived, byte[] RowVersion,
+    string? ProfilePhoto = null,
+    string? DepartmentName = null,
+    string? PositionName = null,
+    string? SupervisorName = null,
+    string? WorkLocationName = null,
+    string? SeparationReasonName = null,
+    DateTime CreatedAtUtc = default,
+    DateTime? UpdatedAtUtc = null,
+    DateTime? ArchivedAtUtc = null,
+    Guid? CreatedByUserId = null,
+    Guid? UpdatedByUserId = null,
+    Guid? ArchivedByUserId = null)
 {
     public static EmployeeResponse From(Employee e, bool privateAccess,
-        string? employmentTypeName = null, string? employmentStatusName = null) => new(e.Id,
+        string? employmentTypeName = null, string? employmentStatusName = null) =>
+        From(e, privateAccess, employmentTypeName, employmentStatusName,
+            null, null, null, null, null);
+
+    public static EmployeeResponse From(Employee e, bool privateAccess,
+        string? employmentTypeName, string? employmentStatusName,
+        string? departmentName, string? positionName, string? supervisorName,
+        string? workLocationName, string? separationReasonName) => new(e.Id,
         e.EmployeeNumber,
         e.FirstName,
         e.MiddleName,
@@ -121,5 +166,17 @@ public sealed record EmployeeResponse(Guid Id,
         e.SeparationReasonId,
         employmentTypeName,
         employmentStatusName,
-        e.IsArchived, e.RowVersion);
+        e.IsArchived, e.RowVersion,
+        e.ProfilePhoto,
+        departmentName,
+        positionName,
+        supervisorName,
+        workLocationName,
+        separationReasonName,
+        e.CreatedAtUtc,
+        e.UpdatedAtUtc,
+        e.ArchivedAtUtc,
+        e.CreatedByUserId,
+        e.UpdatedByUserId,
+        e.ArchivedByUserId);
 }

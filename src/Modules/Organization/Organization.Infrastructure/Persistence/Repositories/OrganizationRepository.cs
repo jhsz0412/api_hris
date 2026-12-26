@@ -18,6 +18,61 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
     public Task<Dictionary<Guid, string>> EmploymentStatusNamesAsync(CancellationToken ct) =>
         db.EmploymentStatuses.AsNoTracking().ToDictionaryAsync(s => s.Id, s => s.Name, ct);
 
+    public async Task<List<EmployeeResponse>> EmployeesReadAsync(bool includeArchived, bool privateAccess,
+        EmployeeReadScope scope, CancellationToken ct)
+    {
+        var query = ApplyEmployeeReadScope(db.Employees.AsNoTracking(), scope);
+        if (!includeArchived) query = query.Where(e => !e.IsArchived);
+        var employees = await query.OrderBy(e => e.EmployeeNumber).ThenBy(e => e.Id).ToListAsync(ct);
+        return await DescribeEmployeesAsync(employees, privateAccess, ct);
+    }
+
+    public async Task<EmployeePageResponse> EmployeeDirectoryAsync(EmployeeDirectoryQuery query, bool privateAccess,
+        EmployeeReadScope scope, CancellationToken ct)
+    {
+        var employees = ApplyEmployeeReadScope(db.Employees.AsNoTracking(), scope);
+        if (query.ArchivedOnly) employees = employees.Where(e => e.IsArchived);
+        else if (!query.IncludeArchived) employees = employees.Where(e => !e.IsArchived);
+        if (query.DepartmentId is Guid departmentId)
+            employees = employees.Where(e => e.DepartmentId == departmentId);
+        if (query.PositionId is Guid positionId)
+            employees = employees.Where(e => e.PositionId == positionId);
+        if (query.EmploymentTypeId is Guid employmentTypeId)
+            employees = employees.Where(e => e.EmploymentTypeId == employmentTypeId);
+        if (query.EmploymentStatusId is Guid employmentStatusId)
+            employees = employees.Where(e => e.EmploymentStatusId == employmentStatusId);
+        var terms = query.Search?.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries) ?? [];
+        foreach (var term in terms)
+        {
+            var lower = term.ToLowerInvariant();
+            var upper = term.ToUpperInvariant();
+            employees = employees.Where(e =>
+                e.NormalizedEmployeeNumber.Contains(upper) ||
+                e.FirstName.ToLower().Contains(lower) ||
+                (e.MiddleName != null && e.MiddleName.ToLower().Contains(lower)) ||
+                e.LastName.ToLower().Contains(lower) ||
+                (e.NameSuffix != null && e.NameSuffix.ToLower().Contains(lower)) ||
+                (e.PreferredName != null && e.PreferredName.ToLower().Contains(lower)));
+        }
+
+        var total = await employees.CountAsync(ct);
+        var page = await employees.OrderBy(e => e.EmployeeNumber).ThenBy(e => e.Id)
+            .Skip((query.Page - 1) * query.PageSize).Take(query.PageSize).ToListAsync(ct);
+        return new EmployeePageResponse((await DescribeEmployeesAsync(page, privateAccess, ct)).ToArray(), total);
+    }
+
+    public async Task<EmployeeResponse?> GetEmployeeReadAsync(Guid id, bool privateAccess,
+        EmployeeReadScope scope, CancellationToken ct)
+    {
+        var employee = await ApplyEmployeeReadScope(db.Employees.AsNoTracking(), scope)
+            .SingleOrDefaultAsync(e => e.Id == id, ct);
+        return employee is null ? null : (await DescribeEmployeesAsync([employee], privateAccess, ct))[0];
+    }
+
+    public Task<bool> EmployeeNumberExistsAsync(string normalizedEmployeeNumber, Guid? exceptId, CancellationToken ct) =>
+        db.Employees.AnyAsync(e => e.NormalizedEmployeeNumber == normalizedEmployeeNumber &&
+            (exceptId == null || e.Id != exceptId), ct);
+
     public async Task<Employee> GetAsync(Guid id, CancellationToken ct) =>
         await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct) ?? throw new KeyNotFoundException();
 
@@ -93,12 +148,74 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
         var employee = await change();
         await db.SaveChangesAsync(ct);
         if (transaction is not null) await transaction.CommitAsync(ct);
-        var employmentTypeName = await db.EmploymentTypes.AsNoTracking()
-            .Where(t => t.Id == employee.EmploymentTypeId).Select(t => t.Name).SingleOrDefaultAsync(ct);
-        var employmentStatusName = await db.EmploymentStatuses.AsNoTracking()
-            .Where(s => s.Id == employee.EmploymentStatusId).Select(s => s.Name).SingleOrDefaultAsync(ct);
-        return EmployeeResponse.From(employee, true, employmentTypeName, employmentStatusName);
+        return (await DescribeEmployeesAsync([employee], true, ct))[0];
     }
+
+    private static IQueryable<Employee> ApplyEmployeeReadScope(IQueryable<Employee> query, EmployeeReadScope scope)
+    {
+        if (scope.HasGlobalAccess) return query;
+        var callerId = scope.CallerEmployeeId;
+        var includeOwn = scope.IncludeOwn;
+        var includeTeam = scope.IncludeTeam;
+        var departmentIds = scope.DepartmentIds.Distinct().ToArray();
+        if (callerId is null)
+            return departmentIds.Length == 0
+                ? query.Where(_ => false)
+                : query.Where(e => departmentIds.Contains(e.DepartmentId));
+        var caller = callerId.Value;
+        if (!includeOwn && !includeTeam && departmentIds.Length == 0) return query.Where(_ => false);
+        return query.Where(e =>
+            (includeOwn && e.Id == caller) ||
+            (includeTeam && (e.Id == caller || e.ReportsToEmployeeId == caller)) ||
+            (departmentIds.Length > 0 && departmentIds.Contains(e.DepartmentId)));
+    }
+
+    private async Task<List<EmployeeResponse>> DescribeEmployeesAsync(
+        IReadOnlyCollection<Employee> employees, bool privateAccess, CancellationToken ct)
+    {
+        if (employees.Count == 0) return [];
+        var departmentIds = employees.Select(e => e.DepartmentId).Distinct().ToArray();
+        var positionIds = employees.Select(e => e.PositionId).Distinct().ToArray();
+        var typeIds = employees.Select(e => e.EmploymentTypeId).Distinct().ToArray();
+        var statusIds = employees.Select(e => e.EmploymentStatusId).Distinct().ToArray();
+        var supervisorIds = employees.Where(e => e.ReportsToEmployeeId.HasValue)
+            .Select(e => e.ReportsToEmployeeId!.Value).Distinct().ToArray();
+        var locationIds = employees.Where(e => e.WorkLocationId.HasValue)
+            .Select(e => e.WorkLocationId!.Value).Distinct().ToArray();
+        var reasonIds = employees.Where(e => e.SeparationReasonId.HasValue)
+            .Select(e => e.SeparationReasonId!.Value).Distinct().ToArray();
+
+        var departmentNames = await db.Departments.AsNoTracking()
+            .Where(d => departmentIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.Name, ct);
+        var positionNames = await db.Positions.AsNoTracking()
+            .Where(p => positionIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Title, ct);
+        var typeNames = await db.EmploymentTypes.AsNoTracking()
+            .Where(t => typeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+        var statusNames = await db.EmploymentStatuses.AsNoTracking()
+            .Where(s => statusIds.Contains(s.Id)).ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+        var supervisorNames = supervisorIds.Length == 0 ? new Dictionary<Guid, string>() :
+            (await db.Employees.AsNoTracking().Where(e => supervisorIds.Contains(e.Id))
+                .Select(e => new { e.Id, e.FirstName, e.MiddleName, e.LastName, e.NameSuffix }).ToListAsync(ct))
+            .ToDictionary(e => e.Id, e => BuildFullName(e.FirstName, e.MiddleName, e.LastName, e.NameSuffix));
+        var locationNames = locationIds.Length == 0 ? new Dictionary<Guid, string>() :
+            await db.WorkLocations.AsNoTracking().Where(x => locationIds.Contains(x.Id))
+                .ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+        var reasonNames = reasonIds.Length == 0 ? new Dictionary<Guid, string>() :
+            await db.SeparationReasons.AsNoTracking().Where(x => reasonIds.Contains(x.Id))
+                .ToDictionaryAsync(x => x.Id, x => x.Name, ct);
+
+        return employees.Select(e => EmployeeResponse.From(e, privateAccess,
+            typeNames.GetValueOrDefault(e.EmploymentTypeId),
+            statusNames.GetValueOrDefault(e.EmploymentStatusId),
+            departmentNames.GetValueOrDefault(e.DepartmentId),
+            positionNames.GetValueOrDefault(e.PositionId),
+            e.ReportsToEmployeeId is Guid supervisorId ? supervisorNames.GetValueOrDefault(supervisorId) : null,
+            e.WorkLocationId is Guid locationId ? locationNames.GetValueOrDefault(locationId) : null,
+            e.SeparationReasonId is Guid reasonId ? reasonNames.GetValueOrDefault(reasonId) : null)).ToList();
+    }
+
+    private static string BuildFullName(string first, string? middle, string last, string? suffix) =>
+        string.Join(" ", new[] { first, middle, last, suffix }.Where(part => !string.IsNullOrWhiteSpace(part)));
 
     public async Task<List<DepartmentResponse>> DepartmentsAsync(CancellationToken ct)
     {
