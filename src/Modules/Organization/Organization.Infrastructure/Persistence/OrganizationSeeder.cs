@@ -107,6 +107,36 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
             db.Employees.Add(employee);
             await db.SaveChangesAsync(ct);
         }
+
+        var administrator = await db.Employees.SingleAsync(e => e.Id == DefaultEmployeeId, ct);
+        if (!await db.EmployeeAssignments.AnyAsync(a => a.EmployeeId == DefaultEmployeeId, ct))
+        {
+            var initialAssignment = new EmployeeAssignment
+            {
+                EmployeeId = administrator.Id,
+                DepartmentId = administrator.DepartmentId,
+                PositionId = administrator.PositionId,
+                SupervisorEmployeeId = administrator.ReportsToEmployeeId,
+                EmploymentTypeId = administrator.EmploymentTypeId,
+                EffectiveFrom = administrator.CurrentEmploymentStartDate,
+                Reason = "Initial employment assignment."
+            };
+            initialAssignment.Validate();
+            db.EmployeeAssignments.Add(initialAssignment);
+        }
+        if (!await db.EmployeeEmploymentHistories.AnyAsync(h => h.EmployeeId == DefaultEmployeeId, ct))
+        {
+            var initialHistory = new EmployeeEmploymentHistory
+            {
+                EmployeeId = administrator.Id,
+                NewStatusId = administrator.EmploymentStatusId,
+                EffectiveDate = administrator.CurrentEmploymentStartDate,
+                Reason = "Initial employment status."
+            };
+            initialHistory.Validate();
+            db.EmployeeEmploymentHistories.Add(initialHistory);
+        }
+        await db.SaveChangesAsync(ct);
     }
 
     private async Task EnsureTransitionsAsync(CancellationToken ct)

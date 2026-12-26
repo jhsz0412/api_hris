@@ -277,3 +277,20 @@ Both Organization and Identity contain AuditLogs with UTC timestamps, actor when
 ## Repository hygiene
 
 Review `git status --short --untracked-files=all` and `git diff --cached` before committing. Keep the solution, project files, shared configuration, setup script, migrations and tests in Git. The [ignore rules](.gitignore) exclude the nested frontend, build outputs, local secrets, backups, exports and publish profiles. Git ignores do not protect tracked files or control publish output. If a credential is exposed, revoke or rotate it immediately and follow the team's incident process.
+
+## Employee assignments and employment history
+
+Open an employee’s details to see both timelines. From there, use **Change assignment** for a department, position, immediate supervisor or employment type change. Use **Change employment status** for a configured status transition. Both actions require a reason, an effective date and the latest employee row version.
+
+| Method | Path under `/api/organization/employees/{id}` | Access |
+| --- | --- | --- |
+| GET | `/assignments` | Scoped `employees.read` |
+| GET | `/employment-history` | Scoped `employees.read` |
+| POST | `/assignments` | `employees.manage` and `employees.private` |
+| POST | `/employment-history` | `employees.manage` and `employees.private` |
+
+Assignment dates are inclusive. A new assignment ends its predecessor on the previous day. A replacement must start after the existing assignment began. Status transitions append history independently of the assignment. Both write operations update the employee snapshot in the same transaction as history and invalidate linked access. Changes can be effective today or earlier, subject to the existing history and employment start date. Future scheduling is outside this phase.
+
+Standard employee edits still record changed assignment or status fields with the effective date inferred from the edit. Use the dedicated movement dialogs when you need to control the date and record a reason. The optional Personnel Actions reference is reserved for correlation. It carries no approval authority.
+
+The `AddEmployeeAssignmentsAndHistory` Organization migration creates both tables and uses the existing employee snapshot as a baseline. It preserves employee IDs and links. The baseline does not reconstruct earlier movements. Review and apply it using the [database setup guide](docs/FRESH_MIGRATION_AND_DATABASE_SETUP.md) before deploying the Phase 6 API.

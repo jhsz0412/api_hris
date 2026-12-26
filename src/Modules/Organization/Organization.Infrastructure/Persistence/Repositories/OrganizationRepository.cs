@@ -69,6 +69,86 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
         return employee is null ? null : (await DescribeEmployeesAsync([employee], privateAccess, ct))[0];
     }
 
+    public async Task<List<EmployeeAssignmentResponse>?> EmployeeAssignmentsReadAsync(Guid employeeId,
+        EmployeeReadScope scope, CancellationToken ct)
+    {
+        var visibleEmployee = ApplyEmployeeReadScope(db.Employees.AsNoTracking(), scope)
+            .Where(e => e.Id == employeeId);
+        if (!await visibleEmployee.AnyAsync(ct)) return null;
+        var assignments = await db.EmployeeAssignments.AsNoTracking()
+            .Where(a => visibleEmployee.Any(e => e.Id == a.EmployeeId))
+            .OrderByDescending(a => a.EffectiveFrom).ThenByDescending(a => a.CreatedAtUtc).ThenBy(a => a.Id)
+            .ToListAsync(ct);
+        if (assignments.Count == 0) return [];
+
+        var departmentIds = assignments.Select(a => a.DepartmentId).Distinct().ToArray();
+        var positionIds = assignments.Select(a => a.PositionId).Distinct().ToArray();
+        var typeIds = assignments.Select(a => a.EmploymentTypeId).Distinct().ToArray();
+        var supervisorIds = assignments.Where(a => a.SupervisorEmployeeId.HasValue)
+            .Select(a => a.SupervisorEmployeeId!.Value).Distinct().ToArray();
+
+        var departmentNames = await db.Departments.AsNoTracking()
+            .Where(d => departmentIds.Contains(d.Id)).ToDictionaryAsync(d => d.Id, d => d.Name, ct);
+        var positionNames = await db.Positions.AsNoTracking()
+            .Where(p => positionIds.Contains(p.Id)).ToDictionaryAsync(p => p.Id, p => p.Title, ct);
+        var typeNames = await db.EmploymentTypes.AsNoTracking()
+            .Where(t => typeIds.Contains(t.Id)).ToDictionaryAsync(t => t.Id, t => t.Name, ct);
+        var supervisorNames = supervisorIds.Length == 0 ? new Dictionary<Guid, string>() :
+            (await db.Employees.AsNoTracking().Where(e => supervisorIds.Contains(e.Id))
+                .Select(e => new { e.Id, e.FirstName, e.MiddleName, e.LastName, e.NameSuffix }).ToListAsync(ct))
+            .ToDictionary(e => e.Id, e => BuildFullName(e.FirstName, e.MiddleName, e.LastName, e.NameSuffix));
+
+        return assignments.Select(a => new EmployeeAssignmentResponse(
+            a.Id, a.EmployeeId, a.DepartmentId, departmentNames.GetValueOrDefault(a.DepartmentId),
+            a.PositionId, positionNames.GetValueOrDefault(a.PositionId),
+            a.SupervisorEmployeeId,
+            a.SupervisorEmployeeId is Guid supervisorId ? supervisorNames.GetValueOrDefault(supervisorId) : null,
+            a.EmploymentTypeId, typeNames.GetValueOrDefault(a.EmploymentTypeId),
+            a.EffectiveFrom, a.EffectiveTo, a.IsCurrent, a.Reason, a.ChangedByUserId,
+            a.PersonnelActionId, a.CreatedAtUtc, a.RowVersion)).ToList();
+    }
+
+    public async Task<List<EmployeeEmploymentHistoryResponse>?> EmployeeEmploymentHistoryReadAsync(
+        Guid employeeId, EmployeeReadScope scope, CancellationToken ct)
+    {
+        var visibleEmployee = ApplyEmployeeReadScope(db.Employees.AsNoTracking(), scope)
+            .Where(e => e.Id == employeeId);
+        if (!await visibleEmployee.AnyAsync(ct)) return null;
+        var history = await db.EmployeeEmploymentHistories.AsNoTracking()
+            .Where(h => visibleEmployee.Any(e => e.Id == h.EmployeeId))
+            .OrderByDescending(h => h.EffectiveDate).ThenByDescending(h => h.CreatedAtUtc).ThenBy(h => h.Id)
+            .ToListAsync(ct);
+        if (history.Count == 0) return [];
+
+        var statusIds = history.SelectMany(h => new[] { h.PreviousStatusId, h.NewStatusId })
+            .Where(id => id.HasValue).Select(id => id!.Value).Distinct().ToArray();
+        var statusNames = statusIds.Length == 0 ? new Dictionary<Guid, string>() :
+            await db.EmploymentStatuses.AsNoTracking().Where(s => statusIds.Contains(s.Id))
+                .ToDictionaryAsync(s => s.Id, s => s.Name, ct);
+
+        return history.Select(h => new EmployeeEmploymentHistoryResponse(
+            h.Id, h.EmployeeId,
+            h.PreviousStatusId,
+            h.PreviousStatusId is Guid previousId ? statusNames.GetValueOrDefault(previousId) : null,
+            h.NewStatusId, statusNames.GetValueOrDefault(h.NewStatusId),
+            h.EffectiveDate, h.Reason, h.ChangedByUserId, h.PersonnelActionId,
+            h.CreatedAtUtc, h.RowVersion)).ToList();
+    }
+
+    public Task<EmployeeAssignment?> CurrentAssignmentAsync(Guid employeeId, CancellationToken ct) =>
+        db.EmployeeAssignments.SingleOrDefaultAsync(a => a.EmployeeId == employeeId && a.EffectiveTo == null, ct);
+
+    public async Task<DateOnly?> LatestEmploymentStatusEffectiveDateAsync(Guid employeeId, CancellationToken ct)
+    {
+        var dates = await db.EmployeeEmploymentHistories.AsNoTracking()
+            .Where(h => h.EmployeeId == employeeId).Select(h => h.EffectiveDate).ToListAsync(ct);
+        return dates.Count == 0 ? null : dates.Max();
+    }
+
+    public void AddEmployeeAssignment(EmployeeAssignment assignment) => db.EmployeeAssignments.Add(assignment);
+
+    public void AddEmployeeEmploymentHistory(EmployeeEmploymentHistory history) => db.EmployeeEmploymentHistories.Add(history);
+
     public Task<bool> EmployeeNumberExistsAsync(string normalizedEmployeeNumber, Guid? exceptId, CancellationToken ct) =>
         db.Employees.AnyAsync(e => e.NormalizedEmployeeNumber == normalizedEmployeeNumber &&
             (exceptId == null || e.Id != exceptId), ct);
@@ -145,9 +225,29 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
         // Serialize the supervisor walk and write to prevent concurrent assignments creating a cycle.
         await using var transaction = db.Database.IsRelational()
             ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct) : null;
-        var employee = await change();
-        await db.SaveChangesAsync(ct);
-        if (transaction is not null) await transaction.CommitAsync(ct);
+        Employee employee;
+        try
+        {
+            employee = await change();
+            await db.SaveChangesAsync(ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
+        }
+        catch
+        {
+            if (transaction is not null)
+            {
+                try
+                {
+                    await transaction.RollbackAsync(CancellationToken.None);
+                }
+                catch
+                {
+                    // Preserve the original failure; disposing the transaction also rolls back.
+                }
+            }
+            db.ChangeTracker.Clear();
+            throw;
+        }
         return (await DescribeEmployeesAsync([employee], true, ct))[0];
     }
 

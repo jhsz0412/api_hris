@@ -9,6 +9,8 @@ public sealed class OrganizationDbContext(DbContextOptions<OrganizationDbContext
     : AuditedDbContext(options, http)
 {
     public DbSet<Employee> Employees => Set<Employee>();
+    public DbSet<EmployeeAssignment> EmployeeAssignments => Set<EmployeeAssignment>();
+    public DbSet<EmployeeEmploymentHistory> EmployeeEmploymentHistories => Set<EmployeeEmploymentHistory>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<Position> Positions => Set<Position>();
     public DbSet<DepartmentPosition> DepartmentPositions => Set<DepartmentPosition>();

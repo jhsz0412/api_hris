@@ -14,6 +14,14 @@ public interface IOrganizationRepository
         EmployeeReadScope scope, CancellationToken ct);
     Task<EmployeeResponse?> GetEmployeeReadAsync(Guid id, bool privateAccess,
         EmployeeReadScope scope, CancellationToken ct);
+    Task<List<EmployeeAssignmentResponse>?> EmployeeAssignmentsReadAsync(Guid employeeId,
+        EmployeeReadScope scope, CancellationToken ct);
+    Task<List<EmployeeEmploymentHistoryResponse>?> EmployeeEmploymentHistoryReadAsync(Guid employeeId,
+        EmployeeReadScope scope, CancellationToken ct);
+    Task<EmployeeAssignment?> CurrentAssignmentAsync(Guid employeeId, CancellationToken ct);
+    Task<DateOnly?> LatestEmploymentStatusEffectiveDateAsync(Guid employeeId, CancellationToken ct);
+    void AddEmployeeAssignment(EmployeeAssignment assignment);
+    void AddEmployeeEmploymentHistory(EmployeeEmploymentHistory history);
     Task<bool> EmployeeNumberExistsAsync(string normalizedEmployeeNumber, Guid? exceptId, CancellationToken ct);
     Task<Employee> GetAsync(Guid id, CancellationToken ct);
     Task<Guid?> SupervisorAsync(Guid id, CancellationToken ct);
