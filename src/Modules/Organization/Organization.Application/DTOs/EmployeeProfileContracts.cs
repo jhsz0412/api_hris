@@ -569,4 +569,6 @@ public sealed record EmployeeCompletenessResponse(
     Guid EmployeeId,
     int Percentage,
     bool PrivateAccess,
+    bool HistoryAccess,
+    bool DocumentsAccess,
     EmployeeCompletenessSectionResponse[] Sections);

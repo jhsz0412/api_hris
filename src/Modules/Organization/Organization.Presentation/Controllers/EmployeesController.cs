@@ -25,11 +25,11 @@ public sealed class EmployeesController(EmployeeService service) : ControllerBas
     public Task<EmployeeCompletenessResponse> Completeness(Guid id, CancellationToken ct) =>
         service.GetCompletenessAsync(id, User.HasClaim("permission", "employees.private"), ct);
 
-    [HttpGet("{id:guid}/assignments"), Authorize(Policy = "permission:employees.read")]
+    [HttpGet("{id:guid}/assignments"), Authorize(Policy = "permission:employees.history.read")]
     public Task<List<EmployeeAssignmentResponse>> Assignments(Guid id, CancellationToken ct) =>
         service.AssignmentsAsync(id, ct);
 
-    [HttpGet("{id:guid}/employment-history"), Authorize(Policy = "permission:employees.read")]
+    [HttpGet("{id:guid}/employment-history"), Authorize(Policy = "permission:employees.history.read")]
     public Task<List<EmployeeEmploymentHistoryResponse>> EmploymentHistory(Guid id, CancellationToken ct) =>
         service.EmploymentHistoryAsync(id, ct);
 

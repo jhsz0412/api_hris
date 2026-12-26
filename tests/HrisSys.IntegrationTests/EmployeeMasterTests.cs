@@ -85,7 +85,7 @@ public sealed class EmployeeMasterTests
     private sealed class FixedScopeResolver(EmployeeReadScope scope) : IEmployeeReadScopeResolver
     {
         public EmployeeReadScope Scope { get; set; } = scope;
-        public EmployeeReadScope Resolve() => Scope;
+        public EmployeeReadScope Resolve(string permission = "employees.read") => Scope;
     }
 
     [Fact]

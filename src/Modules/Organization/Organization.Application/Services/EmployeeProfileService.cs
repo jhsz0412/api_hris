@@ -8,11 +8,22 @@ public sealed class EmployeeProfileService(
     IOrganizationRepository repository,
     IEmployeeReadScopeResolver? scopeResolver = null)
 {
-    private EmployeeReadScope ReadScope() => scopeResolver?.Resolve() ?? EmployeeReadScope.Global;
+    private EmployeeReadScope ReadScope(string permission = "employees.private") =>
+        scopeResolver?.Resolve(permission) ?? EmployeeReadScope.Global;
 
-    public async Task<EmployeeProfileResponse> GetAsync(Guid employeeId, bool includeIdentifiers, CancellationToken ct) =>
-        await repository.EmployeeProfileReadAsync(employeeId, includeIdentifiers, ReadScope(), ct)
+    public async Task<EmployeeProfileResponse> GetAsync(Guid employeeId, bool includeIdentifiers, CancellationToken ct)
+    {
+        if (!await repository.IsInScopeAsync(employeeId, ReadScope("employees.read"), ct))
+            throw new KeyNotFoundException();
+        var scopedIdentifiers = includeIdentifiers &&
+            await repository.IsInScopeAsync(employeeId, ReadScope("employees.identifiers.read"), ct);
+        var profile = await repository.EmployeeProfileReadAsync(
+            employeeId, scopedIdentifiers, ReadScope("employees.private"), ct)
             ?? throw new KeyNotFoundException();
+        await repository.RecordAccessAuditAsync("EmployeeProfile", employeeId.ToString(), "Accessed",
+            scopedIdentifiers ? "identifiers:full" : "identifiers:masked", ct);
+        return profile;
+    }
 
     public Task<EmployeeProfileResponse> SavePersonalInformationAsync(Guid employeeId,
         EmployeePersonalInformationRequest request, bool includeIdentifiers, CancellationToken ct) =>
@@ -518,7 +529,9 @@ public sealed class EmployeeProfileService(
 
     private async Task<Employee> LoadWritableEmployeeAsync(Guid employeeId, CancellationToken ct)
     {
-        var employee = await repository.GetScopedAsync(employeeId, ReadScope(), ct);
+        if (!await repository.IsInScopeAsync(employeeId, ReadScope("employees.read"), ct))
+            throw new KeyNotFoundException();
+        var employee = await repository.GetScopedAsync(employeeId, ReadScope("employees.manage"), ct);
         if (employee.IsArchived) throw new ArgumentException("Archived employee records are read-only.");
         return employee;
     }

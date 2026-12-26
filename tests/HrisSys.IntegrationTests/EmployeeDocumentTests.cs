@@ -29,7 +29,7 @@ public sealed class EmployeeDocumentTests : IDisposable
     private sealed class FixedScopeResolver(EmployeeReadScope scope) : IEmployeeReadScopeResolver
     {
         public EmployeeReadScope Scope { get; set; } = scope;
-        public EmployeeReadScope Resolve() => Scope;
+        public EmployeeReadScope Resolve(string permission = "employees.read") => Scope;
     }
 
     private async Task<(OrganizationDbContext Db, EmployeeService Employees, EmployeeDocumentService Documents,

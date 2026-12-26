@@ -12,7 +12,8 @@ public sealed class EmployeeService(
     private const string InitialStatusReason = "Initial employment status.";
     private const string UpdatedRecordReason = "Updated through the employee record.";
 
-    private EmployeeReadScope ReadScope() => scopeResolver?.Resolve() ?? EmployeeReadScope.Global;
+    private EmployeeReadScope ReadScope(string permission = "employees.read") =>
+        scopeResolver?.Resolve(permission) ?? EmployeeReadScope.Global;
     private static DateOnly Today() => DateOnly.FromDateTime(DateTime.UtcNow);
 
     public Task<IEnumerable<EmployeeResponse>> ListAsync(bool includeArchived, bool privateAccess, CancellationToken ct) =>
@@ -28,20 +29,46 @@ public sealed class EmployeeService(
         return repository.EmployeeDirectoryAsync(query, privateAccess, ReadScope(), ct);
     }
 
-    public async Task<EmployeeResponse> GetAsync(Guid id, bool privateAccess, CancellationToken ct) =>
-        await repository.GetEmployeeReadAsync(id, privateAccess, ReadScope(), ct) ?? throw new KeyNotFoundException();
+    public async Task<EmployeeResponse> GetAsync(Guid id, bool privateAccess, CancellationToken ct)
+    {
+        var scopedPrivate = privateAccess && await repository.IsInScopeAsync(id, ReadScope("employees.private"), ct);
+        return await repository.GetEmployeeReadAsync(id, scopedPrivate, ReadScope("employees.read"), ct)
+            ?? throw new KeyNotFoundException();
+    }
 
     public async Task<EmployeeCompletenessResponse> GetCompletenessAsync(Guid id, bool privateAccess,
-        CancellationToken ct) =>
-        await repository.EmployeeCompletenessReadAsync(id, privateAccess, ReadScope(), ct)
-            ?? throw new KeyNotFoundException();
+        CancellationToken ct)
+    {
+        var privateScope = privateAccess ? ReadScope("employees.private") : EmployeeReadScope.None;
+        return await repository.EmployeeCompletenessReadAsync(
+            id,
+            ReadScope("employees.read"),
+            privateScope,
+            ReadScope("employees.documents.read"),
+            ReadScope("employees.history.read"),
+            ct) ?? throw new KeyNotFoundException();
+    }
 
-    public async Task<List<EmployeeAssignmentResponse>> AssignmentsAsync(Guid employeeId, CancellationToken ct) =>
-        await repository.EmployeeAssignmentsReadAsync(employeeId, ReadScope(), ct) ?? throw new KeyNotFoundException();
+    public async Task<List<EmployeeAssignmentResponse>> AssignmentsAsync(Guid employeeId, CancellationToken ct)
+    {
+        if (!await repository.IsInScopeAsync(employeeId, ReadScope("employees.read"), ct))
+            throw new KeyNotFoundException();
+        var result = await repository.EmployeeAssignmentsReadAsync(employeeId, ReadScope("employees.history.read"), ct)
+            ?? throw new KeyNotFoundException();
+        await repository.RecordAccessAuditAsync("EmployeeAssignmentHistory", employeeId.ToString(), "Accessed", null, ct);
+        return result;
+    }
 
     public async Task<List<EmployeeEmploymentHistoryResponse>> EmploymentHistoryAsync(Guid employeeId,
-        CancellationToken ct) =>
-        await repository.EmployeeEmploymentHistoryReadAsync(employeeId, ReadScope(), ct) ?? throw new KeyNotFoundException();
+        CancellationToken ct)
+    {
+        if (!await repository.IsInScopeAsync(employeeId, ReadScope("employees.read"), ct))
+            throw new KeyNotFoundException();
+        var result = await repository.EmployeeEmploymentHistoryReadAsync(employeeId, ReadScope("employees.history.read"), ct)
+            ?? throw new KeyNotFoundException();
+        await repository.RecordAccessAuditAsync("EmployeeEmploymentHistory", employeeId.ToString(), "Accessed", null, ct);
+        return result;
+    }
 
     public Task<EmployeeResponse> SaveAsync(Guid? id, EmployeeRequest request, CancellationToken ct) =>
         SaveAsync(id, request, null, ct);

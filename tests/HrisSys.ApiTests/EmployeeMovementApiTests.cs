@@ -349,6 +349,7 @@ public sealed class EmployeeMovementApiTests : WebApplicationFactory<Program>
         using var admin = await StartAsync();
         var permissions = (await admin.GetFromJsonAsync<PermissionResponse[]>("/api/permissions"))!;
         var readId = permissions.Single(p => p.Code == "employees.read").Id;
+        var historyReadId = permissions.Single(p => p.Code == "employees.history.read").Id;
         var manageId = permissions.Single(p => p.Code == "employees.manage").Id;
         var privateId = permissions.Single(p => p.Code == "employees.private").Id;
 
@@ -368,7 +369,7 @@ public sealed class EmployeeMovementApiTests : WebApplicationFactory<Program>
 
         // Team-scoped read-only user: own record and direct reports are readable; writes are denied.
         var teamUser = await CreateUserAsync(admin, "moveteam", manager.Id);
-        var teamRole = await CreateRoleAsync(admin, "MovementTeamReader", readId);
+        var teamRole = await CreateRoleAsync(admin, "MovementTeamReader", readId, historyReadId);
         await AssignRoleAsync(admin, teamUser, teamRole.Id, new { scopeType = ScopeType.Team });
         using var teamClient = CreateBrowserClient();
         await LoginAsync(teamClient, "moveteam", password);
@@ -394,7 +395,7 @@ public sealed class EmployeeMovementApiTests : WebApplicationFactory<Program>
 
         // Department-scoped reader only reads records in the granted department.
         var departmentUser = await CreateUserAsync(admin, "movedept", colleague.Id);
-        var departmentRole = await CreateRoleAsync(admin, "MovementDeptReader", readId);
+        var departmentRole = await CreateRoleAsync(admin, "MovementDeptReader", readId, historyReadId);
         await AssignRoleAsync(admin, departmentUser, departmentRole.Id,
             new { scopeType = ScopeType.Department, departmentId = OrganizationSeeder.HrDepartmentId });
         using var departmentClient = CreateBrowserClient();
@@ -410,7 +411,7 @@ public sealed class EmployeeMovementApiTests : WebApplicationFactory<Program>
 
         // Global reader without employees.private can read movement history but cannot write.
         var globalUser = await CreateUserAsync(admin, "moveglobal", peer.Id);
-        var globalRole = await CreateRoleAsync(admin, "MovementGlobalReader", readId);
+        var globalRole = await CreateRoleAsync(admin, "MovementGlobalReader", readId, historyReadId);
         await AssignRoleAsync(admin, globalUser, globalRole.Id, new { scopeType = ScopeType.Organization });
         using var globalClient = CreateBrowserClient();
         await LoginAsync(globalClient, "moveglobal", password);
@@ -424,7 +425,7 @@ public sealed class EmployeeMovementApiTests : WebApplicationFactory<Program>
 
         // Scoped write grants do not satisfy global movement write policies.
         var scopedWriter = await CreateUserAsync(admin, "movescopedwriter", colleague.Id);
-        var scopedWriterRole = await CreateRoleAsync(admin, "MovementScopedWriter", readId, manageId, privateId);
+        var scopedWriterRole = await CreateRoleAsync(admin, "MovementScopedWriter", readId, historyReadId, manageId, privateId);
         await AssignRoleAsync(admin, scopedWriter, scopedWriterRole.Id,
             new { scopeType = ScopeType.Department, departmentId = OrganizationSeeder.HrDepartmentId });
         using var scopedWriterClient = CreateBrowserClient();

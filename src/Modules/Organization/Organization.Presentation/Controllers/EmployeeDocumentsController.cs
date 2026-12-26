@@ -10,18 +10,15 @@ namespace Organization.Presentation.Controllers;
 [ApiController, Route("api/organization/employees/{employeeId:guid}/documents")]
 public sealed class EmployeeDocumentsController(EmployeeDocumentService service) : ControllerBase
 {
-    [HttpGet, Authorize(Policy = "permission:employees.read")]
-    [Authorize(Policy = "permission:employees.private")]
+    [HttpGet, Authorize(Policy = "permission:employees.documents.read")]
     public Task<EmployeeDocumentResponse[]> List(Guid employeeId, CancellationToken ct) =>
         service.ListAsync(employeeId, ct);
 
-    [HttpGet("{documentId:guid}"), Authorize(Policy = "permission:employees.read")]
-    [Authorize(Policy = "permission:employees.private")]
+    [HttpGet("{documentId:guid}"), Authorize(Policy = "permission:employees.documents.read")]
     public Task<EmployeeDocumentResponse> Get(Guid employeeId, Guid documentId, CancellationToken ct) =>
         service.GetAsync(employeeId, documentId, ct);
 
-    [HttpPost, Authorize(Policy = "permission:employees.manage")]
-    [Authorize(Policy = "permission:employees.private")]
+    [HttpPost, Authorize(Policy = "permission:employees.documents.manage")]
     [Consumes("multipart/form-data")]
     public async Task<EmployeeDocumentResponse> Upload(Guid employeeId, [FromForm] EmployeeDocumentUploadForm form,
         CancellationToken ct)
@@ -34,8 +31,7 @@ public sealed class EmployeeDocumentsController(EmployeeDocumentService service)
             form.DocumentTypeId, ParseDateOnly(form.ExpirationDate), ActorId(), ct);
     }
 
-    [HttpPost("{documentId:guid}/replace"), Authorize(Policy = "permission:employees.manage")]
-    [Authorize(Policy = "permission:employees.private")]
+    [HttpPost("{documentId:guid}/replace"), Authorize(Policy = "permission:employees.documents.manage")]
     [Consumes("multipart/form-data")]
     public async Task<EmployeeDocumentResponse> Replace(Guid employeeId, Guid documentId,
         [FromForm] EmployeeDocumentReplaceForm form, CancellationToken ct)
@@ -47,20 +43,17 @@ public sealed class EmployeeDocumentsController(EmployeeDocumentService service)
             ParseDateOnly(form.ExpirationDate), ParseRowVersion(form.RowVersion), ActorId(), ct);
     }
 
-    [HttpPut("{documentId:guid}"), Authorize(Policy = "permission:employees.manage")]
-    [Authorize(Policy = "permission:employees.private")]
+    [HttpPut("{documentId:guid}"), Authorize(Policy = "permission:employees.documents.manage")]
     public Task<EmployeeDocumentResponse> UpdateMetadata(Guid employeeId, Guid documentId,
         EmployeeDocumentUpdateRequest request, CancellationToken ct) =>
         service.UpdateMetadataAsync(employeeId, documentId, request, ActorId(), ct);
 
-    [HttpPut("{documentId:guid}/status"), Authorize(Policy = "permission:employees.manage")]
-    [Authorize(Policy = "permission:employees.private")]
+    [HttpPut("{documentId:guid}/status"), Authorize(Policy = "permission:employees.documents.manage")]
     public Task<EmployeeDocumentResponse> SetStatus(Guid employeeId, Guid documentId,
         EmployeeDocumentStatusRequest request, CancellationToken ct) =>
         service.SetStatusAsync(employeeId, documentId, request.Status, request.RowVersion, ActorId(), ct);
 
-    [HttpDelete("{documentId:guid}"), Authorize(Policy = "permission:employees.manage")]
-    [Authorize(Policy = "permission:employees.private")]
+    [HttpDelete("{documentId:guid}"), Authorize(Policy = "permission:employees.documents.manage")]
     public async Task<IActionResult> Delete(Guid employeeId, Guid documentId,
         [FromBody] EmployeeDocumentDeleteRequest request, CancellationToken ct)
     {
@@ -68,8 +61,7 @@ public sealed class EmployeeDocumentsController(EmployeeDocumentService service)
         return NoContent();
     }
 
-    [HttpGet("{documentId:guid}/versions/{versionId:guid}/content"), Authorize(Policy = "permission:employees.read")]
-    [Authorize(Policy = "permission:employees.private")]
+    [HttpGet("{documentId:guid}/versions/{versionId:guid}/content"), Authorize(Policy = "permission:employees.documents.read")]
     public async Task<IActionResult> Content(Guid employeeId, Guid documentId, Guid versionId,
         [FromQuery] string? disposition, CancellationToken ct)
     {

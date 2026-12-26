@@ -33,8 +33,11 @@ public interface IOrganizationRepository
 
     Task<EmployeeProfileResponse?> EmployeeProfileReadAsync(Guid employeeId, bool includeIdentifiers,
         EmployeeReadScope scope, CancellationToken ct);
-    Task<EmployeeCompletenessResponse?> EmployeeCompletenessReadAsync(Guid employeeId, bool privateAccess,
-        EmployeeReadScope scope, CancellationToken ct);
+    Task<EmployeeCompletenessResponse?> EmployeeCompletenessReadAsync(Guid employeeId,
+        EmployeeReadScope readScope, EmployeeReadScope privateScope, EmployeeReadScope documentsScope,
+        EmployeeReadScope historyScope, CancellationToken ct);
+    Task<bool> IsInScopeAsync(Guid employeeId, EmployeeReadScope scope, CancellationToken ct);
+    Task RecordAccessAuditAsync(string entity, string recordKey, string action, string? fields, CancellationToken ct);
     Task<EmployeePersonalInformation?> GetPersonalInformationAsync(Guid employeeId, CancellationToken ct);
     Task<EmployeeContactInformation?> GetContactInformationAsync(Guid employeeId, CancellationToken ct);
     Task<EmployeeAddress?> GetEmployeeAddressAsync(Guid employeeId, Guid id, CancellationToken ct);

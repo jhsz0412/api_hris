@@ -6,10 +6,10 @@ namespace HrisSys.Api.Integrations;
 
 public sealed class EmployeeReadScopeResolver(CurrentAccess access) : IEmployeeReadScopeResolver
 {
-    public EmployeeReadScope Resolve()
+    public EmployeeReadScope Resolve(string permission = "employees.read")
     {
-        if (access.HasGlobal("employees.read")) return EmployeeReadScope.Global;
-        var grants = access.Grants.Where(g => g.Permission == "employees.read").ToArray();
+        if (access.HasGlobal(permission)) return EmployeeReadScope.Global;
+        var grants = access.Grants.Where(g => g.Permission == permission).ToArray();
         if (grants.Length == 0) return EmployeeReadScope.None;
         return new EmployeeReadScope(
             false,

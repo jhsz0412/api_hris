@@ -331,10 +331,29 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
             references.Select(EmployeeReferenceResponse.From).ToArray());
     }
 
-    public async Task<EmployeeCompletenessResponse?> EmployeeCompletenessReadAsync(Guid employeeId, bool privateAccess,
-        EmployeeReadScope scope, CancellationToken ct)
+    public Task<bool> IsInScopeAsync(Guid employeeId, EmployeeReadScope scope, CancellationToken ct) =>
+        ApplyEmployeeReadScope(db.Employees.AsNoTracking(), scope)
+            .AnyAsync(e => e.Id == employeeId, ct);
+
+    public async Task RecordAccessAuditAsync(string entity, string recordKey, string action, string? fields,
+        CancellationToken ct)
     {
-        var employee = await ApplyEmployeeReadScope(db.Employees.AsNoTracking(), scope)
+        db.AuditLogs.Add(new BuildingBlocks.Infrastructure.AuditEntry
+        {
+            ActorUserId = db.Actor,
+            Entity = entity,
+            RecordKey = recordKey,
+            Action = action,
+            Fields = fields
+        });
+        await db.SaveChangesAsync(ct);
+    }
+
+    public async Task<EmployeeCompletenessResponse?> EmployeeCompletenessReadAsync(Guid employeeId,
+        EmployeeReadScope readScope, EmployeeReadScope privateScope, EmployeeReadScope documentsScope,
+        EmployeeReadScope historyScope, CancellationToken ct)
+    {
+        var employee = await ApplyEmployeeReadScope(db.Employees.AsNoTracking(), readScope)
             .Where(e => e.Id == employeeId)
             .Select(e => new
             {
@@ -352,9 +371,13 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
             .SingleOrDefaultAsync(ct);
         if (employee is null) return null;
 
+        var privateAccess = await IsInScopeAsync(employeeId, privateScope, ct);
+        var documentsAccess = await IsInScopeAsync(employeeId, documentsScope, ct);
+        var historyAccess = await IsInScopeAsync(employeeId, historyScope, ct);
+
         var sections = new List<EmployeeCompletenessSectionResponse>();
 
-        // 1. Personal information (requires employees.private)
+        // 1. Personal information (requires employees.private within scope)
         if (privateAccess)
         {
             var personalMissing = new List<string>();
@@ -419,8 +442,8 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
             employmentRequired,
             employmentMissing.ToArray()));
 
-        // 3. Supporting documents (requires employees.private)
-        if (privateAccess)
+        // 3. Supporting documents (requires employees.documents.read within scope)
+        if (documentsAccess)
         {
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
             var requiredDocTypes = await db.EmployeeDocumentTypes.AsNoTracking()
@@ -471,7 +494,8 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
             ? 100
             : (int)Math.Round(totalCompleted * 100.0 / totalRequired, MidpointRounding.AwayFromZero);
 
-        return new EmployeeCompletenessResponse(employeeId, percentage, privateAccess, sections.ToArray());
+        return new EmployeeCompletenessResponse(
+            employeeId, percentage, privateAccess, historyAccess, documentsAccess, sections.ToArray());
     }
 
     public Task<EmployeePersonalInformation?> GetPersonalInformationAsync(Guid employeeId, CancellationToken ct) =>

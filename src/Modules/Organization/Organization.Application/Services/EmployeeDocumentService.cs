@@ -98,7 +98,8 @@ public sealed class EmployeeDocumentService(
     DocumentStorageSettings settings,
     IEmployeeReadScopeResolver? scopeResolver = null)
 {
-    private EmployeeReadScope ReadScope() => scopeResolver?.Resolve() ?? EmployeeReadScope.Global;
+    private EmployeeReadScope ReadScope(string permission = "employees.documents.read") =>
+        scopeResolver?.Resolve(permission) ?? EmployeeReadScope.Global;
     private static DateOnly Today() => DateOnly.FromDateTime(DateTime.UtcNow);
 
     public async Task<EmployeeDocumentResponse[]> ListAsync(Guid employeeId, CancellationToken ct)
@@ -295,15 +296,23 @@ public sealed class EmployeeDocumentService(
             ?? throw new KeyNotFoundException();
         var stream = await storage.OpenReadAsync(version.StorageKey, ct)
             ?? throw new KeyNotFoundException();
+        await organization.RecordAccessAuditAsync("EmployeeDocumentContent", $"{employeeId}/{documentId}/{versionId}",
+            "Accessed", $"document:{documentId},version:{version.VersionNumber}", ct);
         return new EmployeeDocumentContent(stream, version.ContentType, version.OriginalFileName, version.FileSize);
     }
 
-    private async Task LoadVisibleEmployeeAsync(Guid employeeId, CancellationToken ct) =>
-        await organization.GetScopedAsync(employeeId, ReadScope(), ct);
+    private async Task LoadVisibleEmployeeAsync(Guid employeeId, CancellationToken ct)
+    {
+        if (!await organization.IsInScopeAsync(employeeId, ReadScope("employees.read"), ct))
+            throw new KeyNotFoundException();
+        await organization.GetScopedAsync(employeeId, ReadScope("employees.documents.read"), ct);
+    }
 
     private async Task LoadWritableEmployeeAsync(Guid employeeId, CancellationToken ct)
     {
-        var employee = await organization.GetScopedAsync(employeeId, ReadScope(), ct);
+        if (!await organization.IsInScopeAsync(employeeId, ReadScope("employees.read"), ct))
+            throw new KeyNotFoundException();
+        var employee = await organization.GetScopedAsync(employeeId, ReadScope("employees.documents.manage"), ct);
         if (employee.IsArchived) throw new ArgumentException("Archived employee records are read-only.");
     }
 

@@ -63,7 +63,9 @@ internal static class TokenAccess
         if (access.EmployeeId is Guid employee) identity.AddClaim(new("employeeId", employee.ToString()));
         if (access.DepartmentId is Guid department) identity.AddClaim(new("departmentId", department.ToString()));
         foreach (var role in access.Roles) identity.AddClaim(new("role", role));
-        foreach (var code in access.Grants.Where(g => g.Permission is "identity.users.read" or "employees.read" ||
+        foreach (var code in access.Grants.Where(g => g.Permission is "identity.users.read" or "employees.read"
+                         or "employees.private" or "employees.history.read" or "employees.documents.read"
+                         or "employees.identifiers.read" ||
                          access.HasGlobal(g.Permission))
                      .Select(g => g.Permission).Distinct())
             identity.AddClaim(new("permission", code));
