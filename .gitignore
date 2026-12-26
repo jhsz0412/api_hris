@@ -96,6 +96,7 @@ http-client.private.env.json
 # Local HR data and downloads. Keep real personnel data outside the checkout.
 /exports/
 /uploads/
+**/App_Data/
 /backups/
 /private-data/
 *.bak

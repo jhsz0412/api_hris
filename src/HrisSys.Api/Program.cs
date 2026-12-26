@@ -13,6 +13,7 @@ using Identity.Infrastructure.Security;
 using Identity.Presentation.Controllers;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using Navigation.Application.Interfaces;
@@ -23,10 +24,13 @@ var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 var services = builder.Services;
 services.AddHttpContextAccessor();
+var maxDocumentBytes = config.GetValue<long?>("Documents:MaxFileSizeBytes") ??
+    DocumentStorageSettings.DefaultMaxFileSizeBytes;
+services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = maxDocumentBytes + 1024 * 1024);
 var organizationEnabled = config.GetValue("Organization:Enabled", true);
 if (organizationEnabled)
 {
-    services.AddOrganizationInfrastructure(config);
+    services.AddOrganizationInfrastructure(config, builder.Environment);
     services.AddScoped<IEmployeeDirectory, EmployeeDirectory>();
     services.AddScoped<IEmployeeReadScopeResolver, EmployeeReadScopeResolver>();
 }

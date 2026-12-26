@@ -1,0 +1,117 @@
+using System.ComponentModel.DataAnnotations;
+using Organization.Domain.Entities;
+
+namespace Organization.Application.DTOs;
+
+public sealed class EmployeeDocumentTypeRequest
+{
+    [Required, MaxLength(30)] public string Code { get; init; } = string.Empty;
+    [Required, MaxLength(100)] public string Name { get; init; } = string.Empty;
+    [MaxLength(500)] public string? Description { get; init; }
+    public bool IsRequired { get; init; }
+    public bool IsActive { get; init; } = true;
+    [Range(0, 100000)] public int SortOrder { get; init; }
+    public byte[]? RowVersion { get; init; }
+
+    public EmployeeDocumentType ToCandidate(Guid id) => new()
+    {
+        Id = id,
+        Code = Code,
+        Name = Name,
+        Description = Description,
+        IsRequired = IsRequired,
+        IsActive = IsActive,
+        SortOrder = SortOrder
+    };
+}
+
+public sealed record EmployeeDocumentTypeStatusRequest([Required] bool? IsActive, [Required] byte[] RowVersion);
+
+public sealed record EmployeeDocumentTypeResponse(
+    Guid Id,
+    string Code,
+    string Name,
+    string? Description,
+    bool IsRequired,
+    bool IsActive,
+    int SortOrder,
+    int DocumentCount,
+    DateTime CreatedAtUtc,
+    DateTime? UpdatedAtUtc,
+    byte[] RowVersion);
+
+public sealed record EmployeeDocumentFileInput(Stream Content, string FileName, string? ContentType, long Length);
+
+public sealed class EmployeeDocumentUpdateRequest
+{
+    public Guid DocumentTypeId { get; init; }
+    public DateOnly? ExpirationDate { get; init; }
+    public byte[]? RowVersion { get; init; }
+}
+
+public sealed record EmployeeDocumentStatusRequest([Required] string Status, [Required] byte[] RowVersion);
+
+public sealed class EmployeeDocumentDeleteRequest
+{
+    public byte[]? RowVersion { get; init; }
+}
+
+public sealed record EmployeeDocumentVersionResponse(
+    Guid Id,
+    int VersionNumber,
+    string OriginalFileName,
+    string ContentType,
+    long FileSize,
+    Guid UploadedByUserId,
+    DateTime UploadedAtUtc,
+    DateTime CreatedAtUtc);
+
+public sealed record EmployeeDocumentResponse(
+    Guid Id,
+    Guid EmployeeId,
+    Guid DocumentTypeId,
+    string DocumentTypeCode,
+    string DocumentTypeName,
+    string OriginalFileName,
+    string ContentType,
+    long FileSize,
+    Guid UploadedByUserId,
+    DateTime UploadedAtUtc,
+    DateOnly? ExpirationDate,
+    string Status,
+    bool IsExpired,
+    bool IsExpiringSoon,
+    int VersionCount,
+    Guid CurrentVersionId,
+    EmployeeDocumentVersionResponse[] Versions,
+    DateTime CreatedAtUtc,
+    DateTime? UpdatedAtUtc,
+    byte[] RowVersion)
+{
+    public static EmployeeDocumentResponse From(EmployeeDocument document, DateOnly today) => new(
+        document.Id,
+        document.EmployeeId,
+        document.DocumentTypeId,
+        document.DocumentType?.Code ?? string.Empty,
+        document.DocumentType?.Name ?? string.Empty,
+        document.OriginalFileName,
+        document.ContentType,
+        document.FileSize,
+        document.UploadedByUserId,
+        document.UploadedAtUtc,
+        document.ExpirationDate,
+        document.Status.ToString(),
+        EmployeeDocumentRules.IsExpired(document.ExpirationDate, today),
+        EmployeeDocumentRules.IsExpiringSoon(document.ExpirationDate, today),
+        document.Versions.Count,
+        document.Versions.OrderByDescending(v => v.VersionNumber).Select(v => v.Id).FirstOrDefault(),
+        document.Versions.OrderByDescending(v => v.VersionNumber)
+            .Select(v => new EmployeeDocumentVersionResponse(v.Id, v.VersionNumber, v.OriginalFileName,
+                v.ContentType, v.FileSize, v.UploadedByUserId, v.UploadedAtUtc, v.CreatedAtUtc))
+            .ToArray(),
+        document.CreatedAtUtc,
+        document.UpdatedAtUtc,
+        document.RowVersion);
+}
+
+public sealed record EmployeeDocumentContent(Stream Content, string ContentType, string FileName, long FileSize);

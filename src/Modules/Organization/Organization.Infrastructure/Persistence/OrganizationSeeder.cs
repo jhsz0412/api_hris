@@ -24,6 +24,16 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
     public static readonly Guid ResignedStatusId = new("566f4400-022d-407a-b907-000000000035");
     public static readonly Guid RetiredStatusId = new("566f4400-022d-407a-b907-000000000036");
     public static readonly Guid TerminatedStatusId = new("566f4400-022d-407a-b907-000000000037");
+    public static readonly Guid BirthCertificateTypeId = new("566f4400-022d-407a-b907-000000000200");
+    public static readonly Guid AppointmentPaperTypeId = new("566f4400-022d-407a-b907-000000000201");
+    public static readonly Guid EmploymentContractTypeId = new("566f4400-022d-407a-b907-000000000202");
+    public static readonly Guid PersonalDataSheetTypeId = new("566f4400-022d-407a-b907-000000000203");
+    public static readonly Guid DiplomaTypeId = new("566f4400-022d-407a-b907-000000000204");
+    public static readonly Guid TranscriptTypeId = new("566f4400-022d-407a-b907-000000000205");
+    public static readonly Guid ProfessionalLicenseTypeId = new("566f4400-022d-407a-b907-000000000206");
+    public static readonly Guid ClearanceTypeId = new("566f4400-022d-407a-b907-000000000207");
+    public static readonly Guid TrainingCertificateTypeId = new("566f4400-022d-407a-b907-000000000208");
+    public static readonly Guid OtherDocumentTypeId = new("566f4400-022d-407a-b907-000000000209");
 
     private static readonly (Guid From, Guid[] To)[] DefaultTransitions =
     [
@@ -84,6 +94,26 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
         await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000050"), Name = "Resignation" }, ct);
         await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000051"), Name = "Retirement" }, ct);
         await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000052"), Name = "End of Contract" }, ct);
+        await EnsureAsync(SeedDocumentType(BirthCertificateTypeId, "BIRTH-CERT", "Birth Certificate",
+            "Birth certificate issued by the civil registrar.", false, 1), ct);
+        await EnsureAsync(SeedDocumentType(AppointmentPaperTypeId, "APPOINTMENT", "Appointment Paper",
+            "Appointment or designation paper for the position.", false, 2), ct);
+        await EnsureAsync(SeedDocumentType(EmploymentContractTypeId, "EMPLOYMENT-CONTRACT", "Employment Contract",
+            "Signed employment contract or job order.", true, 3), ct);
+        await EnsureAsync(SeedDocumentType(PersonalDataSheetTypeId, "PDS", "Personal Data Sheet",
+            "Completed Personal Data Sheet (CS Form 212).", true, 4), ct);
+        await EnsureAsync(SeedDocumentType(DiplomaTypeId, "DIPLOMA", "Diploma",
+            "Diploma or certificate of graduation.", false, 5), ct);
+        await EnsureAsync(SeedDocumentType(TranscriptTypeId, "TOR", "Transcript of Records",
+            "Official transcript of academic records.", false, 6), ct);
+        await EnsureAsync(SeedDocumentType(ProfessionalLicenseTypeId, "PROFESSIONAL-LICENSE", "Professional License",
+            "PRC or other professional license and renewal documents.", false, 7), ct);
+        await EnsureAsync(SeedDocumentType(ClearanceTypeId, "CLEARANCE", "Clearance",
+            "NBI, police, barangay, medical or other clearance.", false, 8), ct);
+        await EnsureAsync(SeedDocumentType(TrainingCertificateTypeId, "TRAINING-CERT", "Training Certificate",
+            "Certificate of completion for training or seminars.", false, 9), ct);
+        await EnsureAsync(SeedDocumentType(OtherDocumentTypeId, "OTHER", "Other Personnel Document",
+            "Other personnel records that do not fit another document type.", false, 10), ct);
         await db.SaveChangesAsync(ct);
         await EnsureTransitionsAsync(ct);
 
@@ -219,6 +249,23 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
         };
         employmentStatus.Validate();
         return employmentStatus;
+    }
+
+    private static EmployeeDocumentType SeedDocumentType(Guid id, string code, string name, string description,
+        bool isRequired, int sortOrder)
+    {
+        var type = new EmployeeDocumentType
+        {
+            Id = id,
+            Code = code,
+            Name = name,
+            Description = description,
+            IsRequired = isRequired,
+            IsActive = true,
+            SortOrder = sortOrder
+        };
+        type.Validate();
+        return type;
     }
 
     private async Task EnsureAsync<T>(T entity, CancellationToken ct) where T : class

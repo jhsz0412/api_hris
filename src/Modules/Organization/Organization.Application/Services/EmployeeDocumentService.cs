@@ -1,0 +1,375 @@
+using System.Globalization;
+using Organization.Application.DTOs;
+using Organization.Application.Interfaces;
+using Organization.Domain.Entities;
+
+namespace Organization.Application.Services;
+
+public sealed class EmployeeDocumentTypeService(IEmployeeDocumentRepository repository)
+{
+    public async Task<List<EmployeeDocumentTypeResponse>> ListAsync(CancellationToken ct)
+    {
+        var types = await repository.DocumentTypesAsync(ct);
+        var counts = await repository.DocumentCountsByTypeAsync(ct);
+        return types.OrderBy(t => t.SortOrder).ThenBy(t => t.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(t => Map(t, counts.GetValueOrDefault(t.Id))).ToList();
+    }
+
+    public async Task<EmployeeDocumentTypeResponse> GetAsync(Guid id, CancellationToken ct)
+    {
+        var type = await repository.GetDocumentTypeEntityAsync(id, ct);
+        var counts = await repository.DocumentCountsByTypeAsync(ct);
+        return Map(type, counts.GetValueOrDefault(id));
+    }
+
+    public async Task<EmployeeDocumentTypeResponse> SaveAsync(Guid? id, EmployeeDocumentTypeRequest request,
+        CancellationToken ct)
+    {
+        var saved = await repository.WriteDocumentTypeAsync(async () =>
+        {
+            var candidate = request.ToCandidate(id ?? Guid.NewGuid());
+            candidate.Validate();
+            EmployeeDocumentType? existing = null;
+            if (id.HasValue)
+            {
+                existing = await repository.GetDocumentTypeEntityAsync(id.Value, ct);
+                CheckVersion(existing.RowVersion, request.RowVersion);
+            }
+            if (await repository.DocumentTypeCodeExistsAsync(candidate.NormalizedCode, id, ct))
+                throw new InvalidOperationException("A document type with this code already exists.");
+            if (await repository.DocumentTypeNameExistsAsync(candidate.Name.ToUpperInvariant(), id, ct))
+                throw new InvalidOperationException("A document type with this name already exists.");
+            if (existing is null)
+            {
+                repository.AddDocumentType(candidate);
+                return candidate;
+            }
+            existing.Code = candidate.Code;
+            existing.Name = candidate.Name;
+            existing.Description = candidate.Description;
+            existing.IsRequired = candidate.IsRequired;
+            existing.IsActive = candidate.IsActive;
+            existing.SortOrder = candidate.SortOrder;
+            existing.Validate();
+            return existing;
+        }, ct);
+        var counts = await repository.DocumentCountsByTypeAsync(ct);
+        return Map(saved, counts.GetValueOrDefault(saved.Id));
+    }
+
+    public async Task<EmployeeDocumentTypeResponse> SetStatusAsync(Guid id, EmployeeDocumentTypeStatusRequest request,
+        CancellationToken ct)
+    {
+        var saved = await repository.WriteDocumentTypeAsync(async () =>
+        {
+            var type = await repository.GetDocumentTypeEntityAsync(id, ct);
+            CheckVersion(type.RowVersion, request.RowVersion);
+            type.IsActive = request.IsActive!.Value;
+            type.Validate();
+            return type;
+        }, ct);
+        var counts = await repository.DocumentCountsByTypeAsync(ct);
+        return Map(saved, counts.GetValueOrDefault(saved.Id));
+    }
+
+    public async Task DeleteAsync(Guid id, CancellationToken ct)
+    {
+        var type = await repository.GetDocumentTypeEntityAsync(id, ct);
+        if (await repository.DocumentTypeReferencedAsync(id, ct))
+            throw new InvalidOperationException("Document types referenced by employee documents cannot be deleted. Deactivate it instead.");
+        await repository.DeleteDocumentTypeAsync(type, ct);
+    }
+
+    private static void CheckVersion(byte[] current, byte[]? expected)
+    {
+        if (expected is null || !current.SequenceEqual(expected)) throw new StaleRecordException();
+    }
+
+    private static EmployeeDocumentTypeResponse Map(EmployeeDocumentType type, int documentCount) =>
+        new(type.Id, type.Code, type.Name, type.Description, type.IsRequired, type.IsActive, type.SortOrder,
+            documentCount, type.CreatedAtUtc, type.UpdatedAtUtc, type.RowVersion);
+}
+
+public sealed class EmployeeDocumentService(
+    IOrganizationRepository organization,
+    IEmployeeDocumentRepository documents,
+    IFileStorage storage,
+    IFileMalwareScanner scanner,
+    DocumentStorageSettings settings,
+    IEmployeeReadScopeResolver? scopeResolver = null)
+{
+    private EmployeeReadScope ReadScope() => scopeResolver?.Resolve() ?? EmployeeReadScope.Global;
+    private static DateOnly Today() => DateOnly.FromDateTime(DateTime.UtcNow);
+
+    public async Task<EmployeeDocumentResponse[]> ListAsync(Guid employeeId, CancellationToken ct)
+    {
+        await LoadVisibleEmployeeAsync(employeeId, ct);
+        var list = await documents.ReadEmployeeDocumentsAsync(employeeId, ct);
+        var today = Today();
+        return list.OrderByDescending(d => d.UploadedAtUtc)
+            .ThenBy(d => d.OriginalFileName, StringComparer.OrdinalIgnoreCase)
+            .Select(d => EmployeeDocumentResponse.From(d, today)).ToArray();
+    }
+
+    public async Task<EmployeeDocumentResponse> GetAsync(Guid employeeId, Guid documentId, CancellationToken ct)
+    {
+        await LoadVisibleEmployeeAsync(employeeId, ct);
+        var document = await documents.ReadDocumentAsync(employeeId, documentId, ct)
+            ?? throw new KeyNotFoundException();
+        return EmployeeDocumentResponse.From(document, Today());
+    }
+
+    public async Task<EmployeeDocumentResponse> UploadAsync(Guid employeeId, EmployeeDocumentFileInput file,
+        Guid documentTypeId, DateOnly? expirationDate, Guid? actor, CancellationToken ct)
+    {
+        await LoadWritableEmployeeAsync(employeeId, ct);
+        var actorId = RequireActor(actor);
+        EmployeeDocumentRules.ValidateExpiration(expirationDate);
+        var type = await documents.GetDocumentTypeEntityAsync(documentTypeId, ct);
+        if (!type.IsActive) throw new ArgumentException("Select an active document type.");
+        var validated = await ReadAndValidateFileAsync(file, ct);
+        var now = DateTime.UtcNow;
+        var documentId = Guid.NewGuid();
+        var versionId = Guid.NewGuid();
+        var storageKey = BuildStorageKey(employeeId, documentId, versionId, validated.Extension);
+        await storage.SaveAsync(storageKey, new MemoryStream(validated.Content, writable: false), ct);
+        try
+        {
+            await documents.WriteAsync(async () =>
+            {
+                var document = new EmployeeDocument
+                {
+                    Id = documentId,
+                    EmployeeId = employeeId,
+                    DocumentTypeId = type.Id,
+                    OriginalFileName = validated.FileName,
+                    StorageKey = storageKey,
+                    ContentType = validated.ContentType,
+                    FileSize = validated.Content.Length,
+                    UploadedByUserId = actorId,
+                    UploadedAtUtc = now,
+                    ExpirationDate = expirationDate,
+                    Status = EmployeeDocumentStatus.Active
+                };
+                document.Validate();
+                var version = new EmployeeDocumentVersion
+                {
+                    Id = versionId,
+                    DocumentId = documentId,
+                    VersionNumber = 1,
+                    OriginalFileName = validated.FileName,
+                    StorageKey = storageKey,
+                    ContentType = validated.ContentType,
+                    FileSize = validated.Content.Length,
+                    UploadedByUserId = actorId,
+                    UploadedAtUtc = now
+                };
+                version.Validate();
+                documents.AddDocument(document);
+                documents.AddDocumentVersion(version);
+                return document;
+            }, ct);
+        }
+        catch
+        {
+            await TryDeleteAsync(storageKey, ct);
+            throw;
+        }
+        return await GetAsync(employeeId, documentId, ct);
+    }
+
+    public async Task<EmployeeDocumentResponse> ReplaceAsync(Guid employeeId, Guid documentId,
+        EmployeeDocumentFileInput file, DateOnly? expirationDate, byte[]? rowVersion, Guid? actor, CancellationToken ct)
+    {
+        await LoadWritableEmployeeAsync(employeeId, ct);
+        var actorId = RequireActor(actor);
+        EmployeeDocumentRules.ValidateExpiration(expirationDate);
+        var validated = await ReadAndValidateFileAsync(file, ct);
+        var now = DateTime.UtcNow;
+        var versionId = Guid.NewGuid();
+        var storageKey = BuildStorageKey(employeeId, documentId, versionId, validated.Extension);
+        await storage.SaveAsync(storageKey, new MemoryStream(validated.Content, writable: false), ct);
+        try
+        {
+            await documents.WriteAsync(async () =>
+            {
+                var document = await documents.FindDocumentForUpdateAsync(employeeId, documentId, ct)
+                    ?? throw new KeyNotFoundException();
+                CheckVersion(document.RowVersion, rowVersion);
+                if (document.Status == EmployeeDocumentStatus.Archived)
+                    throw new InvalidOperationException("Archived documents cannot be replaced. Restore the document first.");
+                if (document.Versions.Count >= settings.MaxVersionsPerDocument)
+                    throw new InvalidOperationException("This document reached the maximum number of versions.");
+                var nextVersion = document.Versions.Count == 0 ? 1 : document.Versions.Max(v => v.VersionNumber) + 1;
+                var version = new EmployeeDocumentVersion
+                {
+                    Id = versionId,
+                    DocumentId = documentId,
+                    VersionNumber = nextVersion,
+                    OriginalFileName = validated.FileName,
+                    StorageKey = storageKey,
+                    ContentType = validated.ContentType,
+                    FileSize = validated.Content.Length,
+                    UploadedByUserId = actorId,
+                    UploadedAtUtc = now
+                };
+                version.Validate();
+                document.Replace(validated.FileName, storageKey, validated.ContentType, validated.Content.Length,
+                    expirationDate, actorId, now);
+                documents.AddDocumentVersion(version);
+                return document;
+            }, ct);
+        }
+        catch
+        {
+            await TryDeleteAsync(storageKey, ct);
+            throw;
+        }
+        return await GetAsync(employeeId, documentId, ct);
+    }
+
+    public async Task<EmployeeDocumentResponse> UpdateMetadataAsync(Guid employeeId, Guid documentId,
+        EmployeeDocumentUpdateRequest request, Guid? actor, CancellationToken ct)
+    {
+        await LoadWritableEmployeeAsync(employeeId, ct);
+        var actorId = RequireActor(actor);
+        EmployeeDocumentRules.ValidateExpiration(request.ExpirationDate);
+        await documents.WriteAsync(async () =>
+        {
+            var document = await documents.FindDocumentForUpdateAsync(employeeId, documentId, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(document.RowVersion, request.RowVersion);
+            var type = await documents.GetDocumentTypeEntityAsync(request.DocumentTypeId, ct);
+            if (request.DocumentTypeId != document.DocumentTypeId && !type.IsActive)
+                throw new ArgumentException("Select an active document type.");
+            document.UpdateMetadata(type.Id, request.ExpirationDate, actorId, DateTime.UtcNow);
+            return document;
+        }, ct);
+        return await GetAsync(employeeId, documentId, ct);
+    }
+
+    public async Task<EmployeeDocumentResponse> SetStatusAsync(Guid employeeId, Guid documentId, string status,
+        byte[]? rowVersion, Guid? actor, CancellationToken ct)
+    {
+        await LoadWritableEmployeeAsync(employeeId, ct);
+        var actorId = RequireActor(actor);
+        if (!Enum.TryParse<EmployeeDocumentStatus>(status?.Trim(), ignoreCase: true, out var parsed) ||
+            !Enum.IsDefined(parsed) || int.TryParse(status, out _))
+            throw new ArgumentException("Document status must be Active or Archived.");
+        await documents.WriteAsync(async () =>
+        {
+            var document = await documents.FindDocumentForUpdateAsync(employeeId, documentId, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(document.RowVersion, rowVersion);
+            document.SetStatus(parsed, actorId, DateTime.UtcNow);
+            return document;
+        }, ct);
+        return await GetAsync(employeeId, documentId, ct);
+    }
+
+    public async Task DeleteAsync(Guid employeeId, Guid documentId, byte[]? rowVersion, Guid? actor,
+        CancellationToken ct)
+    {
+        await LoadWritableEmployeeAsync(employeeId, ct);
+        RequireActor(actor);
+        var storageKeys = new List<string>();
+        await documents.WriteAsync(async () =>
+        {
+            var document = await documents.FindDocumentForUpdateAsync(employeeId, documentId, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(document.RowVersion, rowVersion);
+            storageKeys.AddRange(document.Versions.Select(v => v.StorageKey).Append(document.StorageKey).Distinct());
+            documents.RemoveDocument(document);
+            return document;
+        }, ct);
+        foreach (var key in storageKeys) await TryDeleteAsync(key, ct);
+    }
+
+    public async Task<EmployeeDocumentContent> GetContentAsync(Guid employeeId, Guid documentId, Guid versionId,
+        CancellationToken ct)
+    {
+        await LoadVisibleEmployeeAsync(employeeId, ct);
+        var document = await documents.ReadDocumentAsync(employeeId, documentId, ct)
+            ?? throw new KeyNotFoundException();
+        var version = document.Versions.SingleOrDefault(v => v.Id == versionId)
+            ?? throw new KeyNotFoundException();
+        var stream = await storage.OpenReadAsync(version.StorageKey, ct)
+            ?? throw new KeyNotFoundException();
+        return new EmployeeDocumentContent(stream, version.ContentType, version.OriginalFileName, version.FileSize);
+    }
+
+    private async Task LoadVisibleEmployeeAsync(Guid employeeId, CancellationToken ct) =>
+        await organization.GetScopedAsync(employeeId, ReadScope(), ct);
+
+    private async Task LoadWritableEmployeeAsync(Guid employeeId, CancellationToken ct)
+    {
+        var employee = await organization.GetScopedAsync(employeeId, ReadScope(), ct);
+        if (employee.IsArchived) throw new ArgumentException("Archived employee records are read-only.");
+    }
+
+    private async Task<ValidatedUpload> ReadAndValidateFileAsync(EmployeeDocumentFileInput file, CancellationToken ct)
+    {
+        if (file is null) throw new ArgumentException("Select a file to upload.");
+        if (file.Length <= 0) throw new ArgumentException("Select a file to upload.");
+        if (file.Length > settings.MaxFileSizeBytes)
+            throw new ArgumentException(MaxSizeMessage());
+        var fileName = DocumentFileValidation.SanitizeFileName(file.FileName);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        long total = 0;
+        int read;
+        while ((read = await file.Content.ReadAsync(chunk.AsMemory(), ct)) > 0)
+        {
+            total += read;
+            if (total > settings.MaxFileSizeBytes) throw new ArgumentException(MaxSizeMessage());
+            await buffer.WriteAsync(chunk.AsMemory(0, read), ct);
+        }
+        if (total == 0) throw new ArgumentException("The selected file is empty.");
+        var bytes = buffer.ToArray();
+        var type = DocumentFileValidation.Detect(bytes, fileName);
+        await using var scanStream = new MemoryStream(bytes, writable: false);
+        var scan = await scanner.ScanAsync(scanStream, fileName, type.ContentType, ct);
+        if (scan.Verdict != FileScanVerdict.Clean)
+            throw new ArgumentException("The file failed the security scan and was not accepted.");
+        return new ValidatedUpload(fileName, type.ContentType, type.Extension, bytes);
+    }
+
+    private string MaxSizeMessage()
+    {
+        var megabytes = settings.MaxFileSizeBytes / (1024d * 1024d);
+        return string.Create(CultureInfo.InvariantCulture,
+            $"File size must be at most {megabytes:0.##} MB.");
+    }
+
+    private async Task TryDeleteAsync(string storageKey, CancellationToken ct)
+    {
+        try
+        {
+            await storage.DeleteAsync(storageKey, ct);
+        }
+        catch
+        {
+            // The database write already failed or finished; a leftover private file is not exposed publicly.
+        }
+    }
+
+    private static Guid RequireActor(Guid? actor) =>
+        actor is Guid id && id != Guid.Empty ? id : throw new UnauthorizedAccessException();
+
+    private static string BuildStorageKey(Guid employeeId, Guid documentId, Guid versionId, string extension) =>
+        $"{employeeId:N}/{documentId:N}/{versionId:N}{extension}";
+
+    private static void CheckVersion(byte[] current, byte[]? expected)
+    {
+        // Relational providers always return a generated rowversion; an empty current value only occurs
+        // with non-relational test providers, where a missing form rowversion cannot be represented.
+        if (expected is null)
+        {
+            if (current.Length == 0) return;
+            throw new StaleRecordException();
+        }
+        if (!current.SequenceEqual(expected)) throw new StaleRecordException();
+    }
+
+    private sealed record ValidatedUpload(string FileName, string ContentType, string Extension, byte[] Content);
+}
