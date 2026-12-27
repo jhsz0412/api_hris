@@ -117,7 +117,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         }, adminWorkspace.Items.Select(i => i.Code));
         var adminGroup = adminTree.Single(s => s.Code == "administration").Items.Single();
         Assert.Equal(MenuType.Group, adminGroup.MenuType);
-        Assert.Equal(11, adminGroup.Children.Length);
+        Assert.Equal(12, adminGroup.Children.Length);
         Assert.Contains(adminGroup.Children, child => child.Code == "approvals.workflows");
         Assert.Contains(adminGroup.Children, child => child.Code == "leave.policies");
         Assert.Contains(adminGroup.Children, child => child.Code == "leave.calendar");
@@ -167,7 +167,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var seededSections = (await admin.GetFromJsonAsync<MenuSectionResponse[]>("/api/navigation/sections"))!;
         Assert.Equal(2, seededSections.Length);
         var seededItems = (await admin.GetFromJsonAsync<MenuItemResponse[]>("/api/navigation/items"))!;
-        Assert.Equal(21, seededItems.Length);
+        Assert.Equal(22, seededItems.Length);
         var initialAudit = await admin.GetFromJsonAsync<NavigationPageResult<NavigationAuditLogResponse>>(
             "/api/navigation/audit");
         Assert.Equal(0, initialAudit!.Total);

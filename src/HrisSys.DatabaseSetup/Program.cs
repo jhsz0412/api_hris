@@ -1,6 +1,7 @@
 using Approvals.Infrastructure.Persistence;
 using Identity.Application.Interfaces;
 using Leave.Infrastructure.Persistence;
+using Scheduling.Infrastructure;
 using Identity.Infrastructure.Persistence;
 using Identity.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
@@ -27,6 +28,8 @@ await identity.Database.MigrateAsync();
 await navigation.Database.MigrateAsync();
 await approvals.Database.MigrateAsync();
 await leave.Database.MigrateAsync();
+await using var scheduling = new SchedulingDbContext(new DbContextOptionsBuilder<SchedulingDbContext>().UseSqlServer(connection).Options);
+await scheduling.Database.MigrateAsync();
 await new OrganizationSeeder(organization).SeedAsync();
 var settings = config.GetSection("Identity").Get<IdentitySettings>() ?? new IdentitySettings();
 if (!settings.IsValid()) throw new InvalidOperationException("Invalid Identity settings.");

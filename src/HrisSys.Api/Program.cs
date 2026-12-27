@@ -25,6 +25,9 @@ using Approvals.Presentation.Controllers;
 using Leave.Application;
 using Leave.Infrastructure;
 using Leave.Presentation.Controllers;
+using Scheduling.Application;
+using Scheduling.Infrastructure;
+using Scheduling.Presentation;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
@@ -41,6 +44,8 @@ if (organizationEnabled)
     services.AddOrganizationInfrastructure(config, builder.Environment);
     services.AddApprovalsInfrastructure(config);
     services.AddLeaveInfrastructure(config);
+    services.AddSchedulingInfrastructure(config);
+    services.AddScoped<ISchedulingAccess, SchedulingAccess>();
     services.AddLeaveApprovalIntegration<LeaveRecoveryCompany>();
     services.AddScoped<ApprovalAccess>();
     services.AddScoped<IApprovalAccess>(sp => sp.GetRequiredService<ApprovalAccess>());
@@ -61,7 +66,8 @@ var mvc = services.AddControllers().AddApplicationPart(typeof(UsersController).A
     .AddApplicationPart(typeof(NavigationController).Assembly);
 if (organizationEnabled) mvc.AddApplicationPart(typeof(EmployeesController).Assembly)
     .AddApplicationPart(typeof(ApprovalWorkflowsController).Assembly)
-    .AddApplicationPart(typeof(LeaveTypesController).Assembly);
+    .AddApplicationPart(typeof(LeaveTypesController).Assembly)
+    .AddApplicationPart(typeof(ShiftsController).Assembly);
 else mvc.ConfigureApplicationPartManager(parts =>
 {
     var organizationAssembly = typeof(EmployeesController).Assembly;
@@ -69,7 +75,7 @@ else mvc.ConfigureApplicationPartManager(parts =>
     var leaveAssembly = typeof(LeaveTypesController).Assembly;
     foreach (var part in parts.ApplicationParts.OfType<Microsoft.AspNetCore.Mvc.ApplicationParts.AssemblyPart>()
                  .Where(part => part.Assembly == organizationAssembly || part.Assembly == approvalsAssembly ||
-                     part.Assembly == leaveAssembly).ToList())
+                     part.Assembly == leaveAssembly || part.Assembly == typeof(ShiftsController).Assembly).ToList())
         parts.ApplicationParts.Remove(part);
 });
 services.AddProblemDetails();

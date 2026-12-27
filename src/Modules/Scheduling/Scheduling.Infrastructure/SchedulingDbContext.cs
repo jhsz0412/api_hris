@@ -1,0 +1,41 @@
+using BuildingBlocks.Infrastructure;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Scheduling.Domain;
+
+namespace Scheduling.Infrastructure;
+
+public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> options, IHttpContextAccessor? http = null)
+    : AuditedDbContext(options, http)
+{
+    public DbSet<ShiftDefinition> Shifts => Set<ShiftDefinition>();
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        model.HasDefaultSchema("Scheduling");
+        model.Entity<SchedulingCompany>().ToTable("Companies", "Organization", table => table.ExcludeFromMigrations());
+        model.Entity<ShiftDefinition>(b =>
+        {
+            b.ToTable("ShiftDefinitions", table => table.HasCheckConstraint("CK_ShiftDefinitions_Duration",
+                "[EndDayOffset] IN (0, 1) AND DATEDIFF(minute, [StartTime], [EndTime]) + [EndDayOffset] * 1440 BETWEEN 1 AND 1439"));
+            b.HasAlternateKey(x => new { x.CompanyId, x.Id });
+            b.HasIndex(x => new { x.CompanyId, x.ShiftId, x.Version }).IsUnique();
+            b.HasIndex(x => new { x.CompanyId, x.IsCurrent, x.Code });
+            b.HasOne<SchedulingCompany>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+            b.Property(x => x.Code).HasMaxLength(30);
+            b.Property(x => x.Name).HasMaxLength(100);
+            b.Property(x => x.RowVersion).IsRowVersion();
+            b.Ignore(x => x.DurationMinutes);
+            b.Ignore(x => x.ExpectedMinutes);
+            b.HasMany(x => x.Breaks).WithOne().HasForeignKey(x => new { x.CompanyId, x.ShiftDefinitionId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id });
+        });
+        model.Entity<ShiftBreak>(b =>
+        {
+            b.ToTable("ShiftBreaks", table => table.HasCheckConstraint("CK_ShiftBreaks_Interval", "[StartMinute] >= 0 AND [EndMinute] > [StartMinute]"));
+            b.HasKey(x => new { x.CompanyId, x.ShiftDefinitionId, x.StartMinute });
+        });
+    }
+}
+
+internal sealed class SchedulingCompany { public Guid Id { get; set; } }

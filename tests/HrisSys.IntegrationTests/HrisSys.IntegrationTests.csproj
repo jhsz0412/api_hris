@@ -3,6 +3,7 @@
     <ProjectReference Include="../../src/Modules/Approvals/Approvals.Infrastructure/Approvals.Infrastructure.csproj" />
     <ProjectReference Include="../../src/Modules/Identity/Identity.Infrastructure/Identity.Infrastructure.csproj" />
     <ProjectReference Include="../../src/Modules/Leave/Leave.Infrastructure/Leave.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/Modules/Scheduling/Scheduling.Infrastructure/Scheduling.Infrastructure.csproj" />
     <ProjectReference Include="../../src/Modules/Organization/Organization.Infrastructure/Organization.Infrastructure.csproj" />
     <ProjectReference Include="../../src/Modules/Navigation/Navigation.Infrastructure/Navigation.Infrastructure.csproj" />
     <Using Include="Xunit" />
