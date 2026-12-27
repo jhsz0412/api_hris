@@ -1,0 +1,178 @@
+namespace Leave.Domain;
+
+public sealed class LeavePeriod : ICompanyLeaveRecord
+{
+    public Guid CompanyId { get; set; }
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public Guid LeaveTypeId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public DateOnly StartDate { get; set; }
+    public DateOnly EndDate { get; set; }
+    public DateTime CreatedAtUtc { get; private set; }
+    public Guid? CreatedByUserId { get; private set; }
+    public DateTime? UpdatedAtUtc { get; private set; }
+    public Guid? UpdatedByUserId { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+
+    public void Validate()
+    {
+        Name = Name?.Trim() ?? string.Empty;
+        if (LeaveTypeId == Guid.Empty) throw new ArgumentException("A leave type is required for a leave period.");
+        if (string.IsNullOrWhiteSpace(Name)) throw new ArgumentException("A leave period name is required.");
+        if (Name.Length > 100) throw new ArgumentException("A leave period name must be at most 100 characters.");
+        if (StartDate == default || EndDate == default) throw new ArgumentException("Leave period start and end dates are required.");
+        if (EndDate < StartDate) throw new ArgumentException("The leave period end date cannot be before the start date.");
+    }
+
+    public bool Overlaps(DateOnly startDate, DateOnly endDate) => StartDate <= endDate && startDate <= EndDate;
+}
+
+public static class LeaveBalanceRules
+{
+    public const decimal MaximumDayMagnitude = 100000m;
+
+    public static decimal ValidateDays(decimal days, bool allowNegative)
+    {
+        if (decimal.Round(days, 2) != days)
+            throw new ArgumentException("Leave days must use at most two decimal places.");
+        if (Math.Abs(days) > MaximumDayMagnitude)
+            throw new ArgumentException("Leave days exceed the supported range.");
+        if (days == 0m)
+            throw new ArgumentException("Leave days must not be zero.");
+        if (!allowNegative && days < 0m)
+            throw new ArgumentException("Leave days must be greater than zero.");
+        return days;
+    }
+
+    public static string ValidateReason(string? reason)
+    {
+        var value = reason?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(value)) throw new ArgumentException("A reason is required for a leave balance change.");
+        if (value.Length > 500) throw new ArgumentException("The reason must be at most 500 characters.");
+        return value;
+    }
+
+    public static string ValidateIdempotencyKey(string? idempotencyKey)
+    {
+        var value = idempotencyKey?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(value)) throw new ArgumentException("An idempotency key is required.");
+        if (value.Length > 100) throw new ArgumentException("The idempotency key must be at most 100 characters.");
+        if (value.Any(char.IsControl)) throw new ArgumentException("The idempotency key contains invalid characters.");
+        return value;
+    }
+}
+
+public sealed class LeaveAccount : ICompanyLeaveRecord
+{
+    public Guid CompanyId { get; set; }
+    public Guid EmployeeId { get; set; }
+    public Guid LeaveTypeId { get; set; }
+    public Guid LeavePeriodId { get; set; }
+    public decimal GrantedDays { get; private set; }
+    public decimal AdjustedDays { get; private set; }
+    public decimal ReservedDays { get; private set; }
+    public decimal ConsumedDays { get; private set; }
+    public DateTime CreatedAtUtc { get; private set; }
+    public Guid? CreatedByUserId { get; private set; }
+    public DateTime? UpdatedAtUtc { get; private set; }
+    public Guid? UpdatedByUserId { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+
+    // Available is always derived so granted, adjusted, reserved and consumed changes stay reconcilable.
+    public decimal AvailableDays => GrantedDays + AdjustedDays - ReservedDays - ConsumedDays;
+
+    public static LeaveAccount Open(Guid companyId, Guid employeeId, Guid leaveTypeId, Guid leavePeriodId,
+        decimal grantedDays)
+    {
+        if (companyId == Guid.Empty || employeeId == Guid.Empty || leaveTypeId == Guid.Empty || leavePeriodId == Guid.Empty)
+            throw new ArgumentException("Company, employee, leave type and leave period are required.");
+        var days = LeaveBalanceRules.ValidateDays(grantedDays, allowNegative: false);
+        var account = new LeaveAccount
+        {
+            CompanyId = companyId,
+            EmployeeId = employeeId,
+            LeaveTypeId = leaveTypeId,
+            LeavePeriodId = leavePeriodId
+        };
+        account.GrantedDays = days;
+        return account;
+    }
+
+    public void Adjust(decimal days)
+    {
+        var change = LeaveBalanceRules.ValidateDays(days, allowNegative: true);
+        var nextAdjusted = AdjustedDays + change;
+        var nextAvailable = GrantedDays + nextAdjusted - ReservedDays - ConsumedDays;
+        if (nextAvailable < 0m)
+            throw new InvalidOperationException("The adjustment would make the available leave balance negative.");
+        AdjustedDays = nextAdjusted;
+    }
+
+    public void EnsureNonNegative()
+    {
+        if (GrantedDays < 0m || ReservedDays < 0m || ConsumedDays < 0m || AvailableDays < 0m)
+            throw new InvalidOperationException("Leave balance quantities cannot be negative.");
+    }
+}
+
+public enum LeaveLedgerEntryType
+{
+    OpeningGrant = 1,
+    Adjustment = 2,
+    Reservation = 3,
+    ReservationRelease = 4,
+    Consumption = 5,
+    ConsumptionReversal = 6
+}
+
+public sealed class LeaveLedgerEntry : ICompanyLeaveRecord
+{
+    public Guid CompanyId { get; set; }
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public Guid EmployeeId { get; set; }
+    public Guid LeaveTypeId { get; set; }
+    public Guid LeavePeriodId { get; set; }
+    public LeaveLedgerEntryType EntryType { get; private set; }
+    public decimal GrantedDelta { get; private set; }
+    public decimal AdjustedDelta { get; private set; }
+    public decimal ReservedDelta { get; private set; }
+    public decimal ConsumedDelta { get; private set; }
+    public string? Reason { get; private set; }
+    public string? IdempotencyKey { get; private set; }
+    public DateTime CreatedAtUtc { get; private set; }
+    public Guid? CreatedByUserId { get; private set; }
+
+    public static LeaveLedgerEntry OpeningGrant(Guid companyId, Guid employeeId, Guid leaveTypeId, Guid leavePeriodId,
+        decimal days, string reason, string idempotencyKey)
+    {
+        var amount = LeaveBalanceRules.ValidateDays(days, allowNegative: false);
+        return new LeaveLedgerEntry
+        {
+            CompanyId = companyId,
+            EmployeeId = employeeId,
+            LeaveTypeId = leaveTypeId,
+            LeavePeriodId = leavePeriodId,
+            EntryType = LeaveLedgerEntryType.OpeningGrant,
+            GrantedDelta = amount,
+            Reason = LeaveBalanceRules.ValidateReason(reason),
+            IdempotencyKey = LeaveBalanceRules.ValidateIdempotencyKey(idempotencyKey)
+        };
+    }
+
+    public static LeaveLedgerEntry Adjustment(Guid companyId, Guid employeeId, Guid leaveTypeId, Guid leavePeriodId,
+        decimal days, string reason, string idempotencyKey)
+    {
+        var amount = LeaveBalanceRules.ValidateDays(days, allowNegative: true);
+        return new LeaveLedgerEntry
+        {
+            CompanyId = companyId,
+            EmployeeId = employeeId,
+            LeaveTypeId = leaveTypeId,
+            LeavePeriodId = leavePeriodId,
+            EntryType = LeaveLedgerEntryType.Adjustment,
+            AdjustedDelta = amount,
+            Reason = LeaveBalanceRules.ValidateReason(reason),
+            IdempotencyKey = LeaveBalanceRules.ValidateIdempotencyKey(idempotencyKey)
+        };
+    }
+}

@@ -24,6 +24,8 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid ApprovalWorkflowsId = new("9f1a0a10-0208-4a01-8a01-000000000208");
     public static readonly Guid LeavePoliciesId = new("9f1a0a10-0209-4a01-8a01-000000000209");
     public static readonly Guid LeaveCalendarId = new("9f1a0a10-0210-4a01-8a01-000000000210");
+    public static readonly Guid LeaveBalancesId = new("9f1a0a10-0108-4a01-8a01-000000000108");
+    public static readonly Guid LeaveBalancesAdminId = new("9f1a0a10-0211-4a01-8a01-000000000211");
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
@@ -86,6 +88,9 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         EnsureItem(ApprovalInboxId, "approvals.inbox", "My Approval Inbox", "Review assigned approval tasks and decision history.",
             workspace.Id, null, "ListTree", "/approvals/inbox", null, MenuType.InternalLink, 70,
             true, true, true, false, false, ["approvals.inbox.read"]);
+        EnsureItem(LeaveBalancesId, "leave.balances", "My Balances", "Review your leave balances.",
+            workspace.Id, null, "Wallet", "/leave/balances", null, MenuType.InternalLink, 80,
+            true, true, true, false, false, ["leave.balances.read"]);
 
         var administrationMenu = EnsureItem(AdministrationMenuId, "administration", "Administration",
             "Identity, security and navigation configuration.", administration.Id, null, "Settings2", null, null,
@@ -125,6 +130,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Configure company workweeks and holiday calendars.", administration.Id, administrationMenu.Id,
             "CalendarRange", "/leave/calendar", null, MenuType.InternalLink, 90, true, true, true, false, false,
             ["leave.calendar.read"]);
+        EnsureItem(LeaveBalancesAdminId, "leave.balances.admin", "Leave Balances",
+            "Manage company leave periods, opening balances, adjustments and history.", administration.Id,
+            administrationMenu.Id, "Wallet", "/leave/balances/admin", null, MenuType.InternalLink, 100, true, true,
+            true, false, false, ["leave.balances.manage"]);
 
         await db.SaveChangesAsync(ct);
     }

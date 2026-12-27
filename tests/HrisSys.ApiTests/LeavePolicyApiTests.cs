@@ -291,6 +291,49 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
         Assert.Equal(HttpStatusCode.Forbidden, (await calendarReader.GetAsync(Types)).StatusCode);
     }
 
+    [Fact]
+    public async Task BalancesEnforcePeriodBoundariesIdempotencyAndConcurrentDebits()
+    {
+        const string balances = "/api/leave/balances";
+        var (admin, otherCompany, _) = await StartAsync(linkEmployee: true);
+        using var client = admin;
+        var type = await ReadAsync<LeaveTypeResponse>(await client.PostAsJsonAsync(Types, TypeInput("VAC", "Vacation")));
+        var input = new LeavePeriodInput(type.Id, "2027", new DateOnly(2027, 1, 1), new DateOnly(2027, 12, 31), null);
+        var period = await ReadAsync<LeavePeriodResponse>(await client.PostAsJsonAsync(balances + "/periods", input));
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(balances + "/periods",
+            input with { StartDate = input.EndDate })).StatusCode);
+
+        var employee = OrganizationSeeder.DefaultEmployeeId;
+        var grant = new LeaveGrantInput(employee, type.Id, period.Id, 3.5m, "Opening grant", "grant-2027");
+        var initial = await ReadAsync<LeaveBalanceMutationResponse>(await client.PostAsJsonAsync(balances + "/grants", grant));
+        var replay = await ReadAsync<LeaveBalanceMutationResponse>(await client.PostAsJsonAsync(balances + "/grants", grant));
+        Assert.True(replay.Replayed);
+        Assert.Equal(initial.Entry.Id, replay.Entry.Id);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(balances + "/grants", grant with { Days = 4m })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(balances + "/grants", grant with { IdempotencyKey = "another-grant" })).StatusCode);
+
+        var debit = new LeaveAdjustmentInput(employee, type.Id, period.Id, -2m, "Correction", "debit-1");
+        var results = await Task.WhenAll(client.PostAsJsonAsync(balances + "/adjustments", debit),
+            client.PostAsJsonAsync(balances + "/adjustments", debit with { IdempotencyKey = "debit-2" }));
+        Assert.Single(results, response => response.StatusCode == HttpStatusCode.OK);
+        Assert.Single(results, response => response.StatusCode == HttpStatusCode.Conflict);
+        var own = Assert.Single((await client.GetFromJsonAsync<LeaveBalanceResponse[]>(balances + "/me"))!);
+        Assert.Equal(1.5m, own.AvailableDays);
+        Assert.Equal(2, (await client.GetFromJsonAsync<LeaveLedgerEntryResponse[]>(balances + "/history"))!.Length);
+
+        Select(client, otherCompany);
+        Assert.Empty((await client.GetFromJsonAsync<LeaveBalanceResponse[]>(balances))!);
+        Assert.Empty((await client.GetFromJsonAsync<LeaveLedgerEntryResponse[]>(balances + "/history"))!);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(balances + "/grants", grant)).StatusCode);
+
+        await ReplaceAdministratorPermissionsAsync(LeavePermissions.BalancesRead);
+        using var reader = await LoginAsync();
+        Select(reader, Company.DefaultId);
+        Assert.Single((await reader.GetFromJsonAsync<LeaveBalanceResponse[]>(balances + "/me"))!);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync(balances + "/history")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(balances + "/adjustments", debit)).StatusCode);
+    }
+
     private static LeaveTypeInput TypeInput(string code, string name, bool isPaid = true,
         bool requiresBalance = true, bool requiresAttachment = false, int minimumNoticeDays = 0,
         decimal? maximumDays = null, bool defaultEligible = true, bool isActive = true,
@@ -298,7 +341,7 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
         new(code, name, null, isPaid, requiresBalance, requiresAttachment, minimumNoticeDays, maximumDays,
             defaultEligible, isActive, eligibility, rowVersion);
 
-    private async Task<(HttpClient Admin, Guid OtherCompany, Guid OtherEmploymentType)> StartAsync()
+    private async Task<(HttpClient Admin, Guid OtherCompany, Guid OtherEmploymentType)> StartAsync(bool linkEmployee = false)
     {
         await using var scope = Services.CreateAsyncScope();
         var organization = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
@@ -321,7 +364,8 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
         var seeder = new IdentitySeeder(identity, new PasswordService());
         await seeder.SeedAsync(password);
         await seeder.SeedGrantsAsync();
-        Assert.Equal(4, await identity.Permissions.CountAsync(x => x.Code.StartsWith("leave.")));
+        if (linkEmployee) await seeder.LinkAdministratorEmployeeAsync(OrganizationSeeder.DefaultEmployeeId);
+        Assert.Equal(6, await identity.Permissions.CountAsync(x => x.Code.StartsWith("leave.")));
         await scope.ServiceProvider.GetRequiredService<LeaveDbContext>().Database.EnsureCreatedAsync();
         var client = await LoginAsync();
         Select(client, Company.DefaultId);

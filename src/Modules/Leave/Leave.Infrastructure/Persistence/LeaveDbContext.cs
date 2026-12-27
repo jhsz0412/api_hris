@@ -12,10 +12,38 @@ public sealed class LeaveDbContext(DbContextOptions<LeaveDbContext> options, IHt
     public DbSet<LeaveTypeEligibility> LeaveTypeEligibilities => Set<LeaveTypeEligibility>();
     public DbSet<CompanyWorkweek> CompanyWorkweeks => Set<CompanyWorkweek>();
     public DbSet<LeaveHoliday> LeaveHolidays => Set<LeaveHoliday>();
+    public DbSet<LeavePeriod> LeavePeriods => Set<LeavePeriod>();
+    public DbSet<LeaveAccount> LeaveAccounts => Set<LeaveAccount>();
+    public DbSet<LeaveLedgerEntry> LeaveLedgerEntries => Set<LeaveLedgerEntry>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.HasDefaultSchema("Leave");
         model.ApplyConfigurationsFromAssembly(typeof(LeaveDbContext).Assembly);
+    }
+
+    private void GuardLedgerAppendOnly()
+    {
+        if (ChangeTracker.Entries<LeaveLedgerEntry>()
+            .Any(entry => entry.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Leave ledger entries are append-only.");
+    }
+
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        GuardLedgerAppendOnly();
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
+    public override Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken ct = default)
+    {
+        GuardLedgerAppendOnly();
+        return base.SaveChangesAsync(acceptAllChangesOnSuccess, ct);
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken ct = default)
+    {
+        GuardLedgerAppendOnly();
+        return base.SaveChangesAsync(ct);
     }
 }

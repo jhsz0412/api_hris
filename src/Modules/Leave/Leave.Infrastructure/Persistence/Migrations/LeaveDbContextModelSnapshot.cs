@@ -110,6 +110,68 @@ namespace Leave.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Leave.Domain.LeaveAccount", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("LeaveTypeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("LeavePeriodId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("AdjustedDays")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
+                    b.Property<decimal>("ConsumedDays")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("GrantedDays")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
+                    b.Property<decimal>("ReservedDays")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CompanyId", "EmployeeId", "LeaveTypeId", "LeavePeriodId");
+
+                    b.HasIndex("CompanyId", "EmployeeId");
+
+                    b.HasIndex("CompanyId", "LeavePeriodId");
+
+                    b.HasIndex("CompanyId", "LeaveTypeId", "LeavePeriodId");
+
+                    b.ToTable("LeaveAccounts", "Leave", t =>
+                        {
+                            t.HasCheckConstraint("CK_LeaveAccounts_Amounts", "[GrantedDays] >= 0 AND [ReservedDays] >= 0 AND [ConsumedDays] >= 0 AND ([GrantedDays] + [AdjustedDays] - [ReservedDays] - [ConsumedDays]) >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Leave.Domain.LeaveHoliday", b =>
                 {
                     b.Property<Guid>("Id")
@@ -153,6 +215,124 @@ namespace Leave.Infrastructure.Persistence.Migrations
                     b.ToTable("LeaveHolidays", "Leave", t =>
                         {
                             t.HasCheckConstraint("CK_LeaveHolidays_Name", "LEN([Name]) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Leave.Domain.LeaveLedgerEntry", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("AdjustedDelta")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("ConsumedDelta")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("EntryType")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<decimal>("GrantedDelta")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
+                    b.Property<string>("IdempotencyKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("LeavePeriodId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("LeaveTypeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<decimal>("ReservedDelta")
+                        .HasPrecision(9, 2)
+                        .HasColumnType("decimal(9,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "IdempotencyKey")
+                        .IsUnique()
+                        .HasFilter("[IdempotencyKey] IS NOT NULL");
+
+                    b.HasIndex("CompanyId", "EmployeeId", "LeaveTypeId", "LeavePeriodId", "CreatedAtUtc");
+
+                    b.ToTable("LeaveLedgerEntries", "Leave", t =>
+                        {
+                            t.HasCheckConstraint("CK_LeaveLedgerEntries_Delta", "[GrantedDelta] <> 0 OR [AdjustedDelta] <> 0 OR [ReservedDelta] <> 0 OR [ConsumedDelta] <> 0");
+                        });
+                });
+
+            modelBuilder.Entity("Leave.Domain.LeavePeriod", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("LeaveTypeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "LeaveTypeId", "StartDate");
+
+                    b.ToTable("LeavePeriods", "Leave", t =>
+                        {
+                            t.HasCheckConstraint("CK_LeavePeriods_Dates", "[StartDate] <= [EndDate]");
                         });
                 });
 
@@ -274,6 +454,23 @@ namespace Leave.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Leave.Infrastructure.Persistence.LeaveEmploymentReference", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Employees", "Organization", t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
+                });
+
             modelBuilder.Entity("Leave.Infrastructure.Persistence.LeaveEmploymentTypeReference", b =>
                 {
                     b.Property<Guid>("Id")
@@ -300,11 +497,65 @@ namespace Leave.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Leave.Domain.LeaveAccount", b =>
+                {
+                    b.HasOne("Leave.Infrastructure.Persistence.LeaveCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Leave.Infrastructure.Persistence.LeaveEmploymentReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Leave.Domain.LeavePeriod", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LeaveTypeId", "LeavePeriodId")
+                        .HasPrincipalKey("CompanyId", "LeaveTypeId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Leave.Domain.LeaveHoliday", b =>
                 {
                     b.HasOne("Leave.Infrastructure.Persistence.LeaveCompanyReference", null)
                         .WithMany()
                         .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Leave.Domain.LeaveLedgerEntry", b =>
+                {
+                    b.HasOne("Leave.Infrastructure.Persistence.LeaveCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Leave.Domain.LeaveAccount", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "EmployeeId", "LeaveTypeId", "LeavePeriodId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Leave.Domain.LeavePeriod", b =>
+                {
+                    b.HasOne("Leave.Infrastructure.Persistence.LeaveCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Leave.Domain.LeaveType", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "LeaveTypeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });

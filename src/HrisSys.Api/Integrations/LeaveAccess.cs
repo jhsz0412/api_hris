@@ -1,4 +1,5 @@
 using Identity.Application.Interfaces;
+using Identity.Domain.Entities;
 using Leave.Application;
 using Organization.Application.Interfaces;
 
@@ -11,8 +12,13 @@ internal sealed class LeaveAccess(CurrentAccess current, ICompanyContext scope) 
         if (scope.ReadCompanyIds.Count != 1) throw new ArgumentException("Select exactly one company for Leave.");
         if (scope.CompanyId is not Guid companyId || current.SessionId is null || current.MustChangePassword ||
             !(write ? scope.CanWriteCompany(companyId) : scope.CanReadCompany(companyId)) ||
-            !current.HasGlobal(permission))
+            !HasPermission(permission, companyId))
             throw new UnauthorizedAccessException();
-        return new LeaveActor(companyId, current.Id);
+        return new LeaveActor(companyId, current.Id, current.EmployeeId);
     }
+
+    private bool HasPermission(string permission, Guid companyId) =>
+        current.HasGlobal(permission) || permission == LeavePermissions.BalancesRead &&
+        current.Grants.Any(grant => grant.CompanyId == companyId && grant.Permission == permission &&
+            grant.ScopeType == ScopeType.Own);
 }

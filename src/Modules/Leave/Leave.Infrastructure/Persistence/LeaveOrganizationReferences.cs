@@ -13,14 +13,23 @@ internal sealed class LeaveEmploymentTypeReference
     public Guid CompanyId { get; set; }
 }
 
+internal sealed class LeaveEmploymentReference
+{
+    public Guid Id { get; set; }
+    public Guid CompanyId { get; set; }
+}
+
 internal sealed class LeaveOrganizationReferences : IEntityTypeConfiguration<LeaveCompanyReference>,
-    IEntityTypeConfiguration<LeaveEmploymentTypeReference>
+    IEntityTypeConfiguration<LeaveEmploymentTypeReference>, IEntityTypeConfiguration<LeaveEmploymentReference>
 {
     public void Configure(EntityTypeBuilder<LeaveCompanyReference> b) =>
         b.ToTable("Companies", "Organization", t => t.ExcludeFromMigrations());
 
     public void Configure(EntityTypeBuilder<LeaveEmploymentTypeReference> b) =>
         b.ToTable("EmploymentTypes", "Organization", t => t.ExcludeFromMigrations());
+
+    public void Configure(EntityTypeBuilder<LeaveEmploymentReference> b) =>
+        b.ToTable("Employees", "Organization", t => t.ExcludeFromMigrations());
 }
 
 internal static class LeaveMappings
@@ -32,6 +41,12 @@ internal static class LeaveMappings
         where T : class, ICompanyLeaveRecord =>
         b.HasOne<LeaveEmploymentTypeReference>().WithMany()
             .HasForeignKey(nameof(ICompanyLeaveRecord.CompanyId), employmentTypeId)
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+
+    internal static void HasEmployment<T>(this EntityTypeBuilder<T> b, string employeeId)
+        where T : class, ICompanyLeaveRecord =>
+        b.HasOne<LeaveEmploymentReference>().WithMany()
+            .HasForeignKey(nameof(ICompanyLeaveRecord.CompanyId), employeeId)
             .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
 
     internal static void IsUtc(this PropertyBuilder<DateTime> property) =>

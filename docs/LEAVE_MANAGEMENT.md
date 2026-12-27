@@ -1,6 +1,6 @@
 # Leave management
 
-Leave is a company-owned module. All policy, calendar and (in later phases) balance and application data belongs to one company selected with `X-Company-Id`. Reads used by the portal pass `X-Company-Id` and `X-Company-Ids` for the selected company. Every operation is authorized on the server against the selected company; the selected company must be active and the caller must hold the required permission there. The portal's company selector and route permissions are hints only.
+Leave policies, working calendars and balances belong to one company. Portal reads send `X-Company-Id` and `X-Company-Ids` for that company. Writes require an explicit `X-Company-Id`. The server checks that the selected company is active and the caller has the required permission there.
 
 ## Phase 1: leave policies and working calendar
 
@@ -74,5 +74,24 @@ Both pages use the portal company selector and clear cached data when the select
 ### Limitations
 
 - Scheduling is not implemented; fixed company workweeks and holiday dates are the only calendar source. Rotating, overnight or per-employee schedules require Scheduling.
-- Leave types are templates only in this phase. Balances, accrual, carryover, payroll treatment, applications, approvals and attachments follow in later phases.
 - Minimum notice days are counted as calendar days prior to the start date in the company time zone; working-day notice rules are not supported.
+
+## Phase 2 — Manual entitlements and ledger
+
+`AddLeaveBalances` adds `LeavePeriods`, `LeaveAccounts` and `LeaveLedgerEntries` to the `Leave` schema. Each leave period belongs to a company and balance-bearing leave type. Its start and end dates are inclusive. Periods for the same company and leave type cannot overlap. A period with balance accounts cannot be deleted.
+
+Each account identifies one company employment, leave type and period. HR records one positive opening grant, then makes signed adjustments. Both operations require a reason and an idempotency key unique within the company. An exact retry returns the existing ledger entry and the current account balance. Reusing the key with different data conflicts.
+
+Available days equal granted plus adjusted, minus reserved and consumed. Amounts have two decimal places, and an adjustment cannot make available days negative. The account update, append-only ledger entry and audit change commit together under a company-scoped SQL Server transaction lock. Reservations and consumption are introduced with submission. Grants and adjustments are manual. Accrual, carryover and payroll are deferred.
+
+| Permission | Scope | Portal and API |
+| --- | --- | --- |
+| `leave.balances.read` | Own or Organization | Workspace → My Balances (`/leave/balances`), `GET /api/leave/balances/me` for the caller's linked company employment |
+| `leave.balances.manage` | Organization | Administration → Leave Balances (`/leave/balances/admin`), `/api/leave/balances` list and options, period management, opening grants, adjustments and recent ledger history |
+
+To apply pending migrations and synchronize permissions and navigation on an existing database, run from Windows CMD with DatabaseSetup configured for the target database.
+
+```cmd
+cd /d C:\Development\HrisSys
+dotnet run --project src\HrisSys.DatabaseSetup\HrisSys.DatabaseSetup.csproj -- --reference-only
+```

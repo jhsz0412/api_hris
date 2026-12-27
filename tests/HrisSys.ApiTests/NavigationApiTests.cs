@@ -113,14 +113,15 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var adminWorkspace = adminTree.Single(s => s.Code == "workspace");
         Assert.Equal(new[]
         {
-            "dashboard", "organization.employees", "organization.departments", "organization.positions", "organization.employment-classifications", "organization.companies", "approvals.inbox"
+            "dashboard", "organization.employees", "organization.departments", "organization.positions", "organization.employment-classifications", "organization.companies", "approvals.inbox", "leave.balances"
         }, adminWorkspace.Items.Select(i => i.Code));
         var adminGroup = adminTree.Single(s => s.Code == "administration").Items.Single();
         Assert.Equal(MenuType.Group, adminGroup.MenuType);
-        Assert.Equal(9, adminGroup.Children.Length);
+        Assert.Equal(10, adminGroup.Children.Length);
         Assert.Contains(adminGroup.Children, child => child.Code == "approvals.workflows");
         Assert.Contains(adminGroup.Children, child => child.Code == "leave.policies");
         Assert.Contains(adminGroup.Children, child => child.Code == "leave.calendar");
+        Assert.Contains(adminGroup.Children, child => child.Code == "leave.balances.admin");
         Assert.All(adminGroup.Children, child => Assert.Equal(MenuType.InternalLink, child.MenuType));
 
         using var reader = await CreateRestrictedReaderAsync(admin);
@@ -165,7 +166,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var seededSections = (await admin.GetFromJsonAsync<MenuSectionResponse[]>("/api/navigation/sections"))!;
         Assert.Equal(2, seededSections.Length);
         var seededItems = (await admin.GetFromJsonAsync<MenuItemResponse[]>("/api/navigation/items"))!;
-        Assert.Equal(17, seededItems.Length);
+        Assert.Equal(19, seededItems.Length);
         var initialAudit = await admin.GetFromJsonAsync<NavigationPageResult<NavigationAuditLogResponse>>(
             "/api/navigation/audit");
         Assert.Equal(0, initialAudit!.Total);

@@ -9,15 +9,18 @@ public static class LeavePermissions
     public const string PoliciesManage = "leave.policies.manage";
     public const string CalendarRead = "leave.calendar.read";
     public const string CalendarManage = "leave.calendar.manage";
+    public const string BalancesRead = "leave.balances.read";
+    public const string BalancesManage = "leave.balances.manage";
 }
 
 public static class LeaveWriteResources
 {
     public const string Policies = "Policies";
     public const string Calendar = "Calendar";
+    public const string Balances = "Balances";
 }
 
-public sealed record LeaveActor(Guid CompanyId, Guid UserId);
+public sealed record LeaveActor(Guid CompanyId, Guid UserId, Guid? EmployeeId = null);
 
 public interface ILeaveAccess
 {
@@ -50,6 +53,29 @@ public interface ILeavePolicyRepository
     Task<bool> HolidayDateExistsAsync(Guid companyId, DateOnly date, Guid? exceptId, CancellationToken ct);
     void AddHoliday(LeaveHoliday holiday);
     void RemoveHoliday(LeaveHoliday holiday);
+}
+
+public interface ILeaveBalanceRepository
+{
+    Task<T> WriteAsync<T>(Guid companyId, string resource, Func<Task<T>> change, CancellationToken ct);
+
+    Task<LeavePeriod[]> ListPeriodsAsync(Guid companyId, Guid? leaveTypeId, CancellationToken ct);
+    Task<LeavePeriod?> GetPeriodAsync(Guid companyId, Guid id, bool track, CancellationToken ct);
+    Task<bool> PeriodOverlapsAsync(Guid companyId, Guid leaveTypeId, DateOnly startDate, DateOnly endDate, Guid? exceptId, CancellationToken ct);
+    Task<bool> PeriodHasAccountsAsync(Guid companyId, Guid leavePeriodId, CancellationToken ct);
+    void AddPeriod(LeavePeriod period);
+    void RemovePeriod(LeavePeriod period);
+
+    Task<LeaveAccount?> GetAccountAsync(Guid companyId, Guid employeeId, Guid leaveTypeId, Guid leavePeriodId,
+        bool track, CancellationToken ct);
+    Task<LeaveAccount[]> ListAccountsAsync(Guid companyId, Guid? employeeId, Guid? leaveTypeId, Guid? leavePeriodId,
+        CancellationToken ct);
+    void AddAccount(LeaveAccount account);
+
+    Task<LeaveLedgerEntry?> FindEntryByKeyAsync(Guid companyId, string idempotencyKey, CancellationToken ct);
+    Task<LeaveLedgerEntry[]> ListEntriesAsync(Guid companyId, Guid? employeeId, Guid? leaveTypeId,
+        Guid? leavePeriodId, int take, CancellationToken ct);
+    void AddEntry(LeaveLedgerEntry entry);
 }
 
 public sealed record LeaveEmploymentTypeOption(Guid Id, string Code, string Name, bool IsActive);
@@ -92,3 +118,35 @@ public sealed record LeaveHolidayInput([Required] DateOnly? Date, [Required] str
 
 public sealed record LeaveCalendarResponse(LeaveWorkweekResponse? Workweek, LeaveHolidayResponse[] Holidays,
     string TimeZoneId, DateOnly LocalToday);
+
+public sealed record LeavePeriodInput([Required] Guid? LeaveTypeId, [Required] string Name,
+    [Required] DateOnly? StartDate, [Required] DateOnly? EndDate, byte[]? RowVersion);
+
+public sealed record LeavePeriodResponse(Guid Id, Guid LeaveTypeId, string LeaveTypeCode, string LeaveTypeName,
+    string Name, DateOnly StartDate, DateOnly EndDate, DateTime CreatedAtUtc, DateTime? UpdatedAtUtc, byte[] RowVersion);
+
+public sealed record LeaveGrantInput([Required] Guid? EmployeeId, [Required] Guid? LeaveTypeId,
+    [Required] Guid? LeavePeriodId, decimal Days, [Required] string Reason, [Required] string IdempotencyKey);
+
+public sealed record LeaveAdjustmentInput([Required] Guid? EmployeeId, [Required] Guid? LeaveTypeId,
+    [Required] Guid? LeavePeriodId, decimal Days, [Required] string Reason, [Required] string IdempotencyKey);
+
+public sealed record LeaveBalanceEmployeeOption(Guid Id, string EmployeeNumber, string Name);
+
+public sealed record LeaveBalanceTypeOption(Guid Id, string Code, string Name, bool RequiresBalance, bool IsActive);
+
+public sealed record LeaveBalanceOptions(LeaveBalanceEmployeeOption[] Employees, LeaveBalanceTypeOption[] LeaveTypes,
+    LeavePeriodResponse[] Periods);
+
+public sealed record LeaveBalanceResponse(Guid EmployeeId, string EmployeeNumber, string EmployeeName,
+    Guid LeaveTypeId, string LeaveTypeCode, string LeaveTypeName, Guid LeavePeriodId, string LeavePeriodName,
+    DateOnly PeriodStartDate, DateOnly PeriodEndDate, decimal GrantedDays, decimal AdjustedDays,
+    decimal ReservedDays, decimal ConsumedDays, decimal AvailableDays, DateTime CreatedAtUtc,
+    DateTime? UpdatedAtUtc, byte[] RowVersion);
+
+public sealed record LeaveLedgerEntryResponse(Guid Id, Guid EmployeeId, Guid LeaveTypeId, Guid LeavePeriodId,
+    string EntryType, decimal GrantedDelta, decimal AdjustedDelta, decimal ReservedDelta, decimal ConsumedDelta,
+    string? Reason, string? IdempotencyKey, DateTime CreatedAtUtc);
+
+public sealed record LeaveBalanceMutationResponse(LeaveBalanceResponse Account, LeaveLedgerEntryResponse Entry,
+    bool Replayed);

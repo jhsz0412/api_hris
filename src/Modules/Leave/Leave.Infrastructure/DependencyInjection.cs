@@ -13,9 +13,11 @@ public static class DependencyInjection
         services.AddDbContext<LeaveDbContext>(options => options.UseSqlServer(config.GetConnectionString("HrisSys")));
         services.AddScoped<LeaveWriteTransaction>();
         services.AddScoped<ILeavePolicyRepository, LeavePolicyRepository>();
+        services.AddScoped<ILeaveBalanceRepository, LeaveBalanceRepository>();
         services.AddScoped<ILeaveCalendarProvider, LeaveCalendarProvider>();
         services.AddScoped<LeavePolicyService>();
         services.AddScoped<LeaveCalendarService>();
+        services.AddScoped<LeaveBalanceService>();
         return services;
     }
 }
