@@ -56,12 +56,14 @@ public sealed class LeaveSubmissionProcessor(ILeaveApplicationRepository applica
             {
                 intent.RecordRequest(result.Request.RequestId);
                 draft.ConfirmSubmission();
+                applications.Record(draft, LeaveApplicationEventKind.Submitted, clock.GetUtcNow().UtcDateTime);
             }
             else if (error is not null)
             {
                 await settlement.SettleAsync(intent, approved: false, ct);
                 intent.Finish(clock.GetUtcNow().UtcDateTime, error);
                 draft.FailSubmission(error);
+                applications.Record(draft, LeaveApplicationEventKind.RoutingFailed, clock.GetUtcNow().UtcDateTime, reason: error);
             }
             else intent.Retry(clock.GetUtcNow().UtcDateTime);
             return true;

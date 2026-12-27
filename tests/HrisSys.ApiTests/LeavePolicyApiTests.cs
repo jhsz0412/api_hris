@@ -342,7 +342,12 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{applications}/{id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(downloadPath)).StatusCode);
         Assert.Empty((await client.GetFromJsonAsync<LeaveApplicationSummary[]>(applications))!);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/leave/administration/{id}")).StatusCode);
         Select(client, Company.DefaultId);
+
+        var adminPath = $"/api/leave/administration/{id}";
+        Assert.Equal("Personal reason", (await client.GetFromJsonAsync<LeaveAdminDetails>(adminPath))!.PrivateDetails!.Reason);
+        Assert.Equal(bytes, await client.GetByteArrayAsync($"{adminPath}/attachments/{file.Id}"));
 
         await using (var scope = Services.CreateAsyncScope())
         {
@@ -357,11 +362,19 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
         Assert.Equal(0.5m, opposite.TotalDays);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync($"{applications}/{id}", form with { RowVersion = version })).StatusCode);
 
-        await ReplaceAdministratorPermissionsAsync(LeavePermissions.ApplicationsRead, LeavePermissions.ApplicationsManage);
+        await ReplaceAdministratorPermissionsAsync(LeavePermissions.ApplicationsRead, LeavePermissions.ApplicationsManage,
+            LeavePermissions.AdministrationRead);
         using var own = await LoginAsync();
         Select(own, Company.DefaultId);
         Assert.Equal(HttpStatusCode.Forbidden, (await own.PostAsJsonAsync(applications,
             form with { EmployeeId = Guid.NewGuid() })).StatusCode);
+        var restricted = (await own.GetFromJsonAsync<LeaveAdminDetails>(adminPath))!;
+        Assert.Null(restricted.PrivateDetails);
+        Assert.NotEmpty(restricted.History);
+        Assert.All(restricted.History, item => Assert.Null(item.Reason));
+        Assert.Equal(HttpStatusCode.Forbidden, (await own.GetAsync($"{adminPath}/attachments/{file.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await own.PostAsJsonAsync($"{adminPath}/cancel-approved",
+            new ApprovedLeaveCancellationInput(version, "Correction"))).StatusCode);
 
         MultipartFormDataContent Upload(string name, byte[] content)
         {
@@ -446,7 +459,7 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
         await seeder.SeedAsync(password);
         await seeder.SeedGrantsAsync();
         if (linkEmployee) await seeder.LinkAdministratorEmployeeAsync(OrganizationSeeder.DefaultEmployeeId);
-        Assert.Equal(9, await identity.Permissions.CountAsync(x => x.Code.StartsWith("leave.")));
+        Assert.Equal(13, await identity.Permissions.CountAsync(x => x.Code.StartsWith("leave.")));
         await scope.ServiceProvider.GetRequiredService<LeaveDbContext>().Database.EnsureCreatedAsync();
         var client = await LoginAsync();
         Select(client, Company.DefaultId);

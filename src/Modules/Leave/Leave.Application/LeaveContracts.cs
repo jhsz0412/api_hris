@@ -14,6 +14,10 @@ public static class LeavePermissions
     public const string ApplicationsRead = "leave.applications.read";
     public const string ApplicationsManage = "leave.applications.manage";
     public const string ApplyForOthers = "leave.applications.apply-for-others";
+    public const string ApplicationsCancel = "leave.applications.cancel";
+    public const string AdministrationRead = "leave.administration.read";
+    public const string AdministrationSensitive = "leave.administration.sensitive";
+    public const string AdministrationCancel = "leave.administration.cancel";
 }
 
 public static class LeaveWriteResources
@@ -23,7 +27,8 @@ public static class LeaveWriteResources
     public const string Balances = "Balances";
 }
 
-public sealed record LeaveActor(Guid CompanyId, Guid UserId, Guid? EmployeeId = null, bool CanApplyForOthers = false);
+public sealed record LeaveActor(Guid CompanyId, Guid UserId, Guid? EmployeeId = null, bool CanApplyForOthers = false,
+    bool CanViewSensitiveLeave = false, bool CanCancelApprovedLeave = false);
 
 public interface ILeaveAccess
 {

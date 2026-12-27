@@ -19,6 +19,7 @@ public sealed class LeaveDbContext(DbContextOptions<LeaveDbContext> options, IHt
     public DbSet<LeaveAttachment> Attachments => Set<LeaveAttachment>();
     public DbSet<LeaveSubmissionIntent> SubmissionIntents => Set<LeaveSubmissionIntent>();
     public DbSet<LeaveApprovalReceipt> ApprovalReceipts => Set<LeaveApprovalReceipt>();
+    public DbSet<LeaveApplicationEvent> ApplicationEvents => Set<LeaveApplicationEvent>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
@@ -28,9 +29,9 @@ public sealed class LeaveDbContext(DbContextOptions<LeaveDbContext> options, IHt
 
     private void GuardLedgerAppendOnly()
     {
-        if (ChangeTracker.Entries().Any(entry => entry.Entity is LeaveLedgerEntry or LeaveApprovalReceipt &&
+        if (ChangeTracker.Entries().Any(entry => entry.Entity is LeaveLedgerEntry or LeaveApprovalReceipt or LeaveApplicationEvent &&
             entry.State is EntityState.Modified or EntityState.Deleted))
-            throw new InvalidOperationException("Leave ledger entries and approval receipts are append-only.");
+            throw new InvalidOperationException("Leave ledger entries, approval receipts and status events are append-only.");
     }
 
     public override int SaveChanges(bool acceptAllChangesOnSuccess)

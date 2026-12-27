@@ -6,7 +6,7 @@ namespace Leave.Infrastructure.Persistence;
 
 internal sealed class LeaveApplicationConfigurations : IEntityTypeConfiguration<LeaveApplication>,
     IEntityTypeConfiguration<LeaveApplicationDay>, IEntityTypeConfiguration<LeaveAttachment>,
-    IEntityTypeConfiguration<LeaveAttachmentContent>
+    IEntityTypeConfiguration<LeaveAttachmentContent>, IEntityTypeConfiguration<LeaveApplicationEvent>
 {
     public void Configure(EntityTypeBuilder<LeaveApplication> b)
     {
@@ -15,6 +15,8 @@ internal sealed class LeaveApplicationConfigurations : IEntityTypeConfiguration<
         b.HasKey(x => x.Id);
         b.HasAlternateKey(x => new { x.CompanyId, x.Id });
         b.HasCompany();
+        b.HasOne<LeaveApplication>().WithMany().HasForeignKey(x => new { x.CompanyId, x.OriginalApplicationId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
         b.HasEmployment(nameof(LeaveApplication.EmployeeId));
         b.HasOne<LeavePeriod>().WithMany().HasForeignKey(x => new { x.CompanyId, x.LeaveTypeId, x.LeavePeriodId })
             .HasPrincipalKey(x => new { x.CompanyId, x.LeaveTypeId, x.Id }).OnDelete(DeleteBehavior.NoAction);
@@ -56,5 +58,17 @@ internal sealed class LeaveApplicationConfigurations : IEntityTypeConfiguration<
     {
         b.ToTable("LeaveAttachmentContents");
         b.HasKey(x => new { x.CompanyId, x.AttachmentId });
+    }
+
+    public void Configure(EntityTypeBuilder<LeaveApplicationEvent> b)
+    {
+        b.ToTable("LeaveApplicationEvents");
+        b.HasKey(x => new { x.CompanyId, x.ApplicationId, x.Sequence });
+        b.HasOne<LeaveApplication>().WithMany().HasForeignKey(x => new { x.CompanyId, x.ApplicationId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Cascade);
+        b.Property(x => x.Kind).HasConversion<string>().HasMaxLength(30);
+        b.Property(x => x.Status).HasConversion<string>().HasMaxLength(24);
+        b.Property(x => x.Reason).HasMaxLength(500);
+        b.Property(x => x.OccurredAtUtc).IsUtc();
     }
 }

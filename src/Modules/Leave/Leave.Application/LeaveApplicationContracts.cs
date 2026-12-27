@@ -16,7 +16,20 @@ public interface ILeaveApplicationRepository
     Task<LeaveAttachment?> AttachmentAsync(Guid companyId, Guid applicationId, Guid attachmentId, bool download, CancellationToken ct);
     void AddAttachment(LeaveAttachment attachment);
     void RemoveAttachment(LeaveAttachment attachment);
+    Task<LeaveApplication[]> ListCompanyAsync(Guid companyId, LeaveAdminFilter filter, CancellationToken ct);
+    Task<LeaveApplicationEvent[]> HistoryAsync(Guid companyId, Guid applicationId, CancellationToken ct);
+    void AddEvent(LeaveApplicationEvent entry);
 }
+
+public sealed record LeaveAdminFilter(Guid? EmployeeId, Guid? LeaveTypeId, LeaveApplicationStatus? Status,
+    DateOnly? From, DateOnly? To, int Offset);
+
+public sealed record LeaveHistoryItem(int Sequence, string Kind, string Status, DateTime OccurredAtUtc, string? Reason);
+public sealed record LeaveAdminRow(LeaveApplicationSummary Application, string EmployeeName, string EmployeeNumber);
+public sealed record LeaveAdminDetails(LeaveAdminRow Item, LeaveHistoryItem[] History, LeaveApprovalProgress? Approval,
+    LeaveApplicationDetails? PrivateDetails, bool CanCancel, byte[] RowVersion, LeaveCalculatedDay[] Days);
+public sealed record LeaveAdminOptions(LeaveBalanceEmployeeOption[] Employees, LeaveApplicationTypeOption[] LeaveTypes);
+public sealed record ApprovedLeaveCancellationInput([Required] byte[] RowVersion, [Required] string Reason);
 
 public sealed record LeaveDraftInput(Guid LeaveTypeId, Guid? EmployeeId, DateOnly StartDate, DateOnly EndDate,
     LeaveDaySelection[]? Days, string? Reason, byte[]? RowVersion, Guid? ApplicationId = null);
@@ -30,6 +43,7 @@ public sealed record LeaveApplicationSummary(Guid Id, Guid EmployeeId, Guid Leav
     DateOnly StartDate, DateOnly EndDate, decimal TotalDays, string Status);
 public sealed record LeaveAttachmentInfo(Guid Id, string FileName, string ContentType, long Length, DateTime UploadedAtUtc);
 public sealed record LeaveApplicationDetails(LeaveApplicationSummary Application, Guid PeriodId, string Reason,
-    bool HasExplicitDays, LeaveCalculatedDay[] Days, LeaveAttachmentInfo[] Attachments, byte[] RowVersion, string? SubmissionError = null);
+    bool HasExplicitDays, LeaveCalculatedDay[] Days, LeaveAttachmentInfo[] Attachments, byte[] RowVersion,
+    string? SubmissionError = null, Guid? OriginalApplicationId = null, LeaveHistoryItem[]? History = null, bool IsApplicant = false);
 public sealed record LeaveAttachmentFile(string FileName, string ContentType, byte[] Bytes);
 public sealed record LeaveRowVersionInput([Required] byte[] RowVersion);

@@ -56,4 +56,22 @@ internal sealed class LeaveApplicationRepository(LeaveDbContext db, LeaveWriteTr
 
     public void AddAttachment(LeaveAttachment attachment) => db.Attachments.Add(attachment);
     public void RemoveAttachment(LeaveAttachment attachment) => db.Attachments.Remove(attachment);
+
+    public Task<LeaveApplication[]> ListCompanyAsync(Guid companyId, LeaveAdminFilter filter, CancellationToken ct)
+    {
+        var query = db.Applications.AsNoTracking().Where(app => app.CompanyId == companyId);
+        if (filter.EmployeeId is Guid employee) query = query.Where(app => app.EmployeeId == employee);
+        if (filter.LeaveTypeId is Guid type) query = query.Where(app => app.LeaveTypeId == type);
+        if (filter.Status is LeaveApplicationStatus status) query = query.Where(app => app.Status == status);
+        if (filter.From is DateOnly from) query = query.Where(app => app.EndDate >= from);
+        if (filter.To is DateOnly to) query = query.Where(app => app.StartDate <= to);
+        return query.OrderByDescending(app => app.CreatedAtUtc).ThenByDescending(app => app.Id)
+            .Skip(filter.Offset).Take(100).ToArrayAsync(ct);
+    }
+
+    public Task<LeaveApplicationEvent[]> HistoryAsync(Guid companyId, Guid applicationId, CancellationToken ct) =>
+        db.ApplicationEvents.AsNoTracking().Where(entry => entry.CompanyId == companyId && entry.ApplicationId == applicationId)
+            .OrderBy(entry => entry.Sequence).ToArrayAsync(ct);
+
+    public void AddEvent(LeaveApplicationEvent entry) => db.ApplicationEvents.Add(entry);
 }

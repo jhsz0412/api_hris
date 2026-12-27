@@ -1,6 +1,6 @@
 # HrisSys backend
 
-HrisSys is a human resource information system built with ASP.NET Core 10, EF Core 10 and SQL Server. A single Web API hosts the business modules. **Identity** manages accounts and permissions. **Organization** manages employees, departments and positions. **Navigation** stores database-driven menu sections, items, permissions, previews and audit history. **Approvals** manages company approval workflows and previews routing for an employee. See [Approvals Phase 2](docs/APPROVALS_PHASE_2.md). **Leave** manages company leave policies, working calendars and manual balance ledgers. See [Leave management](docs/LEAVE_MANAGEMENT.md).
+HrisSys is a human resource information system built with ASP.NET Core 10, EF Core 10 and SQL Server. A single Web API hosts the business modules. **Identity** manages accounts and permissions. **Organization** manages employees, departments and positions. **Navigation** stores database-driven menu sections, items, permissions, previews and audit history. **Approvals** manages company approval workflows and previews routing for an employee. See [Approvals Phase 2](docs/APPROVALS_PHASE_2.md). **Leave** manages company leave policies, working calendars, manual balance ledgers and applications routed through Approvals. See [Leave management](docs/LEAVE_MANAGEMENT.md).
 
 [First-time setup](#first-time-setup) · [Configuration](#configuration) · [Verification](#verification) · [Deployment](#deployment) · [Architecture](#architecture) · [API reference](#api-reference) · [Troubleshooting](#troubleshooting)
 
@@ -64,7 +64,7 @@ set "HRIS_ADMIN_PASSWORD="
 
 Use a unique password of 12 to 128 characters. The [CMD wrapper](SetupAdministrator.cmd) runs the setup console in its own `setlocal` scope, so clear `HRIS_ADMIN_PASSWORD` in your CMD window after it exits.
 
-The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization, Identity, Navigation, Approvals and Leave migrations in that order. The Approvals migration seeds the application type registry. Setup seeds Organization reference data and the minimal default company `DEFAULT` (Default Company), department `ADMIN` (Administration), position `MANAGER` (Manager), and employee `ADMIN-001` (System Administrator) with initial assignment and status history. It grants the System Administrator role all registered permissions, including `identity.group.read` and `identity.group.write`, and assigns it to `ADMINISTRATOR` in the default company. The default company membership and `ADMINISTRATOR` account link to employee `ADMIN-001`. Setup seeds the Navigation `Workspace` and `Administration` sections, their 20 default menu items including Companies, Approval Workflows, My Approval Inbox, Leave Types, Working Calendar, My Balances, Leave Balances and My Leave, and the protected Dashboard, Administration group and Menu Items entries.
+The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization, Identity, Navigation, Approvals and Leave migrations in that order. The Approvals migration seeds the application type registry. Setup seeds Organization reference data and the minimal default company `DEFAULT` (Default Company), department `ADMIN` (Administration), position `MANAGER` (Manager), and employee `ADMIN-001` (System Administrator) with initial assignment and status history. It grants the System Administrator role all registered permissions, including `identity.group.read` and `identity.group.write`, and assigns it to `ADMINISTRATOR` in the default company. The default company membership and `ADMINISTRATOR` account link to employee `ADMIN-001`. Setup seeds the Navigation `Workspace` and `Administration` sections, their 21 default menu items including Companies, Approval Workflows, My Approval Inbox, Leave Types, Working Calendar, My Balances, Leave Balances, My Leave and Leave Administration, and the protected Dashboard, Administration group and Menu Items entries.
 
 Rerunning setup applies pending migrations, synchronizes the System Administrator role with full access to every registered permission (including group oversight and custom permissions), restores the default administrator's membership, role and employee link, and restores missing seeded Navigation sections or items. It preserves existing passwords, permission metadata, custom permission state, menu customizations, and any additional organization records already present. An interrupted first run can leave the schema and grants ready before the account exists. Rerun setup to finish.
 
@@ -258,10 +258,10 @@ The default organization seed creates one department `ADMIN` (Administration) an
 
 ### Navigation
 
-Navigation stores menu sections and items in the `Navigation` schema and serves the portal's database-driven sidebar and breadcrumbs. The initial seed creates two sections and 20 items:
+Navigation stores menu sections and items in the `Navigation` schema and serves the portal's database-driven sidebar and breadcrumbs. The initial seed creates two sections and 21 items:
 
 - `Workspace`: Dashboard, Employees, Companies, Departments, Positions, Employment classifications, My Balances and My Leave.
-- `Administration`: an `Administration` group containing Users, Roles, Permissions, Service accounts, Audit log, Menu Items, Approval Workflows, My Approval Inbox, Leave Types, Working Calendar and Leave Balances.
+- `Administration`: an `Administration` group containing Users, Roles, Permissions, Service accounts, Audit log, Menu Items, Approval Workflows, My Approval Inbox, Leave Types, Working Calendar, Leave Balances and Leave Administration.
 
 All endpoints start with `/api/navigation`.
 
@@ -286,7 +286,7 @@ Item requests carry `code`, `label`, `description`, `menuSectionId`, optional `p
 
 Rules enforced by `NavigationService`:
 
-- Internal routes must be registered in `NavigationRouteCatalog.Routes`: `/dashboard`, `/account`, `/users`, `/identity/roles`, `/identity/permissions`, `/identity/service-accounts`, `/identity/audit`, `/organization/employees`, `/organization/companies`, `/organization/departments`, `/organization/positions`, `/organization/employment-classifications`, `/navigation/menus`, `/approvals/workflows`, `/approvals/inbox`, `/leave/policies`, `/leave/calendar`, `/leave/balances`, `/leave/balances/admin` and `/leave/applications`.
+- Internal routes must be registered in `NavigationRouteCatalog.Routes`: `/dashboard`, `/account`, `/users`, `/identity/roles`, `/identity/permissions`, `/identity/service-accounts`, `/identity/audit`, `/organization/employees`, `/organization/companies`, `/organization/departments`, `/organization/positions`, `/organization/employment-classifications`, `/navigation/menus`, `/approvals/workflows`, `/approvals/inbox`, `/leave/policies`, `/leave/calendar`, `/leave/balances`, `/leave/balances/admin`, `/leave/applications` and `/leave/administration`.
 - External links must be absolute HTTPS URLs without user info or loopback hosts. Only group items may be parents; parents must be in the same section and cycles are rejected.
 - The seeded system items (`Dashboard`, the `Administration` group and `Menu Items`) cannot change code, menu type or internal route, cannot be deactivated, hidden or deleted, and must remain in an active section under an active and visible group parent. A section containing a system item cannot be deactivated. Sections and items with children cannot be deleted until their children are moved or removed.
 - Writes validate row versions and reject stale updates with `409`. Section and item creates, updates, deletes, reorders and cross-section moves append audit snapshots with the acting user and correlation ID. `NavigationDbContext` rejects edits or deletes of audit rows.

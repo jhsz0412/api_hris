@@ -123,6 +123,45 @@ public sealed class LeaveApprovalSqlServerTests
             Assert.Equal(1, await sp.GetRequiredService<ApprovalOutcomeDispatcher>().DispatchAsync(default));
             Assert.Equal("Rejected", (await drafts.GetAsync(next.Application.Id, default)).Application.Status);
             Assert.Equal(2m, Assert.Single(await balances.MyBalancesAsync(default)).AvailableDays);
+
+            var hrInput = new ApprovedLeaveCancellationInput(approved.RowVersion, "Employee withdrew request");
+            async Task ReverseAsync()
+            {
+                await using var hr = provider.CreateAsyncScope();
+                await hr.ServiceProvider.GetRequiredService<LeaveAdministrationService>().CancelApprovedAsync(draft.Application.Id, hrInput, default);
+            }
+            await Task.WhenAll(ReverseAsync(), ReverseAsync());
+            Assert.Single(await db.LeaveLedgerEntries.Where(entry => entry.EntryType == Leave.Domain.LeaveLedgerEntryType.ConsumptionReversal).ToArrayAsync());
+            Assert.Equal(4m, Assert.Single(await balances.MyBalancesAsync(default)).AvailableDays);
+            Assert.Equal(ApprovalRequestStatus.Approved, await approvals.Requests.AsNoTracking().Where(r => r.Id == request.Id).Select(r => r.Status).SingleAsync());
+            Assert.Equal("Cancelled", (await drafts.GetAsync(draft.Application.Id, default)).Application.Status);
+
+            var copied = await drafts.SaveAsync(null, new(type.Id, null, start.AddDays(3), start.AddDays(3), null, "Reapply", null),
+                default, copyFromId: next.Application.Id);
+            Assert.Equal(next.Application.Id, copied.OriginalApplicationId);
+            Assert.Equal("Rejected", (await drafts.GetAsync(next.Application.Id, default)).Application.Status);
+            Assert.Equal("Pending", (await applicant.SubmitAsync(copied.Application.Id, copied.RowVersion, default)).Application.Status);
+            var racing = await approvals.Requests.AsNoTracking().Include(r => r.Levels).ThenInclude(l => l.Tasks)
+                .SingleAsync(r => r.SourceRecordId == copied.Application.Id);
+            async Task<bool> RaceAsync(bool cancel)
+            {
+                await using var action = provider.CreateAsyncScope();
+                try
+                {
+                    if (cancel) await action.ServiceProvider.GetRequiredService<LeaveSubmissionService>().CancelPendingAsync(copied.Application.Id, default);
+                    else await action.ServiceProvider.GetRequiredService<ApprovalTaskService>().DecideAsync(racing.Id,
+                        racing.Levels[0].Tasks[0].Id, ApprovalDecision.Approve, null, default);
+                    return true;
+                }
+                catch (InvalidOperationException) { return false; }
+            }
+            var competing = await Task.WhenAll(RaceAsync(cancel: true), RaceAsync(cancel: false));
+            Assert.Single(competing, success => success);
+            Assert.Equal(1m, Assert.Single(await balances.MyBalancesAsync(default)).ReservedDays);
+            Assert.Equal(1, await sp.GetRequiredService<ApprovalOutcomeDispatcher>().DispatchAsync(default));
+            var completed = await drafts.GetAsync(copied.Application.Id, default);
+            Assert.Equal(competing[0] ? "Cancelled" : "Approved", completed.Application.Status);
+            Assert.Equal(0m, Assert.Single(await balances.MyBalancesAsync(default)).ReservedDays);
         }
         finally
         {

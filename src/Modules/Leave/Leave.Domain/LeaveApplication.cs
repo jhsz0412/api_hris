@@ -16,6 +16,7 @@ public sealed class LeaveApplication : ICompanyLeaveRecord
     public Guid CompanyId { get; init; }
     public Guid EmployeeId { get; init; }
     public Guid AuthorUserId { get; init; }
+    public Guid? OriginalApplicationId { get; init; }
     public Guid LeaveTypeId { get; private set; }
     public Guid LeavePeriodId { get; private set; }
     public DateOnly StartDate { get; private set; }
@@ -102,6 +103,32 @@ public sealed class LeaveApplication : ICompanyLeaveRecord
         Status = status;
         MarkChanged();
     }
+
+    public void CancelApproved()
+    {
+        if (Status != LeaveApplicationStatus.Approved)
+            throw new InvalidOperationException("Only approved leave can be cancelled by HR.");
+        Status = LeaveApplicationStatus.Cancelled;
+        MarkChanged();
+    }
+}
+
+public enum LeaveApplicationEventKind
+{
+    Recorded = 1, DraftCreated, DraftCopied, RoutingStarted, RoutingFailed, Submitted,
+    ApprovalApplied, ApprovedLeaveCancelled
+}
+
+public sealed class LeaveApplicationEvent : ICompanyLeaveRecord
+{
+    public Guid CompanyId { get; init; }
+    public Guid ApplicationId { get; init; }
+    public int Sequence { get; init; }
+    public LeaveApplicationEventKind Kind { get; init; }
+    public LeaveApplicationStatus Status { get; init; }
+    public Guid? ActorUserId { get; init; }
+    public string? Reason { get; init; }
+    public DateTime OccurredAtUtc { get; init; }
 }
 
 public sealed class LeaveApplicationDay : ICompanyLeaveRecord

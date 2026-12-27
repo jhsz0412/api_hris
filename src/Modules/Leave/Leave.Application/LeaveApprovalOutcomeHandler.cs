@@ -34,6 +34,7 @@ public sealed class LeaveApprovalOutcomeHandler(ILeaveApplicationRepository appl
                 await settlement.SettleAsync(intent, status == LeaveApplicationStatus.Approved, ct);
                 application.ApplyOutcome(status);
                 intent.Finish(outcome.OccurredAtUtc);
+                applications.Record(application, LeaveApplicationEventKind.ApprovalApplied, outcome.OccurredAtUtc);
             }
             submissions.Add(new LeaveApprovalReceipt
             {

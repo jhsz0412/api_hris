@@ -5,7 +5,7 @@ namespace Leave.Application;
 
 public sealed class LeaveSubmissionService(ILeaveAccess access, ILeaveApplicationRepository applications,
     LeaveApplicationService drafts, ILeaveBalanceRepository balances, ILeaveSubmissionStore submissions,
-    LeaveSubmissionProcessor processor, IApprovalConsumerService approvals, TimeProvider clock)
+    LeaveSubmissionProcessor processor, IApprovalConsumerService approvals, LeaveApprovalAttempt attempt, TimeProvider clock)
 {
     public async Task<LeaveApplicationDetails> SubmitAsync(Guid id, byte[] rowVersion, CancellationToken ct)
     {
@@ -37,22 +37,49 @@ public sealed class LeaveSubmissionService(ILeaveAccess access, ILeaveApplicatio
             draft.SaveDraft(type.Id, period.Id, calculation, draft.Reason, draft.HasExplicitDays);
             draft.BeginSubmission(intent.Key);
             submissions.Add(intent);
+            applications.Record(draft, LeaveApplicationEventKind.RoutingStarted, intent.SubmittedAtUtc, actor.UserId);
             return intent.Key;
         }, ct);
 
         await processor.ProcessAsync(actor.CompanyId, key, ct);
-        return await drafts.DescribeAsync(await drafts.RequireVisibleAsync(actor, id, track: false, ct), ct);
+        var application = await drafts.RequireVisibleAsync(actor, id, track: false, ct);
+        return (await drafts.DescribeAsync(application, ct)) with { IsApplicant = application.EmployeeId == actor.EmployeeId };
     }
 
     public async Task<LeaveApprovalProgress?> ProgressAsync(Guid id, CancellationToken ct)
     {
         var actor = access.RequireCompany(LeavePermissions.ApplicationsRead, write: false);
         var app = await drafts.RequireVisibleAsync(actor, id, track: false, ct);
+        return await ProgressAsync(app, ct);
+    }
+
+    internal async Task<LeaveApprovalProgress?> ProgressAsync(LeaveApplication app, CancellationToken ct, bool administration = false)
+    {
         if (app.SubmissionKey is not Guid key) return null;
-        var progress = await approvals.GetStatusAsync(new(actor.CompanyId, LeaveApproval.Code, id, app.EmployeeId, key), ct);
+        attempt.AdministrationRead = administration;
+        ApprovalConsumerStatus? progress;
+        try { progress = await approvals.GetStatusAsync(new(app.CompanyId, LeaveApproval.Code, app.Id, app.EmployeeId, key), ct); }
+        finally { attempt.AdministrationRead = false; }
         if (progress is null) return null;
         return new(progress.Request.RequestId, progress.Request.Status.ToString(), progress.DeliveryStatus.ToString(),
             (progress.Levels ?? []).Select(level => new LeaveApprovalLevel(level.Number, level.Name, level.Status,
                 level.ApprovedTasks, level.TotalTasks)).ToArray());
+    }
+
+    public async Task<LeaveApplicationDetails> CancelPendingAsync(Guid id, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(LeavePermissions.ApplicationsCancel, write: true);
+        var app = await applications.FindAsync(actor.CompanyId, id, track: false, ct);
+        if (app is null || app.EmployeeId != actor.EmployeeId) throw new KeyNotFoundException("Leave application not found.");
+        if (app.Status == LeaveApplicationStatus.Cancelled) return (await drafts.DescribeAsync(app, ct)) with { IsApplicant = true };
+        if (app.SubmissionKey is not Guid key || app.Status is not (LeaveApplicationStatus.Pending or LeaveApplicationStatus.SubmissionPending))
+            throw new InvalidOperationException("Only a pending leave application can be cancelled here.");
+
+        attempt.ApplicantCancellation = true;
+        try { await approvals.CancelAsync(new(actor.CompanyId, LeaveApproval.Code, id, app.EmployeeId, key), ct); }
+        catch (KeyNotFoundException) { throw new InvalidOperationException("Approval routing is still pending. Try again after the request is created."); }
+        finally { attempt.ApplicantCancellation = false; }
+        // The outcome handler owns the status and balance update, including races with decisions.
+        return (await drafts.DescribeAsync(await drafts.RequireVisibleAsync(actor, id, track: false, ct), ct)) with { IsApplicant = true };
     }
 }

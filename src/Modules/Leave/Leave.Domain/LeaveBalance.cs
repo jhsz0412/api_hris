@@ -131,6 +131,14 @@ public sealed class LeaveAccount : ICompanyLeaveRecord
         return LeaveLedgerEntry.ForApplication(this, applicationId, cycleKey,
             approved ? LeaveLedgerEntryType.Consumption : LeaveLedgerEntryType.ReservationRelease, -days, approved ? days : 0m);
     }
+
+    public LeaveLedgerEntry ReverseConsumption(Guid applicationId, Guid cycleKey, decimal days)
+    {
+        LeaveBalanceRules.ValidateDays(days, allowNegative: false);
+        if (ConsumedDays < days) throw new InvalidOperationException("The original leave consumption is missing.");
+        ConsumedDays -= days;
+        return LeaveLedgerEntry.ForApplication(this, applicationId, cycleKey, LeaveLedgerEntryType.ConsumptionReversal, 0m, -days);
+    }
 }
 
 public enum LeaveLedgerEntryType

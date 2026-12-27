@@ -32,6 +32,7 @@ public static class DependencyInjection
         services.AddScoped<ILeaveSubmissionStore, LeaveSubmissionStore>();
         services.AddScoped<LeaveApprovalAttempt>();
         services.AddScoped<LeaveSubmissionService>();
+        services.AddScoped<LeaveAdministrationService>();
         services.AddScoped<LeaveSubmissionProcessor>();
         services.AddScoped<LeaveSubmissionSettlement>();
         services.AddScoped<IApprovalSubmissionSource, LeaveApprovalSource>();

@@ -24,11 +24,16 @@ public sealed class LeaveApprovalSource(ILeaveSubmissionStore submissions, ILeav
             return new(companyId, sourceRecordId, intent.EmployeeId, true, intent.SubmittedByUserId, intent.SubmittedByEmployeeId);
         }
 
-        var actor = access.RequireCompany(LeavePermissions.ApplicationsRead, write: false);
+        var permission = attempt.ApplicantCancellation ? LeavePermissions.ApplicationsCancel
+            : attempt.AdministrationRead ? LeavePermissions.AdministrationRead : LeavePermissions.ApplicationsRead;
+        var actor = access.RequireCompany(permission, write: attempt.ApplicantCancellation);
         if (actor.CompanyId != companyId) return null;
         var app = await applications.FindAsync(companyId, sourceRecordId, track: false, ct);
-        if (app?.SubmissionKey is null || app.EmployeeId != actor.EmployeeId &&
-            !(actor.CanApplyForOthers && app.AuthorUserId == actor.UserId)) return null;
-        return new(companyId, sourceRecordId, app.EmployeeId, CanSubmit: false);
+        if (app?.SubmissionKey is null) return null;
+        var own = app.EmployeeId == actor.EmployeeId;
+        var visible = attempt.ApplicantCancellation ? own
+            : own || attempt.AdministrationRead || actor.CanApplyForOthers && app.AuthorUserId == actor.UserId;
+        return visible ? new(companyId, sourceRecordId, app.EmployeeId, CanSubmit: false,
+            actor.UserId, actor.EmployeeId, CanCancel: attempt.ApplicantCancellation) : null;
     }
 }

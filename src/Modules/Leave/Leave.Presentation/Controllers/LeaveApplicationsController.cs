@@ -24,6 +24,13 @@ public sealed class LeaveApplicationsController(LeaveApplicationService service,
     public Task<LeaveApplicationDetails> Submit(Guid id, LeaveRowVersionInput input, CancellationToken ct) =>
         submission.SubmitAsync(id, input.RowVersion, ct);
 
+    [HttpPost("{id:guid}/cancel"), Authorize(Policy = "permission:" + LeavePermissions.ApplicationsCancel)]
+    public Task<LeaveApplicationDetails> Cancel(Guid id, CancellationToken ct) => submission.CancelPendingAsync(id, ct);
+
+    [HttpPost("{id:guid}/copy"), Authorize(Policy = "permission:" + LeavePermissions.ApplicationsManage)]
+    public Task<LeaveApplicationDetails> Copy(Guid id, LeaveDraftInput input, CancellationToken ct) =>
+        service.SaveAsync(null, input, ct, copyFromId: id);
+
     [HttpPost("preview"), Authorize(Policy = "permission:" + LeavePermissions.ApplicationsManage)]
     public Task<LeaveApplicationPreview> Preview(LeaveDraftInput input, CancellationToken ct) => service.PreviewAsync(input, ct);
 

@@ -23,6 +23,8 @@ public sealed class LeaveApprovalAttempt
     public Guid? ApplicationId { get; set; }
     public Guid? SubmissionKey { get; set; }
     public Guid? LeaseToken { get; set; }
+    internal bool ApplicantCancellation { get; set; }
+    internal bool AdministrationRead { get; set; }
 }
 
 public interface ILeaveRecoveryCompany

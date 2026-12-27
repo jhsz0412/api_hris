@@ -118,4 +118,19 @@ After commit, Leave calls `IApprovalConsumerService.SubmitAsync`. A receipt move
 
 An approval consumes the reservation. Rejection and cancellation release it. An outcome arriving before the submission receipt can resolve the same intent and record the request ID. `LeaveApprovalReceipts` holds the event IDs used for deduplication. Leave validates the company, type, source, applicant and cycle, then records the receipt and ledger change in one transaction. A stale outcome cannot change another cycle. Balance-free leave skips ledger entries.
 
-My Leave shows the application state and approval levels. Approval completion and application of the outcome are separate while the outbox delivers. Decision actions are in My Approval Inbox. The current Leave cancellation and resubmission UI is introduced in Phase 5.
+My Leave shows the application state and approval levels. Approval completion and application of the outcome are separate while the outbox delivers. Decision actions are in My Approval Inbox.
+
+## Phase 5 — Cancellation and administration
+
+An applicant can cancel a pending request through `POST /api/leave/applications/{id}/cancel`. If approval routing has yet to create a request, the applicant can try again once the request exists. Approvals serializes cancellation against decisions. Leave waits for the authoritative outcome before changing the application status or releasing its reservation.
+
+HR can cancel a whole approved application through `POST /api/leave/administration/{id}/cancel-approved` with the current row version and a reason. This is allowed only before the first calculated leave date in the company time zone. `ConsumptionReversal` compensates for prior consumption. The original approval decision and ledger entries are retained. An exact retry after cancellation does not create another reversal. Partial and retroactive cancellation are deferred.
+
+My Leave can copy a rejected or cancelled application into a separate draft with its original application ID. The new draft uses current rules, and applications with dates that have passed need new dates. Supporting files must be uploaded again. `/leave/administration` filters company applications by employee, type, status and dates. It shows the daily breakdown, approval progress and status history. `LeaveApplicationEvents` records new transitions. On upgrade, existing applications receive a baseline event with their last recorded status.
+
+| Permission | Scope | Allows |
+| --- | --- | --- |
+| `leave.applications.cancel` | Own or Organization | Cancel a pending approval for the caller's company employment |
+| `leave.administration.read` | Organization | List, filter and read company applications, progress and status history |
+| `leave.administration.sensitive` | Organization | With administration read, view application and cancellation reasons and download private attachments |
+| `leave.administration.cancel` | Organization | Cancel an approved application before its first leave date |

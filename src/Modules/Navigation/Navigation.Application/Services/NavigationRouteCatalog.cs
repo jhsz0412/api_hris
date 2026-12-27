@@ -23,7 +23,8 @@ public static class NavigationRouteCatalog
         "/leave/calendar",
         "/leave/balances",
         "/leave/balances/admin",
-        "/leave/applications"
+        "/leave/applications",
+        "/leave/administration"
     ];
 
     public static bool IsRegistered(string route) => Routes.Contains(route, StringComparer.Ordinal);

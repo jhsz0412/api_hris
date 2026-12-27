@@ -27,6 +27,7 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid LeaveBalancesId = new("9f1a0a10-0108-4a01-8a01-000000000108");
     public static readonly Guid LeaveBalancesAdminId = new("9f1a0a10-0211-4a01-8a01-000000000211");
     public static readonly Guid MyLeaveId = new("9f1a0a10-0109-4a01-8a01-000000000109");
+    public static readonly Guid LeaveAdministrationId = new("9f1a0a10-0212-4a01-8a01-000000000212");
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
@@ -138,6 +139,9 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Manage company leave periods, opening balances, adjustments and history.", administration.Id,
             administrationMenu.Id, "Wallet", "/leave/balances/admin", null, MenuType.InternalLink, 100, true, true,
             true, false, false, ["leave.balances.manage"]);
+        EnsureItem(LeaveAdministrationId, "leave.administration", "Leave Administration", "Review company leave and manage cancellations.",
+            administration.Id, administrationMenu.Id, "CalendarRange", "/leave/administration", null, MenuType.InternalLink, 110,
+            true, true, false, false, false, ["leave.administration.read"]);
 
         await db.SaveChangesAsync(ct);
     }
