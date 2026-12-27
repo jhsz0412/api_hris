@@ -22,7 +22,7 @@ public sealed class IdentityAccessDirectory(IdentityDbContext db, CurrentAccess 
     public async Task<AccessDirectoryRole[]> RolesAsync(CancellationToken ct)
     {
         var roles = await db.Roles.AsNoTracking().Include(r => r.Permissions)
-            .Where(r => r.IsActive).OrderBy(r => r.Name).ToListAsync(ct);
+            .Where(r => r.IsActive && r.CompanyId == current.CompanyId).OrderBy(r => r.Name).ToListAsync(ct);
         return roles.Select(r => new AccessDirectoryRole(r.Id, r.Name, r.Description, r.IsActive, r.IsSystemRole,
             r.Permissions.Where(p => p.IsActive).Select(p => p.Code).Distinct(StringComparer.Ordinal)
                 .Order(StringComparer.Ordinal).ToArray())).ToArray();

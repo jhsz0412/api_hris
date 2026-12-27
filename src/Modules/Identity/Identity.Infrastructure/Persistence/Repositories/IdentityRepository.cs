@@ -5,8 +5,11 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Identity.Infrastructure.Persistence.Repositories;
 
-public sealed class IdentityRepository(IdentityDbContext db) : IIdentityRepository
+public sealed class IdentityRepository(IdentityDbContext db, CurrentAccess current) : IIdentityRepository
 {
+    public IdentityRepository(IdentityDbContext db) : this(db, new CurrentAccess()) { }
+    public Task<bool> HasCompanyMembershipAsync(Guid userId, Guid companyId, CancellationToken ct) =>
+        db.CompanyMemberships.AnyAsync(m => m.PrincipalId == userId && m.CompanyId == companyId && !m.IsService && m.IsActive, ct);
     private IQueryable<User> AccountGraph => db.Users.Include(u => u.Credential)
         .Include(u => u.Assignments).ThenInclude(a => a.Role).ThenInclude(r => r.Permissions)
         .Include(u => u.Assignments).ThenInclude(a => a.Scopes);
@@ -20,8 +23,11 @@ public sealed class IdentityRepository(IdentityDbContext db) : IIdentityReposito
     public async Task<PageResult<User>> UsersAsync(Guid[]? employeeIds, Guid? id, PageQuery page, CancellationToken ct)
     {
         var query = AccountGraph.AsSplitQuery().AsNoTrackingWithIdentityResolution();
+        query = query.Where(u => db.CompanyMemberships.Any(m => m.PrincipalId == u.Id && !m.IsService &&
+            m.CompanyId == current.CompanyId && m.IsActive));
         if (employeeIds is not null)
-            query = query.Where(u => u.EmployeeId.HasValue && employeeIds.Contains(u.EmployeeId.Value));
+            query = query.Where(u => db.CompanyMemberships.Any(m => m.PrincipalId == u.Id && !m.IsService &&
+                m.CompanyId == current.CompanyId && m.IsActive && m.EmployeeId.HasValue && employeeIds.Contains(m.EmployeeId.Value)));
         if (id.HasValue) query = query.Where(u => u.Id == id);
         if (!string.IsNullOrWhiteSpace(page.Search))
         {
@@ -31,6 +37,7 @@ public sealed class IdentityRepository(IdentityDbContext db) : IIdentityReposito
         var total = await query.CountAsync(ct);
         var items = await query.OrderBy(u => u.NormalizedUsername).ThenBy(u => u.Id).Skip(page.Offset)
             .Take(page.PageSize).ToArrayAsync(ct);
+        foreach (var user in items) user.Assignments.RemoveAll(a => a.CompanyId != current.CompanyId);
         return new(items, total);
     }
 
@@ -41,7 +48,7 @@ public sealed class IdentityRepository(IdentityDbContext db) : IIdentityReposito
     public Task<bool> RoleNameExistsAsync(string name, Guid? excludedId, CancellationToken ct)
     {
         var normalized = name.Trim().ToUpperInvariant();
-        return db.Roles.AnyAsync(r => r.NormalizedName == normalized && r.Id != excludedId, ct);
+        return db.Roles.AnyAsync(r => r.CompanyId == current.CompanyId && r.NormalizedName == normalized && r.Id != excludedId, ct);
     }
     public Task<bool> RoleAssignedAsync(Guid roleId, CancellationToken ct) =>
         db.UserRoles.AnyAsync(r => r.RoleId == roleId, ct);
@@ -223,7 +230,12 @@ public sealed class IdentityRepository(IdentityDbContext db) : IIdentityReposito
     }
 
     public void Audit(string action, Guid? userId, string? metadata = null) => db.Record(action, userId, metadata);
-    public void Add<T>(T entity) where T : class => db.Add(entity);
+    public void Add<T>(T entity) where T : class
+    {
+        db.Add(entity);
+        if (entity is User user && current.CompanyId is Guid company)
+            db.CompanyMemberships.Add(new CompanyMembership { PrincipalId = user.Id, CompanyId = company, EmployeeId = user.EmployeeId });
+    }
     public void Remove<T>(T entity) where T : class => db.Remove(entity);
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 }

@@ -6,6 +6,7 @@ namespace BuildingBlocks.Infrastructure;
 public sealed class AuditEntry
 {
     public Guid Id { get; init; } = Guid.NewGuid();
+    public Guid? CompanyId { get; init; }
     public DateTime OccurredAtUtc { get; init; } = DateTime.UtcNow;
     public Guid? ActorUserId { get; init; }
     public required string Entity { get; init; }
@@ -34,6 +35,9 @@ public abstract class AuditedDbContext(DbContextOptions options, IHttpContextAcc
             // Persist identifiers and changed field names only, never password hashes, stamps or HR values.
             AuditLogs.Add(new AuditEntry
             {
+                CompanyId = entry.Metadata.FindProperty("CompanyId") is not null
+                    ? entry.Property("CompanyId").CurrentValue as Guid?
+                    : http?.HttpContext?.Items["CompanyId"] as Guid?,
                 ActorUserId = Actor,
                 Entity = entry.Metadata.ShortName(),
                 RecordKey = string.Join("/", entry.Properties.Where(p => p.Metadata.IsPrimaryKey()).Select(p => p.CurrentValue)),

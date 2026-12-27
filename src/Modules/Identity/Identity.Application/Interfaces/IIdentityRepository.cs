@@ -5,6 +5,7 @@ namespace Identity.Application.Interfaces;
 
 public interface IIdentityRepository
 {
+    Task<bool> HasCompanyMembershipAsync(Guid userId, Guid companyId, CancellationToken ct) => Task.FromResult(false);
     Task<User?> FindAsync(string username, CancellationToken ct);
     Task<User?> FindAsync(Guid id, CancellationToken ct);
     Task<PageResult<User>> UsersAsync(Guid[]? employeeIds, Guid? id, PageQuery page, CancellationToken ct);

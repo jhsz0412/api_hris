@@ -6,7 +6,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Identity.Infrastructure.Persistence.Repositories;
 
-public sealed class ServiceAccountRepository(IdentityDbContext db, IIdentityRepository identity) : IServiceAccountRepository
+public sealed class ServiceAccountRepository(IdentityDbContext db, IIdentityRepository identity, CurrentAccess? current = null) : IServiceAccountRepository
 {
     private DbSet<ServiceAccount> Accounts => db.Set<ServiceAccount>();
     private DbSet<ServiceAccountCredential> Credentials => db.Set<ServiceAccountCredential>();
@@ -63,7 +63,7 @@ public sealed class ServiceAccountRepository(IdentityDbContext db, IIdentityRepo
                                  Grants = (from s in db.Set<ServiceAccountPermissionScope>()
                                            join p in db.Permissions on s.PermissionId equals p.Id
                                            where s.ServiceAccountId == a.Id && p.IsActive
-                                           select new Grant(p.Code, s.ScopeType, s.DepartmentId)).ToList()
+                                           select new Grant(p.Code, s.ScopeType, s.DepartmentId) { CompanyId = s.CompanyId }).ToList()
                              }).SingleOrDefaultAsync(ct);
         return current?.Grants;
     }
@@ -74,7 +74,12 @@ public sealed class ServiceAccountRepository(IdentityDbContext db, IIdentityRepo
     public Task<List<ServiceAccountPermission>> PermissionsAsync(Guid id, CancellationToken ct) =>
         db.Set<ServiceAccountPermission>().Include(p => p.Scopes).Where(p => p.ServiceAccountId == id).ToListAsync(ct);
 
-    public void Add<T>(T entity) where T : class => db.Add(entity);
+    public void Add<T>(T entity) where T : class
+    {
+        db.Add(entity);
+        if (entity is ServiceAccount account && current?.CompanyId is Guid company)
+            db.CompanyMemberships.Add(new CompanyMembership { PrincipalId = account.Id, CompanyId = company, IsService = true });
+    }
     public void Remove(ServiceAccountPermission permission) => db.Remove(permission);
 
     public async Task SaveAsync(string action, Guid? actor, CancellationToken ct)

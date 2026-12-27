@@ -38,6 +38,9 @@ public sealed class IdentitySettings
 
 public sealed class CurrentAccess
 {
+    public Guid? CompanyId { get; set; }
+    public bool GroupRead { get; set; }
+    public bool GroupWrite { get; set; }
     public Guid Id { get; set; }
     public string Username { get; set; } = string.Empty;
     public Guid? EmployeeId { get; set; }

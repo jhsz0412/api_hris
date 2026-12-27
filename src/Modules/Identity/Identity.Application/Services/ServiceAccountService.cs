@@ -5,7 +5,7 @@ using Identity.Domain.Entities;
 namespace Identity.Application.Services;
 
 public sealed class ServiceAccountService(IServiceAccountRepository accounts,
-    IPasswordService passwords, ITokenService tokens, IEmployeeDirectory employees)
+    IPasswordService passwords, ITokenService tokens, IEmployeeDirectory employees, CurrentAccess? currentAccess = null)
 {
     private const string AllowedPermission = "identity.users.read";
 
@@ -23,7 +23,8 @@ public sealed class ServiceAccountService(IServiceAccountRepository accounts,
         var credentials = await accounts.CredentialHistoryAsync(id, ct);
         var permissions = await accounts.PermissionsAsync(id, ct);
         return new(Describe(account), credentials, permissions.SelectMany(p => p.Scopes)
-            .Select(s => new ServicePermissionGrant(s.PermissionId, s.ScopeType, s.DepartmentId)).ToArray());
+            .Where(s => currentAccess is null || s.CompanyId == currentAccess.CompanyId)
+            .Select(s => new ServicePermissionGrant(s.PermissionId, s.ScopeType, s.DepartmentId) { CompanyId = s.CompanyId }).ToArray());
     }
 
     public async Task<IssuedServiceCredential> CreateAsync(Guid actor, CreateServiceAccountRequest request, CancellationToken ct)
@@ -101,14 +102,16 @@ public sealed class ServiceAccountService(IServiceAccountRepository accounts,
                     throw new ArgumentException("Only active identity.users.read grants are supported.");
             }
 
-            var scopes = grants.Select(g => new ServiceAccountPermissionScope(id, g.PermissionId, g.ScopeType, g.DepartmentId)).ToArray();
+            var company = currentAccess?.CompanyId ?? CompanySecurity.DefaultCompanyId;
+            if (grants.Any(g => g.CompanyId != company)) throw new ArgumentException("Grant company must match the selected company.");
+            var scopes = grants.Select(g => new ServiceAccountPermissionScope(id, g.PermissionId, g.ScopeType, g.DepartmentId) { CompanyId = company }).ToArray();
             foreach (var scope in scopes)
                 if (scope.DepartmentId is Guid department && !await employees.DepartmentExistsAsync(department, ct))
                     throw new ArgumentException("Unknown department.");
 
             var current = await accounts.PermissionsAsync(id, ct);
-            foreach (var permission in current.Where(p => scopes.All(s => s.PermissionId != p.PermissionId)))
-                accounts.Remove(permission);
+            foreach (var permission in current)
+                permission.Scopes.RemoveAll(s => s.CompanyId == company && scopes.All(g => g.PermissionId != s.PermissionId));
 
             foreach (var group in scopes.GroupBy(s => s.PermissionId))
             {
@@ -119,9 +122,9 @@ public sealed class ServiceAccountService(IServiceAccountRepository accounts,
                     accounts.Add(permission);
                 }
                 // Match by grant key to preserve unchanged rows and avoid delete/reinsert conflicts.
-                permission.Scopes.RemoveAll(s => !group.Any(g => g.ScopeType == s.ScopeType && g.DepartmentId == s.DepartmentId));
+                permission.Scopes.RemoveAll(s => s.CompanyId == company && !group.Any(g => g.ScopeType == s.ScopeType && g.DepartmentId == s.DepartmentId));
                 foreach (var scope in group)
-                    if (!permission.Scopes.Any(s => s.ScopeType == scope.ScopeType && s.DepartmentId == scope.DepartmentId))
+                    if (!permission.Scopes.Any(s => s.CompanyId == company && s.ScopeType == scope.ScopeType && s.DepartmentId == scope.DepartmentId))
                         permission.Scopes.Add(scope);
             }
             account.Touch();

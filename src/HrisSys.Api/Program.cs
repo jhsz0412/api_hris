@@ -24,6 +24,8 @@ var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
 var services = builder.Services;
 services.AddHttpContextAccessor();
+services.AddScoped<CompanyAccess>();
+services.AddScoped<ICompanyContext>(sp => sp.GetRequiredService<CompanyAccess>());
 var maxDocumentBytes = config.GetValue<long?>("Documents:MaxFileSizeBytes") ??
     DocumentStorageSettings.DefaultMaxFileSizeBytes;
 services.Configure<FormOptions>(o => o.MultipartBodyLengthLimit = maxDocumentBytes + 1024 * 1024);
@@ -117,6 +119,7 @@ if (app.Environment.IsDevelopment())
 app.UseCors();
 app.UseRateLimiter();
 app.UseAuthentication();
+app.Use(CompanyAccess.GuardAsync);
 app.Use((ctx, next) => BrowserSecurity.CheckRequest(ctx, next, origin));
 app.UseAuthorization();
 app.MapGet("/health", () => Results.Ok(new { status = "healthy" })).AllowAnonymous();

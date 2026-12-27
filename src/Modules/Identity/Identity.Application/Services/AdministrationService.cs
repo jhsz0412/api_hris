@@ -17,9 +17,9 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
          "employees.read", "employees.manage", "employees.private", "employees.identifiers.read",
          "employees.history.read", "employees.documents.read", "employees.documents.manage",
          "departments.read", "departments.manage", "positions.read", "positions.manage",
-         "employment.read", "employment.manage",
+         "employment.read", "employment.manage", "companies.read", "companies.manage",
          "navigation.menus.read", "navigation.menus.manage", "navigation.sections.manage",
-         "navigation.preview.read", "navigation.audit.read"];
+         "navigation.preview.read", "navigation.audit.read", "identity.group.read", "identity.group.write"];
 
     private static readonly Regex PermissionCodePattern =
         new(@"\A[a-z0-9]+(?:[._-][a-z0-9]+)*\z", RegexOptions.Compiled | RegexOptions.CultureInvariant);
@@ -54,7 +54,7 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
     public async Task<RoleResponse[]> RolesAsync(CurrentAccess actor, CancellationToken ct)
     {
         Require(actor, "identity.roles.read");
-        return (await repository.RolesAsync(ct)).Select(Describe).ToArray();
+        return (await repository.RolesAsync(ct)).Where(r => r.CompanyId == actor.CompanyId).Select(Describe).ToArray();
     }
 
     public async Task<PermissionResponse[]> PermissionsAsync(CurrentAccess actor, CancellationToken ct)
@@ -273,8 +273,14 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
     public async Task SetRolesAsync(CurrentAccess actor, Guid id, UserRolesRequest request, CancellationToken ct)
     {
         Require(actor, "identity.grants.manage");
-        var user = await TargetAsync(actor, id, request.RowVersion, ct);
-        var roles = (await repository.RolesAsync(ct)).ToDictionary(r => r.Id);
+        Require(actor, "identity.users.manage");
+        var company = actor.CompanyId ?? throw new UnauthorizedAccessException();
+        if (actor.Id == id || id == AdministratorId) throw new UnauthorizedAccessException();
+        if (!await repository.HasCompanyMembershipAsync(id, company, ct)) throw new KeyNotFoundException();
+        var user = await repository.FindAsync(id, ct) ?? throw new KeyNotFoundException();
+        CheckVersion(user.RowVersion, request.RowVersion);
+        foreach (var existing in user.Assignments.Where(a => a.CompanyId == company)) RequireAuthority(actor, existing.Role);
+        var roles = (await repository.RolesAsync(ct)).Where(r => r.CompanyId == company).ToDictionary(r => r.Id);
         var assignments = request.Assignments;
         if (assignments.Select(g => g.RoleId).Distinct().Count() != assignments.Length)
             throw new ArgumentException("Duplicate role.");
@@ -295,13 +301,13 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
         }
         if (!assignments.Any(g => g.RoleId == AdministratorRoleId && g.Scopes.Any(s => s.ScopeType == ScopeType.Organization)))
             await EnsureOtherAdminAsync(user, ct);
-        user.Assignments.RemoveAll(a => !assignments.Any(g => g.RoleId == a.RoleId));
+        user.Assignments.RemoveAll(a => a.CompanyId == company && !assignments.Any(g => g.RoleId == a.RoleId));
         foreach (var grant in assignments)
         {
-            var assignment = user.Assignments.SingleOrDefault(a => a.RoleId == grant.RoleId);
+            var assignment = user.Assignments.SingleOrDefault(a => a.RoleId == grant.RoleId && a.CompanyId == company);
             if (assignment is null)
             {
-                assignment = new UserRole { UserId = id, RoleId = grant.RoleId, Role = roles[grant.RoleId], AssignedByUserId = actor.Id };
+                assignment = new UserRole { CompanyId = company, UserId = id, RoleId = grant.RoleId, Role = roles[grant.RoleId], AssignedByUserId = actor.Id };
                 user.Assignments.Add(assignment);
             }
             assignment.Scopes.RemoveAll(s => !grant.Scopes.Contains(new ScopeRequest(s.ScopeType, s.DepartmentId)));
@@ -321,7 +327,7 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
         var description = NormalizeOptional(request.Description, 500, "Description");
         if (await repository.RoleNameExistsAsync(name, null, ct))
             throw new InvalidOperationException("A role with this name already exists.");
-        var role = new Role { Name = name, Description = description };
+        var role = new Role { Name = name, Description = description, CompanyId = actor.CompanyId ?? throw new UnauthorizedAccessException() };
         repository.Add(role);
         repository.Audit("RoleCreated", null);
         await repository.SaveAsync(ct);
@@ -333,6 +339,7 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
         Require(actor, "identity.roles.manage");
         Require(actor, "identity.grants.manage");
         var role = await repository.FindRoleAsync(id, ct) ?? throw new KeyNotFoundException();
+        if (role.CompanyId != actor.CompanyId) throw new KeyNotFoundException();
         if (role.IsSystemRole || id == AdministratorRoleId)
             throw new UnauthorizedAccessException();
         if ((await repository.FindAsync(actor.Id, ct))?.Assignments.Any(a => a.RoleId == id) != false)

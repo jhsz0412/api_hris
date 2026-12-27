@@ -21,6 +21,9 @@ public static class LoginResults
             return new OkObjectResult(new { result.ChallengeToken, result.RequiresEnrollment });
         if (result.RefreshSecret is null) throw new InvalidOperationException("Missing session credential.");
         context.Response.Cookies.Append(CookieName, result.RefreshSecret, Options(result.RefreshExpiresUtc));
-        return new OkObjectResult(new { result.AccessToken, result.ExpiresUtc, result.User });
+        // Login/refresh bootstrap identity only. /me resolves the selected company's current access.
+        var user = result.User is null ? null : result.User with
+            { Roles = [], Permissions = [], Grants = [], EmployeeId = null, DepartmentId = null };
+        return new OkObjectResult(new { result.AccessToken, result.ExpiresUtc, User = user });
     }
 }

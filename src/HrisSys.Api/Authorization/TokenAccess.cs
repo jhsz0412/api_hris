@@ -56,6 +56,7 @@ internal static class TokenAccess
         }
 
         http.Items[CurrentAccess.HttpContextKey] = access;
+        await services.GetRequiredService<CompanyAccess>().SelectAsync(http, ct);
         foreach (var claim in identity.Claims.Where(c => c.Type is "role" or "permission" or "name" or "employeeId" or "departmentId" or "mustChange").ToArray())
             identity.RemoveClaim(claim);
         identity.AddClaim(new("name", access.Username));

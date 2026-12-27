@@ -50,7 +50,10 @@ public sealed record AccountVersionRequest([Required] byte[] RowVersion);
 public sealed record ScopeRequest(ScopeType ScopeType, Guid? DepartmentId = null);
 public sealed record RoleGrantRequest(Guid RoleId, [Required, MinLength(1), MaxLength(100)] ScopeRequest[] Scopes);
 public sealed record UserRolesRequest([Required, MaxLength(100)] RoleGrantRequest[] Assignments, byte[]? RowVersion = null);
-public sealed record Grant(string Permission, ScopeType ScopeType, Guid? DepartmentId);
+public sealed record Grant(string Permission, ScopeType ScopeType, Guid? DepartmentId)
+{
+    public Guid CompanyId { get; init; } = CompanySecurity.DefaultCompanyId;
+}
 
 public sealed record Profile(Guid Id, string Username, string[] Roles, string[] Permissions,
     bool MustChangePassword, Guid? EmployeeId, Guid? DepartmentId)
@@ -60,7 +63,7 @@ public sealed record Profile(Guid Id, string Username, string[] Roles, string[] 
 
     public static Profile From(User user, Guid? departmentId = null)
     {
-        var assignments = user.Assignments.Where(a => a.Role.IsActive && a.Scopes.Count > 0).ToList();
+        var assignments = user.Assignments.Where(a => a.Role.IsActive && a.Role.CompanyId == a.CompanyId && a.Scopes.Count > 0).ToList();
         var restricted = user.Credential?.MustChangePassword == true;
         var grants = restricted
             ? []
@@ -70,7 +73,7 @@ public sealed record Profile(Guid Id, string Username, string[] Roles, string[] 
                from scope in assignment.Scopes
                where Enum.IsDefined(scope.ScopeType) &&
                    (scope.ScopeType != ScopeType.Department || scope.DepartmentId.HasValue)
-               select new Grant(permission.Code, scope.ScopeType, scope.DepartmentId))
+               select new Grant(permission.Code, scope.ScopeType, scope.DepartmentId) { CompanyId = assignment.CompanyId })
               .Distinct().ToArray();
         return new(user.Id, user.Username,
             restricted ? [] : assignments.Select(a => a.Role.Name).Distinct().Order().ToArray(),

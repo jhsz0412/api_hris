@@ -20,7 +20,10 @@ public sealed record RevokeServiceCredentialRequest([Required] byte[] RowVersion
 
 public sealed record ServicePermissionGrant(Guid PermissionId,
     [property: JsonConverter(typeof(JsonStringEnumConverter<ScopeType>))] ScopeType ScopeType,
-    Guid? DepartmentId = null);
+    Guid? DepartmentId = null)
+{
+    public Guid CompanyId { get; init; } = CompanySecurity.DefaultCompanyId;
+}
 public sealed record ServicePermissionsRequest(
     [Required, MaxLength(100)] ServicePermissionGrant[] Grants, [Required] byte[] RowVersion);
 

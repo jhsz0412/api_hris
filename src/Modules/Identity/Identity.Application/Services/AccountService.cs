@@ -255,7 +255,7 @@ public sealed class AccountService(IIdentityRepository repository, IPasswordServ
     };
 
     private Task<EmployeeAccess?> ResolveEmployeeAsync(User user, CancellationToken ct) =>
-        user.EmployeeId is Guid id ? employees.ResolveAsync(id, ct) : Task.FromResult<EmployeeAccess?>(null);
+        user.EmployeeId is Guid id ? employees.ResolveUserAuthenticationAsync(user.Id, id, ct) : Task.FromResult<EmployeeAccess?>(null);
 
     private async Task<LoginResponse> IssueSessionAsync(User user, EmployeeAccess? employee,
         string authenticationMethod, DateTime? mfaSatisfiedAtUtc, string? deviceLabel, CancellationToken ct)
