@@ -17,9 +17,10 @@ public sealed class CompanyRequest
 }
 public sealed record CompanyStatusRequest(bool IsActive, byte[] RowVersion);
 public sealed record CompanyResponse(Guid Id, string Code, string LegalName, string DisplayName, string? Address,
-    string Country, string Currency, string TimeZone, bool IsActive, DateTime CreatedAtUtc, Guid? CreatedByUserId,
+    string Country, string Currency, string TimeZone, bool IsActive, string? LogoUrl, DateTime CreatedAtUtc, Guid? CreatedByUserId,
     DateTime? UpdatedAtUtc, Guid? UpdatedByUserId, byte[] RowVersion)
 {
     public static CompanyResponse From(Company c) => new(c.Id, c.Code, c.LegalName, c.DisplayName, c.Address,
-        c.Country, c.Currency, c.TimeZone, c.IsActive, c.CreatedAtUtc, c.CreatedByUserId, c.UpdatedAtUtc, c.UpdatedByUserId, c.RowVersion);
+        c.Country, c.Currency, c.TimeZone, c.IsActive, c.LogoUrl is null ? null : $"/api/companies/{c.Id}/logo",
+        c.CreatedAtUtc, c.CreatedByUserId, c.UpdatedAtUtc, c.UpdatedByUserId, c.RowVersion);
 }

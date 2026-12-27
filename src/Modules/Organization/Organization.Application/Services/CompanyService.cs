@@ -4,8 +4,9 @@ using Organization.Domain.Entities;
 
 namespace Organization.Application.Services;
 
-public sealed class CompanyService(ICompanyRepository repository, ICompanyContext context)
+public sealed class CompanyService(ICompanyRepository repository, ICompanyContext context, IFileStorage storage)
 {
+    public const int MaxLogoSizeBytes = 2 * 1024 * 1024;
     public async Task<List<CompanyResponse>> AvailableAsync(CancellationToken ct) =>
         (await repository.DiscoverAsync(true, ct)).Where(c => context.CanReadCompany(c.Id)).Select(CompanyResponse.From).ToList();
     public async Task<List<CompanyResponse>> ListAsync(CancellationToken ct) =>
@@ -44,6 +45,60 @@ public sealed class CompanyService(ICompanyRepository repository, ICompanyContex
         if (!context.CanManageCompany(id)) throw new UnauthorizedAccessException("Company management access denied.");
         var company = await repository.FindAsync(id, ct) ?? throw new KeyNotFoundException("Company not found.");
         if (await repository.IsReferencedAsync(id, ct)) throw new InvalidOperationException("Referenced companies cannot be deleted; deactivate the company instead.");
+        var logoKey = company.LogoUrl;
         repository.Remove(company); await repository.SaveAsync(ct);
+        if (logoKey is not null) await storage.DeleteAsync(logoKey, ct);
+    }
+
+    public async Task UploadLogoAsync(Guid id, string? fileName, byte[] content, CancellationToken ct)
+    {
+        if (!context.CanManageCompany(id)) throw new UnauthorizedAccessException("Company management access denied.");
+        if (content.Length is 0 or > MaxLogoSizeBytes) throw new ArgumentException("Company logos must be between 1 byte and 2 MB.");
+        var extension = GetLogoExtension(content, fileName);
+        var company = await repository.FindAsync(id, ct) ?? throw new KeyNotFoundException("Company not found.");
+        var previousKey = company.LogoUrl;
+        var storageKey = $"companies/{id:N}/logos/{Guid.NewGuid():N}{extension}";
+        await storage.SaveAsync(storageKey, new MemoryStream(content, writable: false), ct);
+        try
+        {
+            company.LogoUrl = storageKey;
+            await repository.SaveAsync(ct);
+        }
+        catch
+        {
+            await storage.DeleteAsync(storageKey, CancellationToken.None);
+            throw;
+        }
+        if (previousKey is not null) await storage.DeleteAsync(previousKey, ct);
+    }
+
+    public async Task<(Stream Content, string ContentType)?> OpenLogoAsync(Guid id, CancellationToken ct)
+    {
+        if (!context.CanReadCompany(id)) throw new UnauthorizedAccessException("Company access denied.");
+        var company = await repository.FindAsync(id, ct) ?? throw new KeyNotFoundException("Company not found.");
+        if (company.LogoUrl is null) return null;
+        var content = await storage.OpenReadAsync(company.LogoUrl, ct);
+        return content is null ? null : (content, company.LogoUrl.EndsWith(".png", StringComparison.OrdinalIgnoreCase) ? "image/png" : "image/jpeg");
+    }
+
+    public async Task RemoveLogoAsync(Guid id, CancellationToken ct)
+    {
+        if (!context.CanManageCompany(id)) throw new UnauthorizedAccessException("Company management access denied.");
+        var company = await repository.FindAsync(id, ct) ?? throw new KeyNotFoundException("Company not found.");
+        var previousKey = company.LogoUrl;
+        if (previousKey is null) return;
+        company.LogoUrl = null;
+        await repository.SaveAsync(ct);
+        await storage.DeleteAsync(previousKey, ct);
+    }
+
+    private static string GetLogoExtension(byte[] content, string? fileName)
+    {
+        var extension = Path.GetExtension(fileName ?? string.Empty).ToLowerInvariant();
+        var png = content.AsSpan().StartsWith(new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A });
+        var jpeg = content.AsSpan().StartsWith(new byte[] { 0xFF, 0xD8, 0xFF });
+        if (png && extension == ".png") return ".png";
+        if (jpeg && extension is ".jpg" or ".jpeg") return ".jpg";
+        throw new ArgumentException("Upload a valid PNG or JPEG company logo.");
     }
 }

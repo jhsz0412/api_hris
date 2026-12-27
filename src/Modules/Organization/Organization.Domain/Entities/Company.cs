@@ -11,6 +11,7 @@ public sealed class Company
     public string LegalName { get; set; } = string.Empty;
     public string DisplayName { get; set; } = string.Empty;
     public string? Address { get; set; }
+    public string? LogoUrl { get; set; }
     public string Country { get; set; } = "PH";
     public string Currency { get; set; } = "PHP";
     public string TimeZone { get; set; } = "Asia/Manila";

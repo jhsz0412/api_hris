@@ -102,6 +102,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<string>("LogoUrl")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
                     b.Property<string>("NormalizedCode")
                         .IsRequired()
                         .HasMaxLength(30)
