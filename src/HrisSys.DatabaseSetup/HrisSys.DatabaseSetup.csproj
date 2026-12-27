@@ -2,6 +2,7 @@
   <PropertyGroup><OutputType>Exe</OutputType></PropertyGroup>
   <ItemGroup><Content Include="../HrisSys.Api/appsettings.json" Link="appsettings.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="../Modules/Approvals/Approvals.Infrastructure/Approvals.Infrastructure.csproj" />
     <ProjectReference Include="../Modules/Organization/Organization.Infrastructure/Organization.Infrastructure.csproj" />
     <ProjectReference Include="../Modules/Navigation/Navigation.Infrastructure/Navigation.Infrastructure.csproj" />
     <ProjectReference Include="../../src/Modules/Identity/Identity.Infrastructure/Identity.Infrastructure.csproj" />

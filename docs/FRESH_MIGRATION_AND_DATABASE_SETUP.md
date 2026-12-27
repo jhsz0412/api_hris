@@ -17,19 +17,23 @@ if not exist artifacts mkdir artifacts
 dotnet ef migrations script --idempotent --context OrganizationDbContext -p src\Modules\Organization\Organization.Infrastructure -s src\HrisSys.Api -o artifacts\organization-upgrade.sql
 dotnet ef migrations script --idempotent --context IdentityDbContext -p src\Modules\Identity\Identity.Infrastructure -s src\HrisSys.Api -o artifacts\identity-upgrade.sql
 dotnet ef migrations script --idempotent --context NavigationDbContext -p src\Modules\Navigation\Navigation.Infrastructure -s src\HrisSys.Api -o artifacts\navigation-upgrade.sql
+dotnet ef migrations script --idempotent --context ApprovalsDbContext -p src\Modules\Approvals\Approvals.Infrastructure -s src\HrisSys.Api -o artifacts\approvals-upgrade.sql
 ```
 
-Scripts are review artifacts; generating them does not connect to or migrate the target database. Organization must precede Identity because Identity references Organization employee records. Navigation follows Identity.
+Generating scripts for review requires no target database connection. Organization precedes Identity and Approvals because both reference Organization employment records. Navigation follows Identity.
 
 ## Migration inventory and dependency order
 
-Keep each migration in its owning Infrastructure project. Setup applies these contexts in dependency order: Organization, Identity, then Navigation. The current migration sequence is:
+Keep each migration in its owning Infrastructure project. Setup applies Organization, Identity, Navigation and Approvals in that order.
 
 | Context | Migration sequence |
 | --- | --- |
 | Organization | `20261224033305_InitialOrganization`, `20261225075511_EnhanceDepartmentManagement`, `20261225083844_EnhancePositionManagement`, `20261225094432_EnhanceEmploymentReferenceData`, `20261226042332_AddEmployeeProfilePhoto`, `20261226050644_AddEmployeeAssignmentsAndHistory`, `20261226061311_AddEmployeeProfileRecords`, `20261226064039_AddEmployeeProfessionalBackgroundRecords`, `20261226071518_AddEmployeeDocumentManagement`, `20261226103201_AddCompanyOwnershipAndSharedPersons`, `20261227052335_AddCompanyLogoUrl` |
 | Identity | `20261224033144_InitialIdentity`, `20261225065426_AddAuditRetentionPolicy`, `20261226103057_AddCompanyAccess`, `20261226153144_EnforceCompanyRoleReferences` |
 | Navigation | `20261224053220_InitialNavigation` |
+| Approvals | `20261227140901_InitialApprovals` |
+
+`InitialApprovals` creates the Approvals schema and seeds four application types. See [Approvals Phase 1](APPROVALS_PHASE_1.md).
 
 `AddCompanyAccess` backfills existing users and service accounts into the default company, adds company ownership to role and service permission records, and creates company memberships. `EnforceCompanyRoleReferences` makes user-role references company-consistent. `AddCompanyOwnershipAndSharedPersons` adds company ownership to Organization records and shared person identities. `AddCompanyLogoUrl` adds nullable logo storage metadata only; logo bytes use the private file storage configured by `Documents:StoragePath`. The migrations are additive and retain existing IDs. Do not rename, delete or rewrite migrations already applied to a database.
 
@@ -72,10 +76,11 @@ The password is required only when creating the first administrator. Setup seeds
 dotnet ef migrations has-pending-model-changes --context OrganizationDbContext -p src\Modules\Organization\Organization.Infrastructure -s src\HrisSys.Api
 dotnet ef migrations has-pending-model-changes --context IdentityDbContext -p src\Modules\Identity\Identity.Infrastructure -s src\HrisSys.Api
 dotnet ef migrations has-pending-model-changes --context NavigationDbContext -p src\Modules\Navigation\Navigation.Infrastructure -s src\HrisSys.Api
+dotnet ef migrations has-pending-model-changes --context ApprovalsDbContext -p src\Modules\Approvals\Approvals.Infrastructure -s src\HrisSys.Api
 dotnet test HrisSys.slnx -c Release --no-build --filter "Category!=SqlServer"
 ```
 
-The five tests tagged `Category=SqlServer` are separate and create disposable LocalDB databases. They cover Identity, Organization and Navigation, and must never target the application database:
+Tests tagged `Category=SqlServer` cover Identity, Organization, Navigation and Approvals using disposable LocalDB databases.
 
 ```cmd
 dotnet test tests\HrisSys.IntegrationTests -c Release --no-build --filter "Category=SqlServer"

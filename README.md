@@ -1,6 +1,6 @@
 # HrisSys backend
 
-HrisSys is a human resource information system built with ASP.NET Core 10, EF Core 10 and SQL Server. A single Web API hosts the business modules. **Identity** manages accounts and permissions. **Organization** manages employees, departments and positions. **Navigation** stores database-driven menu sections, items, permissions, previews and audit history. The other 18 modules are project scaffolds.
+HrisSys is a human resource information system built with ASP.NET Core 10, EF Core 10 and SQL Server. A single Web API hosts the business modules. **Identity** manages accounts and permissions. **Organization** manages employees, departments and positions. **Navigation** stores database-driven menu sections, items, permissions, previews and audit history. **Approvals** has a domain model and database schema for company workflows and approval requests. See [Approvals Phase 1](docs/APPROVALS_PHASE_1.md).
 
 [First-time setup](#first-time-setup) · [Configuration](#configuration) · [Verification](#verification) · [Deployment](#deployment) · [Architecture](#architecture) · [API reference](#api-reference) · [Troubleshooting](#troubleshooting)
 
@@ -62,7 +62,9 @@ SetupAdministrator.cmd
 set "HRIS_ADMIN_PASSWORD="
 ```
 
-Use a unique password of 12 to 128 characters. The [CMD wrapper](SetupAdministrator.cmd) runs the setup console in its own `setlocal` scope, so clear `HRIS_ADMIN_PASSWORD` in your CMD window after it exits. The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization migrations first, then Identity, then Navigation; seeds organization reference data and one minimal default organization: company `DEFAULT` (Default Company), department `ADMIN` (Administration), position `MANAGER` (Manager), and employee `ADMIN-001` (System Administrator) assigned to that department and position with initial assignment and status history; creates the System Administrator role with all registered permissions—including explicit `identity.group.read` and `identity.group.write` group oversight—and assigns it to `ADMINISTRATOR` in the default company. The default company membership and `ADMINISTRATOR` account are linked to employee `ADMIN-001`. It then seeds the Navigation `Workspace` and `Administration` sections and their 13 default menu items (including Companies) and the protected system menu items (Dashboard, Administration group and Menu Items).
+Use a unique password of 12 to 128 characters. The [CMD wrapper](SetupAdministrator.cmd) runs the setup console in its own `setlocal` scope, so clear `HRIS_ADMIN_PASSWORD` in your CMD window after it exits.
+
+The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization, Identity, Navigation and Approvals migrations in that order. The Approvals migration seeds the application type registry. Setup seeds Organization reference data and the minimal default company `DEFAULT` (Default Company), department `ADMIN` (Administration), position `MANAGER` (Manager), and employee `ADMIN-001` (System Administrator) with initial assignment and status history. It grants the System Administrator role all registered permissions, including `identity.group.read` and `identity.group.write`, and assigns it to `ADMINISTRATOR` in the default company. The default company membership and `ADMINISTRATOR` account link to employee `ADMIN-001`. Setup seeds the Navigation `Workspace` and `Administration` sections, their 13 default menu items including Companies, and the protected Dashboard, Administration group and Menu Items entries.
 
 Rerunning setup applies pending migrations, synchronizes the System Administrator role with full access to every registered permission (including group oversight and custom permissions), restores the default administrator's membership, role and employee link, and restores missing seeded Navigation sections or items. It preserves existing passwords, permission metadata, custom permission state, menu customizations, and any additional organization records already present. An interrupted first run can leave the schema and grants ready before the account exists. Rerun setup to finish.
 
@@ -110,7 +112,7 @@ dotnet build HrisSys.slnx -c Release
 dotnet test HrisSys.slnx -c Release --no-build --filter Category!=SqlServer
 ```
 
-Unit, architecture, in-memory API and persistence tests can run without SQL Server. The five SQL Server integration tests (`Category=SqlServer`, covering Identity, Organization and Navigation) create and delete disposable LocalDB databases under `(localdb)\MSSQLLocalDB`. They do not touch `HrisSysDb`.
+Unit, architecture, in-memory API and persistence tests can run without SQL Server. SQL Server integration tests (`Category=SqlServer`, covering Identity, Organization, Navigation and Approvals) create and delete disposable LocalDB databases under `(localdb)\MSSQLLocalDB`.
 
 ```cmd
 dotnet test HrisSys.slnx -c Release --no-build
@@ -124,6 +126,7 @@ Install the EF 10 CLI once if missing with `dotnet tool install --global dotnet-
 dotnet ef migrations has-pending-model-changes -c OrganizationDbContext -p src\Modules\Organization\Organization.Infrastructure -s src\HrisSys.Api
 dotnet ef migrations has-pending-model-changes -c IdentityDbContext -p src\Modules\Identity\Identity.Infrastructure -s src\HrisSys.Api
 dotnet ef migrations has-pending-model-changes -c NavigationDbContext -p src\Modules\Navigation\Navigation.Infrastructure -s src\HrisSys.Api
+dotnet ef migrations has-pending-model-changes -c ApprovalsDbContext -p src\Modules\Approvals\Approvals.Infrastructure -s src\HrisSys.Api
 ```
 
 Expected: each command reports `No changes have been made to the model since the last migration.`
@@ -150,7 +153,7 @@ Run `dotnet HrisSys.DatabaseSetup.dll` from the deployed setup directory after c
 
 ## Architecture
 
-Open `HrisSys.slnx` to browse the 21 modules under `src/Modules`. Organization, Identity and Navigation are active. The other 18 are buildable project scaffolds with no API registrations, business operations or migrations.
+Open `HrisSys.slnx` to browse the 21 modules under `src/Modules`. Organization, Identity and Navigation expose APIs. Approvals currently supplies domain and persistence. The remaining 17 modules are buildable project scaffolds.
 
 ```text
 src/

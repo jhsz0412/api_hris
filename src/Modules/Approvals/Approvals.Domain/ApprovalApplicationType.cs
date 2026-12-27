@@ -1,0 +1,29 @@
+namespace Approvals.Domain;
+
+public sealed class ApprovalApplicationType
+{
+    private ApprovalApplicationType() { }
+
+    public Guid Id { get; private init; }
+    public string Code { get; private init; } = null!;
+    public string Name { get; private init; } = null!;
+    public string OwningModule { get; private init; } = null!;
+    public bool IsEnabled { get; private init; }
+
+    // A registered type may be configured before its submission integration ships.
+    public bool IsConsumerAvailable { get; private init; }
+
+    public static IReadOnlyList<ApprovalApplicationType> Registered { get; } = Array.AsReadOnly(new[]
+    {
+        Register("a6300077-3285-49aa-a524-1d7c34273201", "OVERTIME", "Overtime", "Overtime"),
+        Register("a6300077-3285-49aa-a524-1d7c34273202", "LEAVE", "Leave", "Leave"),
+        Register("a6300077-3285-49aa-a524-1d7c34273203", "OFFICIAL_BUSINESS", "Official Business", "OfficialBusiness"),
+        Register("a6300077-3285-49aa-a524-1d7c34273204", "CHANGE_SCHEDULE", "Change Schedule", "Scheduling")
+    });
+
+    private static ApprovalApplicationType Register(string id, string code, string name, string module) => new()
+    {
+        Id = Guid.Parse(id), Code = code, Name = name, OwningModule = module, IsEnabled = true,
+        IsConsumerAvailable = false
+    };
+}
