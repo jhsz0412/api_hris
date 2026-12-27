@@ -12,6 +12,7 @@ public static class NavigationRouteCatalog
         "/identity/service-accounts",
         "/identity/audit",
         "/organization/employees",
+        "/organization/companies",
         "/organization/departments",
         "/organization/positions",
         "/organization/employment-classifications",

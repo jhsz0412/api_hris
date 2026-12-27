@@ -12,6 +12,7 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid DepartmentsId = new("9f1a0a10-0103-4a01-8a01-000000000103");
     public static readonly Guid PositionsId = new("9f1a0a10-0104-4a01-8a01-000000000104");
     public static readonly Guid EmploymentClassificationsId = new("9f1a0a10-0105-4a01-8a01-000000000105");
+    public static readonly Guid CompaniesId = new("9f1a0a10-0106-4a01-8a01-000000000106");
     public static readonly Guid AdministrationMenuId = new("9f1a0a10-0201-4a01-8a01-000000000201");
     public static readonly Guid UsersId = new("9f1a0a10-0202-4a01-8a01-000000000202");
     public static readonly Guid RolesId = new("9f1a0a10-0203-4a01-8a01-000000000203");
@@ -65,6 +66,9 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         EnsureItem(EmployeesId, "organization.employees", "Employees", "Find employees by name or number.",
             workspace.Id, null, "ContactRound", "/organization/employees", null, MenuType.InternalLink, 20,
             true, true, true, false, false, ["employees.read"]);
+        EnsureItem(CompaniesId, "organization.companies", "Companies", "Manage company configuration.",
+            workspace.Id, null, "Building2", "/organization/companies", null, MenuType.InternalLink, 60,
+            true, true, true, false, false, ["companies.read"]);
         EnsureItem(DepartmentsId, "organization.departments", "Departments", "Browse organizational departments.",
             workspace.Id, null, "Building2", "/organization/departments", null, MenuType.InternalLink, 30,
             true, true, true, false, false, ["departments.read"]);

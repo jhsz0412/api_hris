@@ -397,6 +397,13 @@ public sealed class NavigationService(INavigationRepository repository, INavigat
     {
         if (!actor.Permissions.Contains(permission, StringComparer.Ordinal))
             throw new UnauthorizedAccessException();
+        // Definitions and their audit history are instance-wide configuration.
+        // A company-scoped navigation grant must not authorize changing other companies' menus.
+        if (permission == "navigation.menus.read") return;
+        var oversight = permission.EndsWith(".manage", StringComparison.Ordinal)
+            ? "identity.group.write" : "identity.group.read";
+        if (!actor.Permissions.Contains(oversight, StringComparer.Ordinal))
+            throw new UnauthorizedAccessException();
     }
 
     private static void CheckVersion(byte[] current, byte[]? expected)
