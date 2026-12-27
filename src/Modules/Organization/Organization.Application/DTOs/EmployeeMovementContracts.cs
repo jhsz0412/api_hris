@@ -34,7 +34,7 @@ public sealed record EmployeeAssignmentResponse(
     Guid? ChangedByUserId,
     Guid? PersonnelActionId,
     DateTime CreatedAtUtc,
-    byte[] RowVersion);
+    byte[] RowVersion, bool IsPrimary = true);
 
 public sealed class EmploymentStatusChangeRequest
 {

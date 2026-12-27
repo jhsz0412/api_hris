@@ -16,6 +16,9 @@ public static class DependencyInjection
         IHostEnvironment? environment = null)
     {
         services.AddDbContext<OrganizationDbContext>(o => o.UseSqlServer(config.GetConnectionString("HrisSys")));
+        services.AddScoped<ICompanyRepository, CompanyRepository>();
+        services.AddScoped<CompanyService>();
+        services.AddScoped<ICompanyEmploymentService, CompanyEmploymentService>();
         services.AddScoped<IOrganizationRepository, OrganizationRepository>();
         services.AddScoped<IEmployeeDocumentRepository, EmployeeDocumentRepository>();
         services.AddScoped<EmployeeService>();

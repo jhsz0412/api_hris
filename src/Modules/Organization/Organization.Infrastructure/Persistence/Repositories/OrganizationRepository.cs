@@ -105,7 +105,7 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
             a.SupervisorEmployeeId is Guid supervisorId ? supervisorNames.GetValueOrDefault(supervisorId) : null,
             a.EmploymentTypeId, typeNames.GetValueOrDefault(a.EmploymentTypeId),
             a.EffectiveFrom, a.EffectiveTo, a.IsCurrent, a.Reason, a.ChangedByUserId,
-            a.PersonnelActionId, a.CreatedAtUtc, a.RowVersion)).ToList();
+            a.PersonnelActionId, a.CreatedAtUtc, a.RowVersion, a.IsPrimary)).ToList();
     }
 
     public async Task<List<EmployeeEmploymentHistoryResponse>?> EmployeeEmploymentHistoryReadAsync(
@@ -136,7 +136,7 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
     }
 
     public Task<EmployeeAssignment?> CurrentAssignmentAsync(Guid employeeId, CancellationToken ct) =>
-        db.EmployeeAssignments.SingleOrDefaultAsync(a => a.EmployeeId == employeeId && a.EffectiveTo == null, ct);
+        db.EmployeeAssignments.SingleOrDefaultAsync(a => a.EmployeeId == employeeId && a.IsPrimary && a.EffectiveTo == null, ct);
 
     public async Task<DateOnly?> LatestEmploymentStatusEffectiveDateAsync(Guid employeeId, CancellationToken ct)
     {
@@ -429,7 +429,7 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
         if (!hasMaster) employmentMissing.Add("Master employment details");
 
         var hasAssignment = await db.EmployeeAssignments.AsNoTracking()
-            .AnyAsync(a => a.EmployeeId == employeeId && a.EffectiveTo == null, ct);
+            .AnyAsync(a => a.EmployeeId == employeeId && a.IsPrimary && a.EffectiveTo == null, ct);
         if (!hasAssignment) employmentMissing.Add("Active assignment record");
 
         const int employmentRequired = 2;

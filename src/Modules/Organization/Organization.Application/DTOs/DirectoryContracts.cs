@@ -129,7 +129,7 @@ public sealed record EmployeeResponse(Guid Id,
     DateTime? ArchivedAtUtc = null,
     Guid? CreatedByUserId = null,
     Guid? UpdatedByUserId = null,
-    Guid? ArchivedByUserId = null)
+    Guid? ArchivedByUserId = null, Guid CompanyId = default, Guid PersonId = default)
 {
     public static EmployeeResponse From(Employee e, bool privateAccess,
         string? employmentTypeName = null, string? employmentStatusName = null) =>
@@ -178,5 +178,5 @@ public sealed record EmployeeResponse(Guid Id,
         e.ArchivedAtUtc,
         e.CreatedByUserId,
         e.UpdatedByUserId,
-        e.ArchivedByUserId);
+        e.ArchivedByUserId, e.CompanyId, e.PersonId);
 }

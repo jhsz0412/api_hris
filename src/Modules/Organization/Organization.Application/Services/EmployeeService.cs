@@ -317,6 +317,7 @@ public sealed class EmployeeService(
             PersonnelActionId = personnelActionId
         };
         assignment.Validate();
+        if (employee.SeparationDate is DateOnly end) assignment.Close(end);
         return assignment;
     }
 
