@@ -43,7 +43,7 @@ public sealed class PositionTests
     {
         var db = new OrganizationDbContext(new DbContextOptionsBuilder<OrganizationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        await new OrganizationSeeder(db).SeedAsync();
+        await OrganizationTestSeeder.SeedAsync(db);
         var repository = new OrganizationRepository(db);
         return (db, new PositionService(repository), new DepartmentPositionService(repository),
             new EmployeeService(repository), new DepartmentService(repository, new NoUsage()));

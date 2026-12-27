@@ -40,6 +40,8 @@ public sealed class PersistenceTests
         Assert.NotEqual(password, user.Credential!.PasswordHash);
         Assert.Equal(AdministrationService.InitialPermissions.Length, assignment.Role.Permissions.Count);
         Assert.Contains(assignment.Role.Permissions, p => p.Code == "identity.permissions.manage" && p.IsActive);
+        Assert.Contains(assignment.Role.Permissions, p => p.Code == CompanySecurity.GroupRead && p.IsActive);
+        Assert.Contains(assignment.Role.Permissions, p => p.Code == CompanySecurity.GroupWrite && p.IsActive);
     }
 
     [Fact]
@@ -155,6 +157,8 @@ public sealed class PersistenceTests
         var admin = await db.Users.Include(u => u.Credential)
             .SingleAsync(u => u.Id == AdministrationService.AdministratorId);
         Assert.Equal(employeeId, admin.EmployeeId);
+        var membership = await db.CompanyMemberships.SingleAsync(m => m.PrincipalId == admin.Id && !m.IsService);
+        Assert.Equal(employeeId, membership.EmployeeId);
         Assert.True(passwords.Verify(admin.Credential!.PasswordHash, password));
 
         var otherEmployeeId = Guid.NewGuid();
@@ -162,6 +166,8 @@ public sealed class PersistenceTests
         db.ChangeTracker.Clear();
         var unchanged = await db.Users.SingleAsync(u => u.Id == AdministrationService.AdministratorId);
         Assert.Equal(employeeId, unchanged.EmployeeId);
+        var unchangedMembership = await db.CompanyMemberships.SingleAsync(m => m.PrincipalId == unchanged.Id && !m.IsService);
+        Assert.Equal(employeeId, unchangedMembership.EmployeeId);
     }
 
     [Fact]

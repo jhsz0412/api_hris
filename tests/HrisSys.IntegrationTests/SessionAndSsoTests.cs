@@ -271,6 +271,12 @@ public sealed class SessionAndSsoTests : IDisposable
         secondAdmin.Assignments.Add(assignment);
         bootstrap.SetActive(false, "Retired");
         db.Users.Add(secondAdmin);
+        db.CompanyMemberships.Add(new CompanyMembership
+        {
+            PrincipalId = secondAdmin.Id,
+            CompanyId = CompanySecurity.DefaultCompanyId,
+            IsActive = true
+        });
         await db.SaveChangesAsync();
 
         var repo = scope.ServiceProvider.GetRequiredService<IIdentityRepository>();
@@ -281,6 +287,7 @@ public sealed class SessionAndSsoTests : IDisposable
         var actor = new CurrentAccess
         {
             Id = AdministrationService.AdministratorId,
+            CompanyId = CompanySecurity.DefaultCompanyId,
             SessionId = Guid.NewGuid(),
             Grants = [.. AdministrationService.InitialPermissions.Select(p => new Grant(p, ScopeType.Organization, null))]
         };

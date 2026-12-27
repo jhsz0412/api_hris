@@ -12,7 +12,23 @@ public sealed class NavigationServiceTests
 {
     private static readonly string[] ManagePermissions =
         ["navigation.menus.read", "navigation.menus.manage", "navigation.sections.manage",
-         "navigation.preview.read", "navigation.audit.read"];
+         "navigation.preview.read", "navigation.audit.read", "identity.group.read", "identity.group.write"];
+
+    [Fact]
+    public async Task CompanyNavigationGrantsDoNotAuthorizeSharedConfigurationOrPreview()
+    {
+        await using var host = CreateHost();
+        await new NavigationSeeder(host.Db).SeedAsync();
+        host.Identity.Actor = new NavigationActor(Guid.NewGuid(), "company-admin", [],
+            ["navigation.menus.manage", "navigation.preview.read", "navigation.audit.read"], false);
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            host.Service.PreviewAsync(new NavigationPreviewRequest([Guid.NewGuid()]), default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            host.Service.AuditAsync(new NavigationAuditQuery(), default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            host.Service.CreateItemAsync(ItemRequest(NavigationSeeder.WorkspaceSectionId, "test"), default));
+        Assert.NotEmpty(await host.Service.CurrentTreeAsync(default));
+    }
 
     private static NavigationTestHost CreateHost()
     {

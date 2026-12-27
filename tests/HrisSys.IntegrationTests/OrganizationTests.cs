@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Organization.Application.DTOs;
 using Organization.Application.Services;
+using Organization.Domain.Entities;
 using Organization.Infrastructure.Persistence;
 using Organization.Infrastructure.Persistence.Repositories;
 
@@ -16,10 +17,21 @@ public sealed class OrganizationTests
         var seed = new OrganizationSeeder(db);
         await seed.SeedAsync();
         await seed.SeedAsync();
-        Assert.Equal(2, await db.Departments.CountAsync());
+        var seededDepartment = await db.Departments.SingleAsync();
+        Assert.Equal(OrganizationSeeder.AdminDepartmentId, seededDepartment.Id);
+        Assert.Equal("ADMIN", seededDepartment.Code);
+        var seededPosition = await db.Positions.SingleAsync();
+        Assert.Equal(OrganizationSeeder.ManagerPositionId, seededPosition.Id);
+        Assert.Equal("MANAGER", seededPosition.Code);
+        var seededLink = await db.DepartmentPositions.SingleAsync();
+        Assert.Equal(seededDepartment.Id, seededLink.DepartmentId);
+        Assert.Equal(seededPosition.Id, seededLink.PositionId);
+        Assert.Equal(Company.DefaultId, (await db.Companies.SingleAsync()).Id);
         var defaultEmployee = await db.Employees.SingleAsync();
         Assert.Equal(OrganizationSeeder.DefaultEmployeeId, defaultEmployee.Id);
         Assert.Equal("ADMIN-001", defaultEmployee.EmployeeNumber);
+        Assert.Equal(seededDepartment.Id, defaultEmployee.DepartmentId);
+        Assert.Equal(seededPosition.Id, defaultEmployee.PositionId);
         Assert.False(defaultEmployee.IsArchived);
         var service = new EmployeeService(new OrganizationRepository(db));
         var department = await db.Departments.FirstAsync();

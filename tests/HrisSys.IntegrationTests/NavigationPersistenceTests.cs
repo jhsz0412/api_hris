@@ -42,7 +42,7 @@ public sealed class NavigationPersistenceTests
         positions.IsActive = false;
         await db.SaveChangesAsync();
 
-        var current = new CurrentAccess();
+        var current = new CurrentAccess { CompanyId = CompanySecurity.DefaultCompanyId };
         var directory = new IdentityAccessDirectory(db, current);
         Assert.Null(await directory.CurrentAsync(default));
 
@@ -79,7 +79,7 @@ public sealed class NavigationPersistenceTests
         var sectionCount = await db.MenuSections.CountAsync();
         var itemCount = await db.MenuItems.CountAsync();
         Assert.Equal(2, sectionCount);
-        Assert.Equal(12, itemCount);
+        Assert.Equal(13, itemCount);
 
         var dashboard = await db.MenuItems.SingleAsync(i => i.Id == NavigationSeeder.DashboardId);
         dashboard.Update(dashboard.Code, "Home", "Custom dashboard label", dashboard.MenuSectionId, null,

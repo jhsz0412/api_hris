@@ -53,6 +53,7 @@ public sealed class Phase11AuthorizationTests : WebApplicationFactory<Program>
             HandleCookies = true
         });
         client.DefaultRequestHeaders.Add("X-HRIS-CSRF", "1");
+        client.DefaultRequestHeaders.Add("X-Company-Id", "11111111-1111-1111-1111-111111111111");
         return client;
     }
 
@@ -62,7 +63,8 @@ public sealed class Phase11AuthorizationTests : WebApplicationFactory<Program>
         using var scope = Services.CreateScope();
         await new IdentitySeeder(scope.ServiceProvider.GetRequiredService<IdentityDbContext>(),
             new PasswordService()).SeedAsync(password);
-        await new OrganizationSeeder(scope.ServiceProvider.GetRequiredService<OrganizationDbContext>()).SeedAsync();
+        await new IdentitySeeder(scope.ServiceProvider.GetRequiredService<IdentityDbContext>(), new PasswordService()).GrantGroupAdministratorAsync();
+        await OrganizationTestSeeder.SeedAsync(scope.ServiceProvider.GetRequiredService<OrganizationDbContext>());
         await LoginAsync(client, "administrator", password);
         return client;
     }
@@ -267,7 +269,7 @@ public sealed class Phase11AuthorizationTests : WebApplicationFactory<Program>
         // 5. Audit logging check: confidential access & modifications are recorded without leaking HR values.
         using var scope = Services.CreateScope();
         var orgDb = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
-        var auditEntries = await orgDb.AuditLogs.AsNoTracking().ToListAsync();
+        var auditEntries = await orgDb.AuditLogs.IgnoreQueryFilters().AsNoTracking().ToListAsync();
         Assert.Contains(auditEntries, a => a.Entity == "EmployeeProfile" && a.Action == "Accessed" && a.RecordKey == hrStaff.Id.ToString());
         Assert.Contains(auditEntries, a => a.Entity == "EmployeeDocumentContent" && a.Action == "Accessed" && a.RecordKey.Contains(hrDoc.Id.ToString()));
         Assert.DoesNotContain(auditEntries, a => a.Fields != null && a.Fields.Contains("34-1234567-8"));

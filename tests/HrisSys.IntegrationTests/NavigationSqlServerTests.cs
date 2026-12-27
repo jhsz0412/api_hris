@@ -25,7 +25,7 @@ public sealed class NavigationSqlServerTests
             await new NavigationSeeder(db).SeedAsync();
             await new NavigationSeeder(db).SeedAsync();
             Assert.Equal(2, await db.MenuSections.CountAsync());
-            Assert.Equal(12, await db.MenuItems.CountAsync());
+            Assert.Equal(13, await db.MenuItems.CountAsync());
 
             var first = MenuSection.Create("concurrent", "First", null, 90, true, null, DateTime.UtcNow);
             db.MenuSections.Add(first);
@@ -108,7 +108,7 @@ internal sealed class SqlNavigationIdentity : INavigationIdentityDirectory
 {
     private static readonly NavigationActor Actor = new(Guid.NewGuid(), "sql-admin", ["System Administrator"],
         ["navigation.menus.read", "navigation.menus.manage", "navigation.sections.manage",
-         "navigation.preview.read", "navigation.audit.read"], false, "sql-trace");
+         "navigation.preview.read", "navigation.audit.read", "identity.group.read", "identity.group.write"], false, "sql-trace");
 
     public Task<NavigationActor?> CurrentAsync(CancellationToken ct) => Task.FromResult<NavigationActor?>(Actor);
 

@@ -58,6 +58,7 @@ public sealed class IdentityEnterpriseApiTests
             HandleCookies = true
         });
         client.DefaultRequestHeaders.Add("X-HRIS-CSRF", "1");
+        client.DefaultRequestHeaders.Add("X-Company-Id", "11111111-1111-1111-1111-111111111111");
         return client;
     }
 
@@ -66,8 +67,9 @@ public sealed class IdentityEnterpriseApiTests
         using var scope = factory.Services.CreateScope();
         var db = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         await new IdentitySeeder(db, new PasswordService()).SeedAsync(adminPassword);
+        await new IdentitySeeder(scope.ServiceProvider.GetRequiredService<IdentityDbContext>(), new PasswordService()).GrantGroupAdministratorAsync();
         if (seedOrganization)
-            await new OrganizationSeeder(scope.ServiceProvider.GetRequiredService<OrganizationDbContext>()).SeedAsync();
+            await OrganizationTestSeeder.SeedAsync(scope.ServiceProvider.GetRequiredService<OrganizationDbContext>());
     }
 
     private static async Task<LoginResponse> LoginAsync(HttpClient client, string username, string password)
@@ -352,36 +354,17 @@ public sealed class IdentityEnterpriseApiTests
     }
 
     [Fact]
-    public async Task MissingOrganizationContextDeniesEmployeeScopesWhileBootstrapAdminContinues()
+    public async Task MissingOrganizationContextDeniesBusinessAccessIncludingBootstrapAdmin()
     {
         var password = Guid.NewGuid().ToString();
         using var factory = CreateFactory(Guid.NewGuid().ToString(), organizationEnabled: false);
         await SeedAsync(factory, password, seedOrganization: false);
         using var admin = Browser(factory);
-        using var deptReader = Browser(factory);
         await LoginAsync(admin, "administrator", password);
-
-        var user = (await (await admin.PostAsJsonAsync("/api/users", new { username = "scoped", password }))
-            .Content.ReadFromJsonAsync<UserResponse>())!;
-        var role = (await (await admin.PostAsJsonAsync("/api/roles", new { name = "OwnReader" }))
-            .Content.ReadFromJsonAsync<RoleResponse>())!;
-        var readPerm = (await admin.GetFromJsonAsync<PermissionResponse[]>("/api/permissions"))!
-            .Single(p => p.Code == "identity.users.read");
-        (await admin.PutAsJsonAsync($"/api/roles/{role.Id}/permissions", new { ids = new[] { readPerm.Id }, role.RowVersion })).EnsureSuccessStatusCode();
-        (await admin.PutAsJsonAsync($"/api/users/{user.Id}/roles", new
-        {
-            assignments = new[] { new { roleId = role.Id, scopes = new[] { new { scopeType = ScopeType.Own } } } },
-            user.RowVersion
-        })).EnsureSuccessStatusCode();
-
-        // Bootstrap admin still sees all users without Organization enabled.
-        Assert.Equal(2, (await admin.GetFromJsonAsync<PageResult<UserResponse>>("/api/users"))!.Total);
-
-        // Employee-scoped user has no resolved employee context and sees 0 users.
-        await LoginAsync(deptReader, "scoped", password);
-        Assert.Empty((await deptReader.GetFromJsonAsync<PageResult<UserResponse>>("/api/users"))!.Items);
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync("/api/users")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PostAsJsonAsync("/api/users", new { username = "scoped", password })).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync("/api/users/me")).StatusCode);
     }
-
     [Fact]
     public async Task ServiceAccountEndpointsAndHumanOnlyRestrictionsWorkOverHttp()
     {

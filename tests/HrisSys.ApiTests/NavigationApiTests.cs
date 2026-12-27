@@ -46,6 +46,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
             HandleCookies = true
         });
         client.DefaultRequestHeaders.Add("X-HRIS-CSRF", "1");
+        client.DefaultRequestHeaders.Add("X-Company-Id", "11111111-1111-1111-1111-111111111111");
         return client;
     }
 
@@ -54,7 +55,8 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         using var scope = Services.CreateScope();
         var identity = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         await new IdentitySeeder(identity, new PasswordService()).SeedAsync(password);
-        await new OrganizationSeeder(scope.ServiceProvider.GetRequiredService<OrganizationDbContext>()).SeedAsync();
+        await new IdentitySeeder(scope.ServiceProvider.GetRequiredService<IdentityDbContext>(), new PasswordService()).GrantGroupAdministratorAsync();
+        await OrganizationTestSeeder.SeedAsync(scope.ServiceProvider.GetRequiredService<OrganizationDbContext>());
         await new NavigationSeeder(scope.ServiceProvider.GetRequiredService<NavigationDbContext>()).SeedAsync();
         var client = BrowserClient();
         await LoginAsync(client, "administrator", password);
@@ -111,7 +113,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var adminWorkspace = adminTree.Single(s => s.Code == "workspace");
         Assert.Equal(new[]
         {
-            "dashboard", "organization.employees", "organization.departments", "organization.positions", "organization.employment-classifications"
+            "dashboard", "organization.employees", "organization.departments", "organization.positions", "organization.employment-classifications", "organization.companies"
         }, adminWorkspace.Items.Select(i => i.Code));
         var adminGroup = adminTree.Single(s => s.Code == "administration").Items.Single();
         Assert.Equal(MenuType.Group, adminGroup.MenuType);
@@ -160,7 +162,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var seededSections = (await admin.GetFromJsonAsync<MenuSectionResponse[]>("/api/navigation/sections"))!;
         Assert.Equal(2, seededSections.Length);
         var seededItems = (await admin.GetFromJsonAsync<MenuItemResponse[]>("/api/navigation/items"))!;
-        Assert.Equal(12, seededItems.Length);
+        Assert.Equal(13, seededItems.Length);
         var initialAudit = await admin.GetFromJsonAsync<NavigationPageResult<NavigationAuditLogResponse>>(
             "/api/navigation/audit");
         Assert.Equal(0, initialAudit!.Total);

@@ -118,7 +118,7 @@ internal sealed class IdentityTestDatabase : IAsyncDisposable
             await using var organization = new OrganizationDbContext(new DbContextOptionsBuilder<OrganizationDbContext>()
                 .UseSqlServer(database.Connection).Options);
             await organization.Database.MigrateAsync();
-            await new OrganizationSeeder(organization).SeedAsync();
+            await OrganizationTestSeeder.SeedAsync(organization);
             await using var identity = database.OpenIdentity();
             await identity.Database.MigrateAsync();
             return database;

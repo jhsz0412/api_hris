@@ -37,7 +37,7 @@ public sealed class EmployeeDocumentTests : IDisposable
     {
         var db = new OrganizationDbContext(new DbContextOptionsBuilder<OrganizationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        await new OrganizationSeeder(db).SeedAsync();
+        await OrganizationTestSeeder.SeedAsync(db);
         var repository = new OrganizationRepository(db);
         var documentRepository = new EmployeeDocumentRepository(db);
         var settings = new DocumentStorageSettings

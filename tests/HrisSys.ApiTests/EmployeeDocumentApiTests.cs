@@ -46,6 +46,7 @@ public sealed class EmployeeDocumentApiTests : WebApplicationFactory<Program>
             HandleCookies = true
         });
         client.DefaultRequestHeaders.Add("X-HRIS-CSRF", "1");
+        client.DefaultRequestHeaders.Add("X-Company-Id", "11111111-1111-1111-1111-111111111111");
         return client;
     }
 
@@ -55,7 +56,8 @@ public sealed class EmployeeDocumentApiTests : WebApplicationFactory<Program>
         using var scope = Services.CreateScope();
         await new IdentitySeeder(scope.ServiceProvider.GetRequiredService<IdentityDbContext>(),
             new PasswordService()).SeedAsync(password);
-        await new OrganizationSeeder(scope.ServiceProvider.GetRequiredService<OrganizationDbContext>()).SeedAsync();
+        await new IdentitySeeder(scope.ServiceProvider.GetRequiredService<IdentityDbContext>(), new PasswordService()).GrantGroupAdministratorAsync();
+        await OrganizationTestSeeder.SeedAsync(scope.ServiceProvider.GetRequiredService<OrganizationDbContext>());
         await LoginAsync(client, "administrator", password);
         return client;
     }

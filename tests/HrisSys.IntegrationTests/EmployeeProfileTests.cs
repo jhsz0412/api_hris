@@ -23,7 +23,7 @@ public sealed class EmployeeProfileTests
     {
         var db = new OrganizationDbContext(new DbContextOptionsBuilder<OrganizationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        await new OrganizationSeeder(db).SeedAsync();
+        await OrganizationTestSeeder.SeedAsync(db);
         var repository = new OrganizationRepository(db);
         return (db, new EmployeeService(repository, scopeResolver),
             new EmployeeProfileService(repository, scopeResolver));

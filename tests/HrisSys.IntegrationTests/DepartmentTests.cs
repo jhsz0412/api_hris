@@ -32,7 +32,7 @@ public sealed class DepartmentTests
     {
         var db = new OrganizationDbContext(new DbContextOptionsBuilder<OrganizationDbContext>()
             .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
-        await new OrganizationSeeder(db).SeedAsync();
+        await OrganizationTestSeeder.SeedAsync(db);
         var usage = new FakeUsage();
         return (db, new DepartmentService(new OrganizationRepository(db), usage), usage, OrganizationSeeder.DefaultEmployeeId);
     }
@@ -44,8 +44,8 @@ public sealed class DepartmentTests
         await using var _ = db;
 
         var seeded = await service.ListAsync(default);
-        Assert.Equal(new[] { "HR", "ADMIN" }, seeded.Select(d => d.Code).ToArray());
-        Assert.Equal(new[] { "Human Resources", "Administration" }, seeded.Select(d => d.Name).ToArray());
+        Assert.Equal(new[] { "ADMIN", "HR" }, seeded.Select(d => d.Code).ToArray());
+        Assert.Equal(new[] { "Administration", "Human Resources" }, seeded.Select(d => d.Name).ToArray());
 
         var it = await service.SaveAsync(null, Request("IT", "Information Technology", head: adminId, sortOrder: 3), default);
         Assert.Equal("IT", it.Code);
