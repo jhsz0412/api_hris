@@ -27,6 +27,7 @@ internal sealed class ApprovalWorkflowConfiguration : IEntityTypeConfiguration<A
         {
             t.HasCheckConstraint("CK_Workflows_EffectiveDates", "[EffectiveTo] IS NULL OR [EffectiveTo] >= [EffectiveFrom]");
             t.HasCheckConstraint("CK_Workflows_Limits", "[Version] > 0 AND [MaximumLevels] > 0");
+            t.HasCheckConstraint("CK_Workflows_Archived", "[IsArchived] = 0 OR [IsActive] = 0");
             t.HasCheckConstraint("CK_Workflows_Modes", "[ApprovalMode] IN ('Sequential', 'Parallel') AND [CoverageMode] IN ('Employees', 'Departments', 'AllEmployees')");
         });
         b.HasCompany();
@@ -39,6 +40,7 @@ internal sealed class ApprovalWorkflowConfiguration : IEntityTypeConfiguration<A
         b.Property(x => x.UpdatedAtUtc).IsUtc();
         b.HasOne<ApprovalApplicationType>().WithMany().HasForeignKey(x => x.ApplicationTypeId).OnDelete(DeleteBehavior.NoAction);
         b.HasIndex(x => new { x.CompanyId, x.ApplicationTypeId, x.Code, x.Version }).IsUnique();
+        b.HasIndex(x => new { x.CompanyId, x.WorkflowKey, x.Version }).IsUnique();
         b.HasIndex(x => new { x.CompanyId, x.ApplicationTypeId, x.IsActive, x.EffectiveFrom });
         b.HasMany(x => x.Levels).WithOne()
             .HasForeignKey(x => new { x.CompanyId, x.WorkflowId }).HasPrincipalKey(x => new { x.CompanyId, x.Id })

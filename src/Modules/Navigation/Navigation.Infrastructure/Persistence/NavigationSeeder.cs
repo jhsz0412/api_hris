@@ -20,6 +20,7 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid ServiceAccountsId = new("9f1a0a10-0205-4a01-8a01-000000000205");
     public static readonly Guid IdentityAuditId = new("9f1a0a10-0206-4a01-8a01-000000000206");
     public static readonly Guid NavigationMenusId = new("9f1a0a10-0207-4a01-8a01-000000000207");
+    public static readonly Guid ApprovalWorkflowsId = new("9f1a0a10-0208-4a01-8a01-000000000208");
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
@@ -106,6 +107,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Configure menu sections, items, permissions and ordering.", administration.Id, administrationMenu.Id,
             "ListTree", "/navigation/menus", null, MenuType.InternalLink, 60, true, true, true, false, true,
             ["navigation.menus.read"]);
+        EnsureItem(ApprovalWorkflowsId, "approvals.workflows", "Approval Workflows",
+            "Configure company approval workflows and preview routing.", administration.Id, administrationMenu.Id,
+            "ListTree", "/approvals/workflows", null, MenuType.InternalLink, 70, true, true, true, false, false,
+            ["approvals.workflows.read"]);
 
         await db.SaveChangesAsync(ct);
     }

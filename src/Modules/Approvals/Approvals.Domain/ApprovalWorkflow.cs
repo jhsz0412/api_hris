@@ -11,6 +11,7 @@ public sealed class ApprovalWorkflow : ICompanyApprovalRecord
     private ApprovalWorkflow() { }
 
     public Guid Id { get; private init; } = Guid.NewGuid();
+    public Guid WorkflowKey { get; private init; }
     public Guid CompanyId { get; private init; }
     public Guid ApplicationTypeId { get; private init; }
     public string Code { get; private init; } = null!;
@@ -20,6 +21,7 @@ public sealed class ApprovalWorkflow : ICompanyApprovalRecord
     public int MaximumLevels { get; private init; }
     public ApprovalCoverageMode CoverageMode { get; private init; }
     public bool IsActive { get; private set; }
+    public bool IsArchived { get; private set; }
     public DateOnly EffectiveFrom { get; private init; }
     public DateOnly? EffectiveTo { get; private init; }
     public byte[] RowVersion { get; private set; } = [];
@@ -33,7 +35,7 @@ public sealed class ApprovalWorkflow : ICompanyApprovalRecord
     public static ApprovalWorkflow Create(Guid companyId, ApprovalApplicationType applicationType, string code,
         string name, int version, ApprovalMode mode, int maximumLevels, ApprovalCoverageMode coverageMode,
         bool isActive, DateOnly effectiveFrom, DateOnly? effectiveTo, IEnumerable<ApprovalLevelDefinition> definitions,
-        IEnumerable<Guid> coverageIds, DateTime nowUtc, Guid? actorUserId = null)
+        IEnumerable<Guid> coverageIds, DateTime nowUtc, Guid? actorUserId = null, Guid? workflowKey = null)
     {
         if (!applicationType.IsEnabled) throw new InvalidOperationException("The application type is disabled.");
         ApprovalRules.Defined(mode);
@@ -54,8 +56,10 @@ public sealed class ApprovalWorkflow : ICompanyApprovalRecord
         if (!workflowCode.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.'))
             throw new ArgumentException("Workflow codes may contain letters, digits, dots, underscores and hyphens.", nameof(code));
 
+        var id = Guid.NewGuid();
         var workflow = new ApprovalWorkflow
         {
+            Id = id, WorkflowKey = ApprovalRules.Id(workflowKey ?? id, nameof(workflowKey)),
             CompanyId = ApprovalRules.Id(companyId, nameof(companyId)), ApplicationTypeId = applicationType.Id,
             Code = workflowCode,
             Name = ApprovalRules.Text(name, 150, nameof(name)), Version = version, ApprovalMode = mode,
@@ -71,13 +75,50 @@ public sealed class ApprovalWorkflow : ICompanyApprovalRecord
     public void Deactivate(DateTime nowUtc, Guid? actorUserId = null)
     {
         if (!IsActive) throw new InvalidOperationException("The workflow is already inactive.");
-        UpdatedAtUtc = ApprovalRules.Utc(nowUtc);
-        UpdatedByUserId = actorUserId;
-        IsActive = false;
+        SetActive(false, nowUtc, actorUserId);
     }
 
+    public void Activate(DateTime nowUtc, Guid? actorUserId = null)
+    {
+        if (IsArchived) throw new InvalidOperationException("An archived workflow cannot be activated.");
+        SetActive(true, nowUtc, actorUserId);
+    }
+
+    public void Retire(DateTime nowUtc, Guid? actorUserId = null) => SetActive(false, nowUtc, actorUserId);
+
+    public void Archive(DateTime nowUtc, Guid? actorUserId = null)
+    {
+        Retire(nowUtc, actorUserId);
+        IsArchived = true;
+    }
+
+    public void EnsureComplete()
+    {
+        if (levels.Count == 0 || levels.Count > MaximumLevels ||
+            levels.Select(x => x.LevelNumber).Order().Where((number, index) => number != index + 1).Any() ||
+            levels.Any(x => x.Approvers.Count == 0))
+            throw new InvalidOperationException("Each consecutive workflow level must have at least one approver.");
+        if ((CoverageMode == ApprovalCoverageMode.AllEmployees) != (coverage.Count == 0))
+            throw new InvalidOperationException("The workflow coverage entries do not match its coverage mode.");
+    }
+
+    private void SetActive(bool active, DateTime nowUtc, Guid? actorUserId)
+    {
+        UpdatedAtUtc = ApprovalRules.Utc(nowUtc);
+        UpdatedByUserId = actorUserId;
+        IsActive = active;
+    }
+
+    public bool Overlaps(ApprovalWorkflow other) =>
+        other.IsActive && other.Id != Id && other.CompanyId == CompanyId &&
+        other.ApplicationTypeId == ApplicationTypeId && other.CoverageMode == CoverageMode &&
+        (EffectiveTo is null || other.EffectiveFrom <= EffectiveTo) &&
+        (other.EffectiveTo is null || EffectiveFrom <= other.EffectiveTo) &&
+        (CoverageMode == ApprovalCoverageMode.AllEmployees ||
+            Coverage.Any(entry => other.Coverage.Any(candidate =>
+                entry.EmployeeId == candidate.EmployeeId && entry.DepartmentId == candidate.DepartmentId)));
     internal bool Covers(ApprovalEmployment applicant, DateOnly businessDate) =>
-        IsActive && CompanyId == applicant.CompanyId && applicant.IsEligible &&
+        IsActive && !IsArchived && CompanyId == applicant.CompanyId && applicant.IsEligible &&
         EffectiveFrom <= businessDate && (EffectiveTo is null || businessDate <= EffectiveTo) &&
         (CoverageMode == ApprovalCoverageMode.AllEmployees ||
             coverage.Any(x => x.DepartmentId == applicant.DepartmentId && x.DepartmentId.HasValue ||
@@ -158,10 +199,15 @@ public static class ApprovalWorkflowSelection
     public static ApprovalWorkflow Resolve(IEnumerable<ApprovalWorkflow> workflows, ApprovalApplicationType applicationType,
         ApprovalEmployment applicant, DateTime submittedAtUtc, TimeZoneInfo companyTimeZone)
     {
+        var localTime = TimeZoneInfo.ConvertTimeFromUtc(ApprovalRules.Utc(submittedAtUtc), companyTimeZone);
+        return Resolve(workflows, applicationType, applicant, DateOnly.FromDateTime(localTime));
+    }
+
+    public static ApprovalWorkflow Resolve(IEnumerable<ApprovalWorkflow> workflows, ApprovalApplicationType applicationType,
+        ApprovalEmployment applicant, DateOnly businessDate)
+    {
         if (!applicationType.IsEnabled) throw new InvalidOperationException("The application type is disabled.");
         if (!applicant.IsEligible) throw new InvalidOperationException("The applicant is not eligible for this application.");
-        var localTime = TimeZoneInfo.ConvertTimeFromUtc(ApprovalRules.Utc(submittedAtUtc), companyTimeZone);
-        var businessDate = DateOnly.FromDateTime(localTime);
         var highestPriority = workflows
             .Where(x => x.ApplicationTypeId == applicationType.Id && x.Covers(applicant, businessDate))
             .GroupBy(x => x.CoverageMode).OrderBy(x => x.Key).FirstOrDefault();

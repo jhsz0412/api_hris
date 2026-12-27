@@ -1,5 +1,7 @@
 # Approvals Phase 1
 
+For workflow administration and route preview, see [Approvals Phase 2](APPROVALS_PHASE_2.md).
+
 Approvals owns the SQL Server `Approvals` schema. DatabaseSetup applies `InitialApprovals` after Organization, Identity and Navigation. It creates the approval tables and seeds the shared application type registry. Organization owns the company, department and employment records referenced by the schema.
 
 ## Schema

@@ -20,6 +20,7 @@ public static class DependencyInjection
         services.AddScoped<CompanyService>();
         services.AddScoped<ICompanyEmploymentService, CompanyEmploymentService>();
         services.AddScoped<IOrganizationRepository, OrganizationRepository>();
+        services.AddScoped<IApprovalOrganizationDirectory, ApprovalOrganizationDirectory>();
         services.AddScoped<IEmployeeDocumentRepository, EmployeeDocumentRepository>();
         services.AddScoped<EmployeeService>();
         services.AddScoped<EmployeeProfileService>();

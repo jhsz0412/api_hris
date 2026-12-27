@@ -29,7 +29,7 @@ public sealed class ApprovalRequest : ICompanyApprovalRecord
     {
         var workflow = ApprovalWorkflowSelection.Resolve(workflows, applicationType, applicant, submittedAtUtc, companyTimeZone);
         ApprovalRules.Id(applicant.PersonId, nameof(applicant.PersonId));
-        if (workflow.Levels.Count == 0) throw new InvalidOperationException("The approval workflow has no levels.");
+        workflow.EnsureComplete();
         var request = new ApprovalRequest
         {
             CompanyId = workflow.CompanyId, ApplicationTypeId = workflow.ApplicationTypeId,
@@ -48,7 +48,7 @@ public sealed class ApprovalRequest : ICompanyApprovalRecord
         return request;
     }
 
-    private static IReadOnlyList<Guid> ResolveApprovers(ApprovalWorkflowLevel level, ApprovalEmployment applicant,
+    public static IReadOnlyList<Guid> ResolveApprovers(ApprovalWorkflowLevel level, ApprovalEmployment applicant,
         IReadOnlyDictionary<Guid, ApprovalEmployment> employments)
     {
         var ids = new List<Guid>();

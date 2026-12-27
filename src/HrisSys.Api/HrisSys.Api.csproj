@@ -2,6 +2,7 @@
   <PropertyGroup><UserSecretsId>HrisSys-Api-8d2ae043</UserSecretsId></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Modules/Approvals/Approvals.Infrastructure/Approvals.Infrastructure.csproj" />
+    <ProjectReference Include="../Modules/Approvals/Approvals.Presentation/Approvals.Presentation.csproj" />
     <ProjectReference Include="../Modules/Organization/Organization.Infrastructure/Organization.Infrastructure.csproj" />
     <ProjectReference Include="../Modules/Organization/Organization.Presentation/Organization.Presentation.csproj" />
     <ProjectReference Include="../Modules/Navigation/Navigation.Infrastructure/Navigation.Infrastructure.csproj" />

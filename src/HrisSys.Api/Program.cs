@@ -19,6 +19,9 @@ using Microsoft.OpenApi;
 using Navigation.Application.Interfaces;
 using Navigation.Infrastructure;
 using Navigation.Presentation.Controllers;
+using Approvals.Application;
+using Approvals.Infrastructure;
+using Approvals.Presentation.Controllers;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
@@ -33,6 +36,8 @@ var organizationEnabled = config.GetValue("Organization:Enabled", true);
 if (organizationEnabled)
 {
     services.AddOrganizationInfrastructure(config, builder.Environment);
+    services.AddApprovalsInfrastructure(config);
+    services.AddScoped<IApprovalAccess, ApprovalAccess>();
     services.AddScoped<IEmployeeDirectory, EmployeeDirectory>();
     services.AddScoped<IEmployeeReadScopeResolver, EmployeeReadScopeResolver>();
 }
@@ -44,12 +49,14 @@ services.AddScoped<IPermissionReferenceDirectory, NavigationPermissionReferenceD
 services.AddScoped<Organization.Application.Interfaces.IDepartmentUsageDirectory, DepartmentIdentityUsage>();
 var mvc = services.AddControllers().AddApplicationPart(typeof(UsersController).Assembly)
     .AddApplicationPart(typeof(NavigationController).Assembly);
-if (organizationEnabled) mvc.AddApplicationPart(typeof(EmployeesController).Assembly);
+if (organizationEnabled) mvc.AddApplicationPart(typeof(EmployeesController).Assembly)
+    .AddApplicationPart(typeof(ApprovalWorkflowsController).Assembly);
 else mvc.ConfigureApplicationPartManager(parts =>
 {
-    var assembly = typeof(EmployeesController).Assembly;
+    var organizationAssembly = typeof(EmployeesController).Assembly;
+    var approvalsAssembly = typeof(ApprovalWorkflowsController).Assembly;
     foreach (var part in parts.ApplicationParts.OfType<Microsoft.AspNetCore.Mvc.ApplicationParts.AssemblyPart>()
-                 .Where(part => part.Assembly == assembly).ToList())
+                 .Where(part => part.Assembly == organizationAssembly || part.Assembly == approvalsAssembly).ToList())
         parts.ApplicationParts.Remove(part);
 });
 services.AddProblemDetails();

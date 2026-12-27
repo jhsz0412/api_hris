@@ -406,6 +406,9 @@ namespace Approvals.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsArchived")
+                        .HasColumnType("bit");
+
                     b.Property<int>("MaximumLevels")
                         .HasColumnType("int");
 
@@ -429,9 +432,15 @@ namespace Approvals.Infrastructure.Persistence.Migrations
                     b.Property<int>("Version")
                         .HasColumnType("int");
 
+                    b.Property<Guid>("WorkflowKey")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("Id");
 
                     b.HasIndex("ApplicationTypeId");
+
+                    b.HasIndex("CompanyId", "WorkflowKey", "Version")
+                        .IsUnique();
 
                     b.HasIndex("CompanyId", "ApplicationTypeId", "Code", "Version")
                         .IsUnique();
@@ -440,6 +449,8 @@ namespace Approvals.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Workflows", "Approvals", t =>
                         {
+                            t.HasCheckConstraint("CK_Workflows_Archived", "[IsArchived] = 0 OR [IsActive] = 0");
+
                             t.HasCheckConstraint("CK_Workflows_EffectiveDates", "[EffectiveTo] IS NULL OR [EffectiveTo] >= [EffectiveFrom]");
 
                             t.HasCheckConstraint("CK_Workflows_Limits", "[Version] > 0 AND [MaximumLevels] > 0");

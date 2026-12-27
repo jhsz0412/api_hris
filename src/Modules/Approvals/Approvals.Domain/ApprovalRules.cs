@@ -7,7 +7,11 @@ public enum ApprovalRequestStatus { Pending = 1, Approved, Rejected }
 public enum ApprovalLevelStatus { Waiting = 1, Active, Approved, Rejected, Closed }
 public enum ApprovalTaskStatus { Waiting = 1, Pending, Approved, Rejected, Closed }
 public enum ApprovalDecision { Approve = 1, Reject }
-public enum ApprovalEventType { WorkflowCreated = 1, WorkflowDeactivated, RequestSubmitted, TaskApproved, TaskRejected, RequestApproved, RequestRejected }
+public enum ApprovalEventType
+{
+    WorkflowCreated = 1, WorkflowDeactivated, RequestSubmitted, TaskApproved, TaskRejected,
+    RequestApproved, RequestRejected, WorkflowRevised, WorkflowActivated, WorkflowArchived
+}
 
 public interface ICompanyApprovalRecord
 {
