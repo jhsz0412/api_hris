@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Leave.Presentation.Controllers;
 
 [ApiController, Route("api/leave/administration")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class LeaveAdministrationController(LeaveAdministrationService service) : ControllerBase
 {
     [HttpGet, Authorize(Policy = "permission:" + LeavePermissions.AdministrationRead)]

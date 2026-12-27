@@ -1,6 +1,6 @@
 # Approvals verification and handoff
 
-**Production application integration remains unvalidated until the first consuming module is implemented.** The integration tests use a test-only source adapter and outcome handler. The four production application types are available for workflow configuration and route preview. Their submission integrations remain disabled.
+Leave is the first consumer of Approvals and is available for submission when its integration is registered. The Leave tests exercise the real Approval engine and its outcome delivery on disposable SQL Server. Overtime, Official Business and Change Schedule are available for workflow configuration and route preview. Live deployment remains unvalidated.
 
 ## Data and access
 
@@ -54,7 +54,7 @@ if (existing is null)
 }
 ```
 
-This call sequence assumes the first module has registered its source adapter and outcome handler, and enabled its code-owned consumer flag. See the [consumer integration contract](APPROVALS_INTEGRATION.md) and [portal inbox guide](APPROVALS_INBOX.md).
+The caller must register its source adapter, outcome handler and recovery. Leave is the first registered consumer and uses this pattern. Its integration with Approvals was verified in API tests and in disposable SQL Server tests. See the [consumer integration contract](APPROVALS_INTEGRATION.md), [Leave management](LEAVE_MANAGEMENT.md) and [portal inbox guide](APPROVALS_INBOX.md).
 
 ## Windows CMD verification
 

@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Leave.Application;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
@@ -6,6 +7,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Leave.Presentation.Controllers;
 
 [ApiController, Route("api/leave/applications")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class LeaveApplicationsController(LeaveApplicationService service, LeaveSubmissionService submission) : ControllerBase
 {
     [HttpGet, Authorize(Policy = "permission:" + LeavePermissions.ApplicationsRead)]
@@ -50,12 +52,13 @@ public sealed class LeaveApplicationsController(LeaveApplicationService service,
     [HttpPost("{id:guid}/attachments"), Authorize(Policy = "permission:" + LeavePermissions.ApplicationsManage)]
     [RequestSizeLimit(LeaveApplicationService.MaxAttachmentBytes + 65536)]
     [RequestFormLimits(MultipartBodyLengthLimit = LeaveApplicationService.MaxAttachmentBytes + 65536)]
-    public async Task<LeaveApplicationDetails> Upload(Guid id, [FromForm] IFormFile file, [FromForm] string rowVersion, CancellationToken ct)
+    public async Task<LeaveApplicationDetails> Upload(Guid id, [FromForm] LeaveAttachmentUploadForm form, CancellationToken ct)
     {
+        var file = form.File;
         if (file.Length is 0 or > LeaveApplicationService.MaxAttachmentBytes)
             throw new ArgumentException("Select an attachment up to 5 MB.");
         await using var stream = file.OpenReadStream();
-        return await service.UploadAsync(id, ParseVersion(rowVersion), file.FileName, stream, ct);
+        return await service.UploadAsync(id, ParseVersion(form.RowVersion), file.FileName, stream, ct);
     }
 
     [HttpGet("{id:guid}/attachments/{fileId:guid}"), Authorize(Policy = "permission:" + LeavePermissions.ApplicationsRead)]
@@ -76,4 +79,10 @@ public sealed class LeaveApplicationsController(LeaveApplicationService service,
         try { return Convert.FromBase64String(version); }
         catch (FormatException) { throw new ArgumentException("The row version is invalid."); }
     }
+}
+
+public sealed class LeaveAttachmentUploadForm
+{
+    [Required] public IFormFile File { get; init; } = null!;
+    [Required] public string RowVersion { get; init; } = null!;
 }

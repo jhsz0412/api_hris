@@ -109,6 +109,11 @@ public sealed class LeaveApprovalSqlServerTests
             Assert.Equal(1, await sp.GetRequiredService<ApprovalOutcomeDispatcher>().DispatchAsync(default));
             Assert.Equal("Applied", (await applicant.ProgressAsync(draft.Application.Id, default))!.DeliveryStatus);
             Assert.Equal(5, await db.LeaveLedgerEntries.CountAsync());
+            var failed = await db.SubmissionIntents.AsNoTracking().SingleAsync(intent => intent.ApplicationId == draft.Application.Id && intent.Error != null);
+            await handler.ApplyAsync(new(Guid.NewGuid(), failed.CompanyId, "LEAVE", failed.ApplicationId, failed.EmployeeId,
+                Guid.NewGuid(), failed.Key, ApprovalOutcome.Rejected, clock.GetUtcNow().UtcDateTime), default);
+            Assert.Equal("Approved", (await drafts.GetAsync(draft.Application.Id, default)).Application.Status);
+            Assert.Equal(5, await db.LeaveLedgerEntries.CountAsync());
 
             var next = await drafts.SaveAsync(null, new(type.Id, null, start.AddDays(2), start.AddDays(2), null, "Follow-up", null), default);
             sp.GetRequiredService<ReceiptLoss>().Interrupt = true;
@@ -130,6 +135,10 @@ public sealed class LeaveApprovalSqlServerTests
                 await using var hr = provider.CreateAsyncScope();
                 await hr.ServiceProvider.GetRequiredService<LeaveAdministrationService>().CancelApprovedAsync(draft.Application.Id, hrInput, default);
             }
+            clock.Advance(TimeSpan.FromDays(2));
+            var cutoff = await Assert.ThrowsAsync<InvalidOperationException>(ReverseAsync);
+            Assert.Contains("first leave day", cutoff.Message);
+            clock.Advance(TimeSpan.FromDays(-2));
             await Task.WhenAll(ReverseAsync(), ReverseAsync());
             Assert.Single(await db.LeaveLedgerEntries.Where(entry => entry.EntryType == Leave.Domain.LeaveLedgerEntryType.ConsumptionReversal).ToArrayAsync());
             Assert.Equal(4m, Assert.Single(await balances.MyBalancesAsync(default)).AvailableDays);
@@ -162,6 +171,24 @@ public sealed class LeaveApprovalSqlServerTests
             var completed = await drafts.GetAsync(copied.Application.Id, default);
             Assert.Equal(competing[0] ? "Cancelled" : "Approved", completed.Application.Status);
             Assert.Equal(0m, Assert.Single(await balances.MyBalancesAsync(default)).ReservedDays);
+
+            var remaining = Assert.Single(await balances.MyBalancesAsync(default)).AvailableDays;
+            await balances.AdjustAsync(new(employee, type.Id, period.Id, 1m - remaining, "Concurrent submission fixture", "remaining"), default);
+            var first = await drafts.SaveAsync(null, new(type.Id, null, start.AddDays(7), start.AddDays(7), null, "First", null), default);
+            var second = await drafts.SaveAsync(null, new(type.Id, null, start.AddDays(8), start.AddDays(8), null, "Second", null), default);
+            async Task<LeaveApplicationDetails?> TrySubmitAsync(LeaveApplicationDetails ready)
+            {
+                await using var action = provider.CreateAsyncScope();
+                try { return await action.ServiceProvider.GetRequiredService<LeaveSubmissionService>().SubmitAsync(ready.Application.Id, ready.RowVersion, default); }
+                catch (InvalidOperationException error) when (error.Message.Contains("insufficient")) { return null; }
+            }
+            var submissions = await Task.WhenAll(TrySubmitAsync(first), TrySubmitAsync(second));
+            Assert.Equal("Pending", Assert.Single(submissions, item => item is not null)!.Application.Status);
+            var reconciled = Assert.Single(await balances.MyBalancesAsync(default));
+            var ledger = await balances.HistoryAsync(employee, type.Id, period.Id, null, default);
+            Assert.Equal(reconciled.ReservedDays, ledger.Sum(entry => entry.ReservedDelta));
+            Assert.Equal(reconciled.ConsumedDays, ledger.Sum(entry => entry.ConsumedDelta));
+            Assert.Equal(reconciled.AvailableDays, ledger.Sum(entry => entry.GrantedDelta + entry.AdjustedDelta - entry.ConsumedDelta - entry.ReservedDelta));
         }
         finally
         {

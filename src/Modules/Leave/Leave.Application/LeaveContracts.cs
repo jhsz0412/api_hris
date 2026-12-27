@@ -98,7 +98,7 @@ public sealed record LeaveTypeEligibilityInput(Guid EmploymentTypeId, bool IsEli
 
 public sealed record LeaveTypeInput([Required] string Code, [Required] string Name, string? Description,
     bool IsPaid, bool RequiresBalance, bool RequiresAttachment, int MinimumNoticeDays,
-    decimal? MaximumDaysPerRequest, bool DefaultEligible, bool IsActive,
+    decimal? MaximumDaysPerRequest, [Required] bool? DefaultEligible, bool IsActive,
     LeaveTypeEligibilityInput[]? Eligibility, byte[]? RowVersion);
 
 public sealed record LeaveTypeStatusInput([Required] bool? IsActive, [Required] byte[] RowVersion);

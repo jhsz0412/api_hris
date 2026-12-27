@@ -65,7 +65,7 @@ public sealed class LeavePolicyService(ILeaveAccess access, ILeavePolicyReposito
             type.RequiresAttachment = input.RequiresAttachment;
             type.MinimumNoticeDays = input.MinimumNoticeDays;
             type.MaximumDaysPerRequest = input.MaximumDaysPerRequest;
-            type.DefaultEligible = input.DefaultEligible;
+            type.DefaultEligible = input.DefaultEligible ?? throw new ArgumentException("Select a default leave eligibility rule.");
             type.IsActive = input.IsActive;
             type.Validate();
 

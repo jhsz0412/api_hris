@@ -1,6 +1,9 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Approvals.Application;
+using Approvals.Domain;
+using Approvals.Infrastructure.Persistence;
 using Identity.Application.DTOs;
 using Identity.Application.Services;
 using Identity.Domain.Entities;
@@ -41,6 +44,8 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
             services.AddDbContext<IdentityDbContext>(o => o.UseInMemoryDatabase(database + "-identity"));
             services.RemoveAll<IDbContextOptionsConfiguration<LeaveDbContext>>();
             services.AddDbContext<LeaveDbContext>(o => o.UseInMemoryDatabase(database + "-leave"));
+            services.RemoveAll<IDbContextOptionsConfiguration<ApprovalsDbContext>>();
+            services.AddDbContext<ApprovalsDbContext>(o => o.UseInMemoryDatabase(database + "-approvals"));
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(new FixedClock());
         });
@@ -72,6 +77,8 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
             TypeInput("bad code", "Bad"))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Types,
             TypeInput("BADMAX", "Bad max", maximumDays: 1.234m))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Types,
+            new { code = "NO-DEFAULT", name = "No eligibility default" })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Types,
             TypeInput("BADTYPE", "Bad type", eligibility:
                 [new LeaveTypeEligibilityInput(otherEmploymentType, true)]))).StatusCode);
@@ -292,6 +299,119 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
     }
 
     [Fact]
+    public async Task ConcurrentCompanyEmploymentsHaveSeparateApplicationsApprovalsAndBalances()
+    {
+        const string route = "/api/leave/applications";
+        const string balances = "/api/leave/balances";
+        const string workflows = "/api/approvals/workflows";
+        var (admin, companyB, employmentTypeB) = await StartAsync(linkEmployee: true);
+        admin.Dispose();
+        var employeeA = OrganizationSeeder.DefaultEmployeeId;
+        var employeeB = await LinkSecondEmploymentAsync(companyB, employmentTypeB);
+        using var clientA = await LoginAsync();
+        Select(clientA, Company.DefaultId);
+        using var clientB = await LoginAsync();
+        Select(clientB, companyB);
+        var date = new DateOnly(2027, 1, 4);
+        var setupA = await PrepareAsync(clientA, employeeA, ApprovalMode.Sequential, 1, 1m);
+        var setupB = await PrepareAsync(clientB, employeeB, ApprovalMode.Parallel, 2, 2m);
+        var submitted = await Task.WhenAll(SubmitAsync(clientA, setupA), SubmitAsync(clientB, setupB));
+        Assert.All(submitted, app => Assert.Equal("Pending", app.Application.Status));
+        Assert.Equal(employeeA, submitted[0].Application.EmployeeId);
+        Assert.Equal(employeeB, submitted[1].Application.EmployeeId);
+        Assert.Equal(HttpStatusCode.NotFound, (await clientB.GetAsync($"{route}/{setupA.Application.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await clientB.GetAsync($"{route}/{setupA.Application.Id}/approval")).StatusCode);
+        Assert.Equal(setupB.Application.Id, Assert.Single((await clientB.GetFromJsonAsync<LeaveApplicationSummary[]>(route))!).Id);
+        var availableA = Assert.Single((await clientA.GetFromJsonAsync<LeaveBalanceResponse[]>(balances + "/me"))!);
+        var availableB = Assert.Single((await clientB.GetFromJsonAsync<LeaveBalanceResponse[]>(balances + "/me"))!);
+        Assert.Equal(0m, availableA.AvailableDays);
+        Assert.Equal(1m, availableB.AvailableDays);
+        var progressA = (await clientA.GetFromJsonAsync<LeaveApprovalProgress>($"{route}/{setupA.Application.Id}/approval"))!;
+        var progressB = (await clientB.GetFromJsonAsync<LeaveApprovalProgress>($"{route}/{setupB.Application.Id}/approval"))!;
+        Assert.Single(progressA.Levels);
+        Assert.Equal(2, progressB.Levels.Length);
+        Assert.All(progressB.Levels, level => Assert.Equal("Active", level.Status));
+        Assert.NotEqual(progressA.RequestId, progressB.RequestId);
+
+        var inbox = (await clientB.GetFromJsonAsync<ApprovalInboxPage>("/api/approvals/inbox"))!;
+        Assert.Equal(2, inbox.Items.Length);
+        Assert.All(inbox.Items, task => Assert.Equal(companyB, task.CompanyId));
+        foreach (var task in inbox.Items)
+        {
+            var decision = $"/api/approvals/inbox/{companyB}/{task.RequestId}/tasks/{task.Id}/decision";
+            await ReadAsync<ApprovalDecisionResult>(await clientB.PostAsJsonAsync(decision, new { decision = ApprovalDecision.Approve }));
+        }
+
+        await using var scope = Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApprovalsDbContext>();
+        var approved = await db.Requests.SingleAsync(x => x.Id == progressB.RequestId);
+        var outbox = await db.OutboxMessages.SingleAsync(x => x.RequestId == approved.Id);
+        await scope.ServiceProvider.GetServices<IApprovalOutcomeHandler>().Single(handler => handler.ApplicationTypeCode == "LEAVE")
+            .ApplyAsync(new(outbox.Id, approved.CompanyId, "LEAVE", approved.SourceRecordId, approved.ApplicantEmployeeId,
+                approved.Id, approved.SubmissionKey, ApprovalOutcome.Approved, outbox.OccurredAtUtc), default);
+        Assert.Equal("Approved", (await clientB.GetFromJsonAsync<LeaveApplicationDetails>($"{route}/{setupB.Application.Id}"))!.Application.Status);
+        Assert.Equal("Pending", (await clientA.GetFromJsonAsync<LeaveApplicationDetails>($"{route}/{setupA.Application.Id}"))!.Application.Status);
+        Assert.Equal(1m, Assert.Single((await clientB.GetFromJsonAsync<LeaveBalanceResponse[]>(balances + "/me"))!).ConsumedDays);
+
+        async Task<LeaveApplicationDetails> PrepareAsync(HttpClient client, Guid employee, ApprovalMode mode, int levels, decimal grant)
+        {
+            var type = await ReadAsync<LeaveTypeResponse>(await client.PostAsJsonAsync(Types, TypeInput("VAC", "Vacation")));
+            await ReadAsync<LeaveWorkweekResponse>(await client.PutAsJsonAsync(CalendarRoute + "/workweek",
+                new LeaveWorkweekInput(true, true, true, true, true, false, false, null)));
+            var period = await ReadAsync<LeavePeriodResponse>(await client.PostAsJsonAsync(balances + "/periods",
+                new LeavePeriodInput(type.Id, "January", date, date.AddDays(10), null)));
+            await ReadAsync<LeaveBalanceMutationResponse>(await client.PostAsJsonAsync(balances + "/grants",
+                new LeaveGrantInput(employee, type.Id, period.Id, grant, "Opening", "opening")));
+            var workflow = await ReadAsync<ApprovalWorkflowDetails>(await client.PostAsJsonAsync(workflows,
+                new ApprovalWorkflowInput("LEAVE", "VAC", "Vacation review", mode, levels, ApprovalCoverageMode.AllEmployees, Today, Today,
+                    Enumerable.Range(1, levels).Select(n => new ApprovalLevelInput(n, $"Level {n}", ApprovalCompletionRule.AllRequired, [employee], true)).ToArray(), [], null)));
+            await ReadAsync<ApprovalWorkflowDetails>(await client.PutAsJsonAsync($"{workflows}/{workflow.Workflow.Id}/status",
+                new ApprovalWorkflowStatusInput(true, workflow.RowVersion)));
+            return await ReadAsync<LeaveApplicationDetails>(await client.PostAsJsonAsync(route,
+                new LeaveDraftInput(type.Id, null, date, date, null, "Vacation", null)));
+        }
+
+        async Task<LeaveApplicationDetails> SubmitAsync(HttpClient client, LeaveApplicationDetails draft) =>
+            await ReadAsync<LeaveApplicationDetails>(await client.PostAsJsonAsync($"{route}/{draft.Application.Id}/submit", new LeaveRowVersionInput(draft.RowVersion)));
+    }
+
+    private async Task<Guid> LinkSecondEmploymentAsync(Guid companyId, Guid employmentTypeId)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var org = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
+        using var setup = org.BeginSetupScope();
+        var first = await org.Employees.SingleAsync(employee => employee.Id == OrganizationSeeder.DefaultEmployeeId);
+        var department = new Department { CompanyId = companyId, Code = "OPS", Name = "Operations" };
+        var position = new Position { CompanyId = companyId, Code = "EMP", Title = "Employee" };
+        var status = new EmploymentStatus { CompanyId = companyId, Code = "ACTIVE", Name = "Active", AllowsAccess = true };
+        department.Validate();
+        position.Validate();
+        status.Validate();
+        var second = new Employee
+        {
+            CompanyId = companyId, PersonId = first.PersonId, EmployeeNumber = "B-002", FirstName = first.FirstName, LastName = first.LastName,
+            DepartmentId = department.Id, PositionId = position.Id, EmploymentTypeId = employmentTypeId, EmploymentStatusId = status.Id,
+            OriginalHireDate = first.OriginalHireDate, CurrentEmploymentStartDate = first.CurrentEmploymentStartDate
+        };
+        second.Validate();
+        org.AddRange(department, position, status, second);
+        await org.SaveChangesAsync();
+        var identity = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var role = new Role { CompanyId = companyId, Name = "Own leave and approvals" };
+        var codes = new[] { LeavePermissions.BalancesRead, LeavePermissions.ApplicationsManage, LeavePermissions.ApplicationsRead,
+            ApprovalPermissions.Decide, ApprovalPermissions.InboxRead };
+        role.ReplacePermissions(await identity.Permissions.Where(permission => codes.Contains(permission.Code)).ToArrayAsync());
+        var assignment = new UserRole { CompanyId = companyId, UserId = AdministrationService.AdministratorId, Role = role, RoleId = role.Id };
+        assignment.Scopes.Add(new UserRoleScope { UserRoleId = assignment.Id, ScopeType = ScopeType.Own });
+        identity.AddRange(role, assignment, new CompanyMembership
+        {
+            CompanyId = companyId, PrincipalId = AdministrationService.AdministratorId, EmployeeId = second.Id
+        });
+        await identity.SaveChangesAsync();
+        return second.Id;
+    }
+
+    [Fact]
     public async Task DraftsValidateCalendarPortionsAndHideAttachmentsAcrossCompanies()
     {
         const string applications = "/api/leave/applications";
@@ -461,6 +581,7 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
         if (linkEmployee) await seeder.LinkAdministratorEmployeeAsync(OrganizationSeeder.DefaultEmployeeId);
         Assert.Equal(13, await identity.Permissions.CountAsync(x => x.Code.StartsWith("leave.")));
         await scope.ServiceProvider.GetRequiredService<LeaveDbContext>().Database.EnsureCreatedAsync();
+        await scope.ServiceProvider.GetRequiredService<ApprovalsDbContext>().Database.EnsureCreatedAsync();
         var client = await LoginAsync();
         Select(client, Company.DefaultId);
         return (client, other.Id, otherType.Id);

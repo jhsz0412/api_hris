@@ -112,7 +112,7 @@ dotnet build HrisSys.slnx -c Release
 dotnet test HrisSys.slnx -c Release --no-build --filter Category!=SqlServer
 ```
 
-Unit, architecture, in-memory API and persistence tests can run without SQL Server. SQL Server integration tests (`Category=SqlServer`, covering Identity, Organization, Navigation and Approvals) create and delete disposable LocalDB databases under `(localdb)\MSSQLLocalDB`.
+Unit, architecture, in-memory API and persistence tests can run without SQL Server. SQL Server integration tests (`Category=SqlServer`) cover Identity, Organization, Navigation, Approvals and Leave in disposable LocalDB databases under `(localdb)\MSSQLLocalDB`.
 
 ```cmd
 dotnet test HrisSys.slnx -c Release --no-build
@@ -204,7 +204,7 @@ See [Approval Workflows and My Approval Inbox](docs/APPROVALS_INBOX.md) for port
 
 See the [Approvals verification and handoff](docs/APPROVALS_HANDOFF.md) for the test coverage, first consumer example and Windows CMD verification commands.
 
-See [Leave management](docs/LEAVE_MANAGEMENT.md) for leave policies, eligibility, working calendar endpoints, calculation rules, manual entitlements, ledger history and permissions.
+See [Leave management](docs/LEAVE_MANAGEMENT.md) for policies, calendars, manual entitlements, eligibility, attachments, approval integration, cancellation, permissions and deployment commands.
 
 ### Identity and access
 

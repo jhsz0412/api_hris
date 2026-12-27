@@ -134,3 +134,17 @@ My Leave can copy a rejected or cancelled application into a separate draft with
 | `leave.administration.read` | Organization | List, filter and read company applications, progress and status history |
 | `leave.administration.sensitive` | Organization | With administration read, view application and cancellation reasons and download private attachments |
 | `leave.administration.cancel` | Organization | Cancel an approved application before its first leave date |
+
+## Verification and deployment
+
+The API tests use synthetic employments and test both company selections for one linked person. SQL Server integration tests use disposable LocalDB databases. The real Approvals lifecycle tests cover routing failure, receipt recovery, outcome redelivery, concurrent submissions, competing cancellation and approval, compensation, and ledger reconciliation. Frontend tests cover calculation, retry behavior, private details and clearing the prior company view. No live deployment was validated.
+
+Deployment order follows DatabaseSetup's Organization, Identity, Navigation, Approvals and Leave migration sequence. Configure the target through `ConnectionStrings__HrisSys` or the setup executable's `appsettings.json`, then run the `--reference-only` setup command above. Use Windows CMD from the backend checkout to inspect the migration model and generate idempotent SQL for review.
+
+```cmd
+dotnet ef migrations has-pending-model-changes -c LeaveDbContext -p src\Modules\Leave\Leave.Infrastructure -s src\HrisSys.Api
+dotnet ef migrations has-pending-model-changes -c ApprovalsDbContext -p src\Modules\Approvals\Approvals.Infrastructure -s src\HrisSys.Api
+dotnet ef migrations script --idempotent -c LeaveDbContext -p src\Modules\Leave\Leave.Infrastructure -s src\HrisSys.Api -o leave-upgrade.sql
+```
+
+After setup, sign in again for synchronized permissions, configure a company workweek and holiday dates, create a leave type and a covering period, grant an opening balance where needed, and activate a `LEAVE` approval workflow. Applicants and delegated authors with access can see their application reasons and files. Company-wide access to sensitive details is controlled by `leave.administration.sensitive`. The approval inbox presents approval decisions and workflow progress. End-to-end payroll, carryover, accrual, rotating schedules, and partial or retroactive cancellation remain deferred.
