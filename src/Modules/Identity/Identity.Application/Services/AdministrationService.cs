@@ -23,6 +23,7 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
          "leave.applications.read", "leave.applications.manage", "leave.applications.apply-for-others",
          "leave.applications.cancel", "leave.administration.read", "leave.administration.sensitive", "leave.administration.cancel",
          "scheduling.shifts.read", "scheduling.shifts.manage",
+         "scheduling.patterns.read", "scheduling.patterns.manage",
          "employment.read", "employment.manage", "companies.read", "companies.manage",
          "navigation.menus.read", "navigation.menus.manage", "navigation.sections.manage",
          "navigation.preview.read", "navigation.audit.read", "identity.group.read", "identity.group.write"];

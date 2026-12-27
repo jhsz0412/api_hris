@@ -6,7 +6,7 @@ using Scheduling.Domain;
 
 namespace Scheduling.Infrastructure;
 
-internal sealed class SchedulingStore(SchedulingDbContext db) : ISchedulingStore
+internal sealed partial class SchedulingStore(SchedulingDbContext db) : ISchedulingStore
 {
     private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> TestLocks = new();
 

@@ -53,8 +53,25 @@ public sealed class SchedulingShiftSqlServerTests
             await Assert.ThrowsAsync<InvalidOperationException>(() => service.SaveAsync(created.Id, input with { RowVersion = created.RowVersion }, default));
             Assert.Equal(390, (await service.ResolveAsync(created.Id, new(2027, 1, 4), default)).ExpectedMinutes);
 
+            var patterns = sp.GetRequiredService<PatternService>();
+            var inputPattern = new PatternInput("ROT", "Rotation", SchedulePatternKind.Rotating, 2, true,
+                [new(1, updated.RevisionId, false), new(2, null, true)], null);
+            var pattern = await patterns.SaveAsync(null, inputPattern, default);
+            var anchor = new DateOnly(2027, 1, 5);
+            var preview = await patterns.PreviewAsync(pattern.Id, anchor, anchor.AddDays(-1), anchor.AddDays(2), default);
+            Assert.Equal(new[] { true, false, true, false }, preview.Select(day => day.IsRest));
+            Assert.Equal(anchor.AddDays(1), DateOnly.FromDateTime(preview[1].Shift!.Interval.End.Date));
+            var latest = await service.SaveAsync(created.Id, input with { EndTime = new(4, 0), RowVersion = updated.RowVersion }, default);
+            Assert.Equal(390, Assert.Single(await patterns.PreviewAsync(pattern.Id, anchor, anchor, anchor, default)).Shift!.ExpectedMinutes);
+            var revised = await patterns.SaveAsync(pattern.Id, inputPattern with
+                { Days = [new(1, latest.RevisionId, false), new(2, null, true)], RowVersion = pattern.RowVersion }, default);
+            Assert.Equal(2, revised.Version);
+            Assert.Equal(updated.RevisionId, (await database.Patterns.Include(row => row.Days).SingleAsync(row => row.Id == pattern.RevisionId)).Days[0].ShiftRevisionId);
+
             sp.GetRequiredService<TestScope>().Selected = second.Id;
             Assert.Empty(await service.ListAsync(default));
+            Assert.Empty(await patterns.ListAsync(default));
+            await Assert.ThrowsAsync<ArgumentException>(() => patterns.SaveAsync(null, inputPattern, default));
             await Assert.ThrowsAsync<KeyNotFoundException>(() => service.SaveAsync(created.Id, input with { RowVersion = updated.RowVersion }, default));
             Assert.Equal(1, (await service.SaveAsync(null, input, default)).Version);
         }

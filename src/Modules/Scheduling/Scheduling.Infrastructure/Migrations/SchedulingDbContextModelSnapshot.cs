@@ -58,6 +58,98 @@ namespace Scheduling.Infrastructure.Migrations
                     b.ToTable("AuditLogs", "Scheduling");
                 });
 
+            modelBuilder.Entity("Scheduling.Domain.SchedulePattern", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("CycleLength")
+                        .HasColumnType("int");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("IsCurrent")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("PatternId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "IsCurrent", "Code");
+
+                    b.HasIndex("CompanyId", "PatternId", "Version")
+                        .IsUnique();
+
+                    b.ToTable("SchedulePatterns", "Scheduling", t =>
+                        {
+                            t.HasCheckConstraint("CK_SchedulePatterns_CycleLength", "([Kind] = 1 AND [CycleLength] = 7) OR ([Kind] = 2 AND [CycleLength] BETWEEN 1 AND 56)");
+                        });
+                });
+
+            modelBuilder.Entity("Scheduling.Domain.SchedulePatternDay", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PatternVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("DayNumber")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("ShiftRevisionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CompanyId", "PatternVersionId", "DayNumber");
+
+                    b.HasIndex("CompanyId", "ShiftRevisionId");
+
+                    b.ToTable("SchedulePatternDays", "Scheduling", t =>
+                        {
+                            t.HasCheckConstraint("CK_SchedulePatternDays_DayNumber", "[DayNumber] BETWEEN 1 AND 56");
+                        });
+                });
+
             modelBuilder.Entity("Scheduling.Domain.ShiftBreak", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -168,6 +260,31 @@ namespace Scheduling.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Scheduling.Domain.SchedulePattern", b =>
+                {
+                    b.HasOne("Scheduling.Infrastructure.SchedulingCompany", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Scheduling.Domain.SchedulePatternDay", b =>
+                {
+                    b.HasOne("Scheduling.Domain.SchedulePattern", null)
+                        .WithMany("Days")
+                        .HasForeignKey("CompanyId", "PatternVersionId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("Scheduling.Domain.ShiftDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ShiftRevisionId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
             modelBuilder.Entity("Scheduling.Domain.ShiftBreak", b =>
                 {
                     b.HasOne("Scheduling.Domain.ShiftDefinition", null)
@@ -185,6 +302,11 @@ namespace Scheduling.Infrastructure.Migrations
                         .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Scheduling.Domain.SchedulePattern", b =>
+                {
+                    b.Navigation("Days");
                 });
 
             modelBuilder.Entity("Scheduling.Domain.ShiftDefinition", b =>

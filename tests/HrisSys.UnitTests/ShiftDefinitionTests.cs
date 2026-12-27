@@ -39,4 +39,20 @@ public sealed class ShiftDefinitionTests
 
     private static ShiftDefinition Shift(TimeOnly start, TimeOnly end, int offset, ShiftBreakInput[] breaks) =>
         ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "S", "Shift", start, end, offset, true, breaks);
+
+    [Fact]
+    public void PatternsRequireAnExplicitChoiceForEveryCycleDay()
+    {
+        Assert.Throws<ArgumentException>(() => Pattern(SchedulePatternKind.Weekly, 2, [new(1, null, true), new(2, null, true)]));
+        Assert.Throws<ArgumentException>(() => Pattern(SchedulePatternKind.Rotating, 2, [new(1, null, true)]));
+        Assert.Throws<ArgumentException>(() => Pattern(SchedulePatternKind.Rotating, 1, [new(1, Guid.NewGuid(), true)]));
+        Assert.Throws<ArgumentException>(() => Pattern(SchedulePatternKind.Rotating, 1, [new(1, null, false)]));
+        var anchor = new DateOnly(2027, 1, 4);
+        var rotating = Pattern(SchedulePatternKind.Rotating, 2, [new(1, null, true), new(2, Guid.NewGuid(), false)]);
+        Assert.Equal(2, rotating.CycleDay(anchor.AddDays(-1), anchor));
+        Assert.Equal(1, rotating.CycleDay(anchor.AddDays(2), anchor));
+    }
+
+    private static SchedulePattern Pattern(SchedulePatternKind kind, int length, PatternDayInput[] days) =>
+        SchedulePattern.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "P", "Pattern", kind, length, true, days);
 }

@@ -29,6 +29,7 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid MyLeaveId = new("9f1a0a10-0109-4a01-8a01-000000000109");
     public static readonly Guid LeaveAdministrationId = new("9f1a0a10-0212-4a01-8a01-000000000212");
     public static readonly Guid SchedulingShiftsId = new("9f1a0a10-0213-4a01-8a01-000000000213");
+    public static readonly Guid SchedulingPatternsId = new("9f1a0a10-0214-4a01-8a01-000000000214");
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
@@ -147,6 +148,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         EnsureItem(SchedulingShiftsId, "scheduling.shifts", "Shift Definitions", "Manage company shifts and breaks.",
             administration.Id, administrationMenu.Id, "CalendarRange", "/scheduling/shifts", null,
             MenuType.InternalLink, 120, true, true, true, false, false, ["scheduling.shifts.read"]);
+
+        EnsureItem(SchedulingPatternsId, "scheduling.patterns", "Schedule Patterns", "Manage weekly and rotating schedule patterns.",
+            administration.Id, administrationMenu.Id, "CalendarRange", "/scheduling/patterns", null,
+            MenuType.InternalLink, 130, true, true, true, false, false, ["scheduling.patterns.read"]);
 
         await db.SaveChangesAsync(ct);
     }

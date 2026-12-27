@@ -8,6 +8,8 @@ public static class SchedulingPermissions
 {
     public const string ShiftsRead = "scheduling.shifts.read";
     public const string ShiftsManage = "scheduling.shifts.manage";
+    public const string PatternsRead = "scheduling.patterns.read";
+    public const string PatternsManage = "scheduling.patterns.manage";
 }
 
 public sealed record SchedulingActor(Guid CompanyId, Guid UserId, Guid? EmployeeId);
@@ -15,7 +17,7 @@ public interface ISchedulingAccess
 {
     SchedulingActor Require(string permission, bool write);
 }
-public interface ISchedulingStore
+public partial interface ISchedulingStore
 {
     Task<T> WriteAsync<T>(Guid companyId, Func<Task<T>> work, CancellationToken ct);
     Task<ShiftDefinition[]> ShiftsAsync(Guid companyId, CancellationToken ct);

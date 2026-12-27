@@ -12,6 +12,7 @@ public static class DependencyInjection
         services.AddDbContext<SchedulingDbContext>(options => options.UseSqlServer(config.GetConnectionString("HrisSys")));
         services.AddScoped<ISchedulingStore, SchedulingStore>();
         services.AddScoped<ShiftService>();
+        services.AddScoped<PatternService>();
         return services;
     }
 }

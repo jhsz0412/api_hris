@@ -5,7 +5,7 @@ using Scheduling.Domain;
 
 namespace Scheduling.Infrastructure;
 
-public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> options, IHttpContextAccessor? http = null)
+public sealed partial class SchedulingDbContext(DbContextOptions<SchedulingDbContext> options, IHttpContextAccessor? http = null)
     : AuditedDbContext(options, http)
 {
     public DbSet<ShiftDefinition> Shifts => Set<ShiftDefinition>();
@@ -13,6 +13,7 @@ public sealed class SchedulingDbContext(DbContextOptions<SchedulingDbContext> op
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.HasDefaultSchema("Scheduling");
+        ConfigurePatterns(model);
         model.Entity<SchedulingCompany>().ToTable("Companies", "Organization", table => table.ExcludeFromMigrations());
         model.Entity<ShiftDefinition>(b =>
         {
