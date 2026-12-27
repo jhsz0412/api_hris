@@ -48,18 +48,15 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
-        await EnsureAsync(SeedDepartment(HrDepartmentId, "HR", "Human Resources",
-            "Manages recruitment, employee relations, benefits and personnel records.", 1), ct);
+        using var setup = db.BeginSetupScope();
+        if (!await db.Companies.AnyAsync(c => c.Id == Company.DefaultId, ct))
+        {
+            var company = new Company { Id = Company.DefaultId, Code = "DEFAULT", LegalName = "Default Company", DisplayName = "Default Company" };
+            company.Validate(); db.Companies.Add(company); await db.SaveChangesAsync(ct);
+        }
         await EnsureAsync(SeedDepartment(AdminDepartmentId, "ADMIN", "Administration",
-            "General administration, facilities and executive support.", 2), ct);
-        await EnsureAsync(SeedPosition(HrOfficerPositionId, "HR-OFFICER", "HR Officer"), ct);
+            "General administration, facilities and executive support.", 1), ct);
         await EnsureAsync(SeedPosition(ManagerPositionId, "MANAGER", "Manager"), ct);
-        await EnsureAsync(SeedDepartmentPosition(new Guid("566f4400-022d-407a-b907-000000000060"),
-            HrDepartmentId, HrOfficerPositionId), ct);
-        await EnsureAsync(SeedDepartmentPosition(new Guid("566f4400-022d-407a-b907-000000000061"),
-            HrDepartmentId, ManagerPositionId), ct);
-        await EnsureAsync(SeedDepartmentPosition(new Guid("566f4400-022d-407a-b907-000000000062"),
-            AdminDepartmentId, HrOfficerPositionId), ct);
         await EnsureAsync(SeedDepartmentPosition(new Guid("566f4400-022d-407a-b907-000000000063"),
             AdminDepartmentId, ManagerPositionId), ct);
         await EnsureAsync(SeedEmploymentType(PermanentTypeId, "PERMANENT", "Permanent",

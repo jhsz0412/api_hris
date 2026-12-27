@@ -26,6 +26,7 @@ var seeder = new IdentitySeeder(identity, new PasswordService(settings));
 if (args.Contains("--reference-only"))
 {
     await seeder.SeedGrantsAsync();
+    if (args.Contains("--grant-group-administrator")) await seeder.GrantGroupAdministratorAsync();
     await seeder.LinkAdministratorEmployeeAsync(OrganizationSeeder.DefaultEmployeeId);
     await new NavigationSeeder(navigation).SeedAsync();
     Console.WriteLine("Identity registry and administrator role synchronized.");
@@ -33,6 +34,7 @@ if (args.Contains("--reference-only"))
     return;
 }
 await seeder.SeedAsync(Environment.GetEnvironmentVariable("HRIS_ADMIN_PASSWORD"));
+if (args.Contains("--grant-group-administrator")) await seeder.GrantGroupAdministratorAsync();
 await seeder.LinkAdministratorEmployeeAsync(OrganizationSeeder.DefaultEmployeeId);
 await new NavigationSeeder(navigation).SeedAsync();
 Console.WriteLine("Navigation menus initialized.");

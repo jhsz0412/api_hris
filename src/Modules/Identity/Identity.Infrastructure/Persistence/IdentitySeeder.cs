@@ -27,6 +27,7 @@ public sealed class IdentitySeeder(IdentityDbContext db, IPasswordService passwo
             db.Users.Add(user);
         }
         await EnsureAdministratorAccessAsync(role, ct);
+        await EnsureDefaultMembershipsAsync(ct);
         await db.SaveChangesAsync(ct);
     }
 
@@ -34,6 +35,27 @@ public sealed class IdentitySeeder(IdentityDbContext db, IPasswordService passwo
     {
         var role = await SynchronizeRegistryAsync(ct);
         await EnsureAdministratorAccessAsync(role, ct);
+        await EnsureDefaultMembershipsAsync(ct);
+        await db.SaveChangesAsync(ct);
+    }
+
+    private async Task EnsureDefaultMembershipsAsync(CancellationToken ct)
+    {
+        // Legacy users are backfilled by the migration. Repeated setup must not grant
+        // a newly created company-B user membership in the default company.
+        var users = await db.Users.Where(u => u.Id == AdministrationService.AdministratorId).ToListAsync(ct);
+        users.AddRange(db.Users.Local.Where(u => u.Id == AdministrationService.AdministratorId && users.All(x => x.Id != u.Id)));
+        foreach (var user in users)
+            if (!await db.CompanyMemberships.AnyAsync(m => m.PrincipalId == user.Id && !m.IsService && m.CompanyId == CompanySecurity.DefaultCompanyId, ct))
+                db.CompanyMemberships.Add(new CompanyMembership { PrincipalId = user.Id, CompanyId = CompanySecurity.DefaultCompanyId, EmployeeId = user.EmployeeId });
+    }
+
+    // Retained for setup command compatibility. The System Administrator role now
+    // receives group oversight during normal seeding as part of full system access.
+    public async Task GrantGroupAdministratorAsync(CancellationToken ct = default)
+    {
+        await SynchronizeRegistryAsync(ct);
+        await EnsureDefaultMembershipsAsync(ct);
         await db.SaveChangesAsync(ct);
     }
 
@@ -45,6 +67,9 @@ public sealed class IdentitySeeder(IdentityDbContext db, IPasswordService passwo
             .SingleOrDefaultAsync(u => u.Id == AdministrationService.AdministratorId, ct);
         if (admin is null || admin.EmployeeId.HasValue) return;
         admin.Configure(employeeId, admin.Email, admin.Credential?.MustChangePassword == true);
+        var membership = await db.CompanyMemberships.SingleOrDefaultAsync(m => m.PrincipalId == admin.Id &&
+            !m.IsService && m.CompanyId == CompanySecurity.DefaultCompanyId, ct);
+        if (membership is not null && membership.EmployeeId is null) membership.EmployeeId = employeeId;
         await db.SaveChangesAsync(ct);
     }
 
@@ -106,7 +131,7 @@ public sealed class IdentitySeeder(IdentityDbContext db, IPasswordService passwo
             byCode.Add(code, permission);
         }
         // The system administrator role is the full-access role: keep every registered
-        // permission granted, including custom permissions that already exist in the database.
+        // permission granted, including group oversight and custom permissions.
         if (role.Permissions.Count != permissions.Count || permissions.Any(p => !role.Permissions.Contains(p)))
             role.ReplacePermissions(permissions);
         if (!await db.AuditRetentionPolicies.AnyAsync(p => p.Id == AuditRetentionPolicy.SingletonId, ct))
