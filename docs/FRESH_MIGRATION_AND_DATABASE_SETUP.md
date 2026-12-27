@@ -21,6 +21,18 @@ dotnet ef migrations script --idempotent --context NavigationDbContext -p src\Mo
 
 Scripts are review artifacts; generating them does not connect to or migrate the target database. Organization must precede Identity because Identity references Organization employee records. Navigation follows Identity.
 
+## Migration inventory and dependency order
+
+Keep each migration in its owning Infrastructure project. Setup applies these contexts in dependency order: Organization, Identity, then Navigation. The current migration sequence is:
+
+| Context | Migration sequence |
+| --- | --- |
+| Organization | `20261224033305_InitialOrganization`, `20261225075511_EnhanceDepartmentManagement`, `20261225083844_EnhancePositionManagement`, `20261225094432_EnhanceEmploymentReferenceData`, `20261226042332_AddEmployeeProfilePhoto`, `20261226050644_AddEmployeeAssignmentsAndHistory`, `20261226061311_AddEmployeeProfileRecords`, `20261226064039_AddEmployeeProfessionalBackgroundRecords`, `20261226071518_AddEmployeeDocumentManagement`, `20261226103201_AddCompanyOwnershipAndSharedPersons`, `20261227052335_AddCompanyLogoUrl` |
+| Identity | `20261224033144_InitialIdentity`, `20261225065426_AddAuditRetentionPolicy`, `20261226103057_AddCompanyAccess`, `20261226153144_EnforceCompanyRoleReferences` |
+| Navigation | `20261224053220_InitialNavigation` |
+
+`AddCompanyAccess` backfills existing users and service accounts into the default company, adds company ownership to role and service permission records, and creates company memberships. `EnforceCompanyRoleReferences` makes user-role references company-consistent. `AddCompanyOwnershipAndSharedPersons` adds company ownership to Organization records and shared person identities. `AddCompanyLogoUrl` adds nullable logo storage metadata only; logo bytes use the private file storage configured by `Documents:StoragePath`. The migrations are additive and retain existing IDs. Do not rename, delete or rewrite migrations already applied to a database.
+
 ## Upgrade an existing installation
 
 Set the intended connection in this CMD window, then run the existing setup program. The following command applies migrations and synchronizes reference data; it is provided for an operator to execute after review.
@@ -63,7 +75,7 @@ dotnet ef migrations has-pending-model-changes --context NavigationDbContext -p 
 dotnet test HrisSys.slnx -c Release --no-build --filter "Category!=SqlServer"
 ```
 
-SQL Server tests are separate and create disposable LocalDB databases. They must never target the application database:
+The five tests tagged `Category=SqlServer` are separate and create disposable LocalDB databases. They cover Identity, Organization and Navigation, and must never target the application database:
 
 ```cmd
 dotnet test tests\HrisSys.IntegrationTests -c Release --no-build --filter "Category=SqlServer"
