@@ -41,8 +41,19 @@ internal sealed class ApprovalInboxRepository(ApprovalsDbContext db) : IApproval
     public async Task<ApprovalTimelineEntry[]> TimelineAsync(Guid companyId, Guid requestId, CancellationToken ct)
     {
         var entries = await db.AuditEvents.Where(item => item.CompanyId == companyId && item.RequestId == requestId)
-            .OrderBy(item => item.OccurredAtUtc).ThenBy(item => item.EventType).ThenBy(item => item.LevelNumber).ThenBy(item => item.Id)
             .Select(item => new { item.Id, item.EventType, item.OccurredAtUtc, item.LevelNumber }).ToArrayAsync(ct);
-        return entries.Select(item => new ApprovalTimelineEntry(item.Id, item.EventType.ToString(), item.OccurredAtUtc, item.LevelNumber)).ToArray();
+        return entries.OrderBy(item => item.OccurredAtUtc).ThenBy(item => TimelineOrder(item.EventType))
+            .ThenBy(item => item.LevelNumber).ThenBy(item => item.Id)
+            .Select(item => new ApprovalTimelineEntry(item.Id, item.EventType.ToString(), item.OccurredAtUtc, item.LevelNumber)).ToArray();
     }
+
+    // Transitions committed together share a timestamp. Show the action before its consequences.
+    private static int TimelineOrder(ApprovalEventType type) => type switch
+    {
+        ApprovalEventType.RequestSubmitted => 0,
+        ApprovalEventType.TaskApproved or ApprovalEventType.TaskRejected => 1,
+        ApprovalEventType.LevelApproved or ApprovalEventType.LevelRejected or ApprovalEventType.LevelClosed => 2,
+        ApprovalEventType.LevelActivated => 3,
+        _ => 4
+    };
 }

@@ -241,12 +241,24 @@ public sealed class ApprovalWorkflowApiTests : WebApplicationFactory<Program>
         };
         ApprovalRequest assigned;
         ApprovalRequest unrelated;
+        ApprovalRequest secondCompanyRequest;
         await using (var scope = Services.CreateAsyncScope())
         {
             var org = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
             using var setup = org.BeginSetupScope();
             var reviewer = await org.Employees.SingleAsync(employee => employee.Id == ApplicantId);
             org.Employees.Add(otherEmployment);
+            var department = new Department { CompanyId = otherCompany, Code = "OPS", Name = "Operations" };
+            var position = new Position { CompanyId = otherCompany, Code = "REVIEW", Title = "Reviewer" };
+            var employmentType = new EmploymentType { CompanyId = otherCompany, Code = "PERM", Name = "Permanent" };
+            var employmentStatus = new EmploymentStatus { CompanyId = otherCompany, Code = "ACTIVE", Name = "Active", AllowsAccess = true };
+            department.Validate();
+            position.Validate();
+            employmentType.Validate();
+            employmentStatus.Validate();
+            var secondReviewer = SecondEmployment("B-REVIEWER", reviewer.PersonId);
+            var secondApplicant = SecondEmployment("B-APPLICANT", Guid.Empty);
+            org.AddRange(department, position, employmentType, employmentStatus, secondReviewer, secondApplicant);
             await org.SaveChangesAsync();
 
             var identity = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
@@ -257,17 +269,45 @@ public sealed class ApprovalWorkflowApiTests : WebApplicationFactory<Program>
             var membership = await identity.UserRoles.Include(item => item.Scopes).SingleAsync(item => item.RoleId == role.Id);
             membership.Scopes.Clear();
             membership.Scopes.Add(new UserRoleScope { UserRoleId = membership.Id, ScopeType = ScopeType.Own });
+            var secondRole = new Role { CompanyId = otherCompany, Name = "Own approval tasks" };
+            secondRole.ReplacePermissions(role.Permissions);
+            var secondAssignment = new UserRole
+            {
+                CompanyId = otherCompany, UserId = membership.UserId, RoleId = secondRole.Id, Role = secondRole
+            };
+            secondAssignment.Scopes.Add(new UserRoleScope { UserRoleId = secondAssignment.Id, ScopeType = ScopeType.Own });
+            identity.Roles.Add(secondRole);
+            identity.UserRoles.Add(secondAssignment);
+            identity.CompanyMemberships.Add(new CompanyMembership
+            {
+                CompanyId = otherCompany, PrincipalId = membership.UserId, EmployeeId = secondReviewer.Id
+            });
             await identity.SaveChangesAsync();
 
             var db = scope.ServiceProvider.GetRequiredService<ApprovalsDbContext>();
             var type = await db.ApplicationTypes.SingleAsync(item => item.Code == "OVERTIME");
             assigned = Seed("ASSIGNED", otherEmployment, reviewer);
             unrelated = Seed("UNRELATED", reviewer, otherEmployment);
+            secondCompanyRequest = Seed("SECOND", secondApplicant, secondReviewer);
+            Seed("SECOND-UNRELATED", secondReviewer, secondApplicant);
             await db.SaveChangesAsync();
+
+            Employee SecondEmployment(string number, Guid personId)
+            {
+                var employment = new Employee
+                {
+                    CompanyId = otherCompany, PersonId = personId, EmployeeNumber = number, FirstName = number, LastName = "Test",
+                    DepartmentId = department.Id, PositionId = position.Id, EmploymentTypeId = employmentType.Id,
+                    EmploymentStatusId = employmentStatus.Id, OriginalHireDate = new DateOnly(2020, 1, 1),
+                    CurrentEmploymentStartDate = new DateOnly(2020, 1, 1)
+                };
+                employment.Validate();
+                return employment;
+            }
 
             ApprovalRequest Seed(string code, Employee source, Employee approver)
             {
-                var workflow = ApprovalWorkflow.Create(Company.DefaultId, type, code, code, 1, ApprovalMode.Sequential,
+                var workflow = ApprovalWorkflow.Create(source.CompanyId, type, code, code, 1, ApprovalMode.Sequential,
                     1, ApprovalCoverageMode.AllEmployees, true, Today, null,
                     [new(1, "Review", ApprovalCompletionRule.AnyOne, [approver.Id])], [], Now);
                 db.Workflows.Add(workflow);
@@ -277,6 +317,8 @@ public sealed class ApprovalWorkflowApiTests : WebApplicationFactory<Program>
                 db.Requests.Add(request);
                 db.AuditEvents.Add(new ApprovalAuditEvent(request.CompanyId, ApprovalEventType.RequestSubmitted,
                     Guid.NewGuid(), Now, workflow.Id, request.Id));
+                db.AuditEvents.Add(new ApprovalAuditEvent(request.CompanyId, ApprovalEventType.LevelActivated,
+                    Guid.NewGuid(), Now, workflow.Id, request.Id, levelNumber: 1));
                 return request;
             }
         }
@@ -294,6 +336,8 @@ public sealed class ApprovalWorkflowApiTests : WebApplicationFactory<Program>
         var json = await reader.GetStringAsync(route);
         Assert.Contains("Source Applicant", json);
         Assert.Contains("RequestSubmitted", json);
+        var ordered = (await reader.GetFromJsonAsync<ApprovalInboxRequest>(route))!.Timeline;
+        Assert.Equal(new[] { "RequestSubmitted", "LevelActivated" }, ordered.Select(item => item.EventType));
         Assert.DoesNotContain("private@example.test", json);
         Assert.DoesNotContain("dateOfBirth", json, StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain("personId", json, StringComparison.OrdinalIgnoreCase);
@@ -306,6 +350,24 @@ public sealed class ApprovalWorkflowApiTests : WebApplicationFactory<Program>
         Assert.Equal(ApprovalRequestStatus.Approved, result.Request.Status);
         Assert.Empty((await reader.GetFromJsonAsync<ApprovalInboxPage>(inbox))!.Items);
         Assert.Equal(row.Id, Assert.Single((await reader.GetFromJsonAsync<ApprovalInboxPage>(inbox + "?history=true"))!.Items).Id);
+
+        reader.DefaultRequestHeaders.Add("X-Company-Ids", $"{Company.DefaultId},{otherCompany}");
+        var second = Assert.Single((await reader.GetFromJsonAsync<ApprovalInboxPage>(inbox))!.Items);
+        Assert.Equal(otherCompany, second.CompanyId);
+        Assert.Equal(secondCompanyRequest.Id, second.RequestId);
+        Assert.Equal(row.Id, Assert.Single((await reader.GetFromJsonAsync<ApprovalInboxPage>(inbox + "?history=true"))!.Items).Id);
+        var secondPath = $"{inbox}/{otherCompany}/{second.RequestId}";
+        var secondDecision = secondPath + $"/tasks/{second.Id}/decision";
+        var approve = new ApprovalInboxDecision(ApprovalDecision.Approve, null);
+        Assert.Equal(HttpStatusCode.BadRequest, (await reader.GetAsync(secondPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(secondDecision, approve)).StatusCode);
+        reader.DefaultRequestHeaders.Remove("X-Company-Ids");
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(secondDecision, approve)).StatusCode);
+        Select(reader, otherCompany);
+        Assert.Equal("B-APPLICANT", (await reader.GetFromJsonAsync<ApprovalInboxRequest>(secondPath))!.Applicant.Code);
+        Assert.Equal(ApprovalRequestStatus.Approved,
+            (await ReadAsync<ApprovalDecisionResult>(await reader.PostAsJsonAsync(secondDecision, approve))).Request.Status);
+        Assert.Equal(second.Id, Assert.Single((await reader.GetFromJsonAsync<ApprovalInboxPage>(inbox + "?history=true"))!.Items).Id);
     }
 
     private static ApprovalWorkflowInput Input(string code, ApprovalCoverageMode coverage, Guid[] ids, DateOnly start, DateOnly? end = null) =>

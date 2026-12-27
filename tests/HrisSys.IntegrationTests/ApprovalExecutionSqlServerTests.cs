@@ -37,8 +37,15 @@ public sealed class ApprovalExecutionSqlServerTests
         var approved = (await consumer.SubmitAsync(approvedInput, default)).Request.RequestId;
         Assert.Equal(approved, (await consumer.SubmitAsync(approvedInput, default)).Request.RequestId);
         Assert.Equal(ApprovalDeliveryStatus.NotReady, (await consumer.GetStatusAsync(approvedCycle, default))!.DeliveryStatus);
+        await using var reviewerScope = fixture.Scope(Reviewer);
+        var inbox = reviewerScope.ServiceProvider.GetRequiredService<ApprovalInboxService>();
+        var assignment = Assert.Single((await inbox.ListAsync(history: false, 0, 25, default)).Items);
+        Assert.Equal(approved, assignment.RequestId);
+        Assert.Equal("System Administrator", (await inbox.GetAsync(Company.DefaultId, approved, default)).Applicant.Name);
         var approvalTask = Assert.Single((await fixture.StateAsync(approved)).Levels[0].Tasks);
         await fixture.ActAsync(Reviewer, approved, approvalTask.TaskId);
+        Assert.Empty((await inbox.ListAsync(history: false, 0, 25, default)).Items);
+        Assert.Equal(assignment.Id, Assert.Single((await inbox.ListAsync(history: true, 0, 25, default)).Items).Id);
         fixture.Source.LoseNextAcknowledgment();
         Assert.Equal(0, await dispatcher.DispatchAsync(default));
         var awaiting = (await consumer.GetStatusAsync(approvedCycle, default))!;
@@ -64,12 +71,24 @@ public sealed class ApprovalExecutionSqlServerTests
         await fixture.ActAsync(Reviewer, rejected, Assert.Single((await fixture.StateAsync(rejected)).Levels[0].Tasks).TaskId,
             ApprovalDecision.Reject, "Needs an amended timesheet.");
         var retry = rejectedInput with { SubmissionKey = Guid.NewGuid() };
+        fixture.Source.RememberIntent(retry.SourceRecordId, retry.SubmissionKey);
         var retryCycle = Cycle(retry);
         var cancelled = (await consumer.SubmitAsync(retry, default)).Request.RequestId;
         Assert.NotEqual(rejected, cancelled);
         Assert.Equal(ApprovalRequestStatus.Cancelled, (await consumer.CancelAsync(retryCycle, default)).Request.Status);
         Assert.Equal(ApprovalDeliveryStatus.AwaitingConsumer, (await consumer.CancelAsync(retryCycle, default)).DeliveryStatus);
-        Assert.Equal(2, await dispatcher.DispatchAsync(default));
+        var store = scope.ServiceProvider.GetRequiredService<IApprovalOutcomeStore>();
+        var db = scope.ServiceProvider.GetRequiredService<ApprovalsDbContext>();
+        var rejectedEventId = await db.OutboxMessages.Where(item => item.RequestId == rejected).Select(item => item.Id).SingleAsync();
+        var leaseTime = fixture.Clock.GetUtcNow().UtcDateTime;
+        var abandonedLease = await store.TryLeaseAsync(rejectedEventId, leaseTime, leaseTime.AddMinutes(2), default);
+        Assert.NotNull(abandonedLease);
+        Assert.Equal(1, await dispatcher.DispatchAsync(default));
+        Assert.Equal(ApprovalDeliveryStatus.AwaitingConsumer, (await consumer.GetStatusAsync(Cycle(rejectedInput), default))!.DeliveryStatus);
+        fixture.Clock.Advance(TimeSpan.FromMinutes(2));
+        Assert.Equal(1, await dispatcher.DispatchAsync(default));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.CompleteAsync(abandonedLease, fixture.Clock.GetUtcNow().UtcDateTime, default));
         Assert.Equal(ApprovalDeliveryStatus.Applied, (await consumer.GetStatusAsync(Cycle(rejectedInput), default))!.DeliveryStatus);
         Assert.Equal(ApprovalDeliveryStatus.Applied, (await consumer.GetStatusAsync(retryCycle, default))!.DeliveryStatus);
         Assert.Equal(3, await fixture.Source.AppliedCountAsync());
@@ -277,6 +296,7 @@ public sealed class ApprovalExecutionSqlServerTests
             services.AddScoped<ICompanyContext>(sp => sp.GetRequiredService<TestAccess>());
             services.AddScoped<IApprovalExecutionAccess>(sp => sp.GetRequiredService<TestAccess>());
             services.AddScoped<IApprovalAccess>(sp => sp.GetRequiredService<TestAccess>());
+            services.AddScoped<IApprovalInboxAccess>(sp => sp.GetRequiredService<TestAccess>());
             services.AddSingleton<IApprovalSubmissionSource>(source);
             services.AddSingleton<IApprovalOutcomeHandler>(source);
             services.AddSingleton<TimeProvider>(clock);
@@ -307,8 +327,10 @@ public sealed class ApprovalExecutionSqlServerTests
         public ApprovalSubmission Application()
         {
             var id = Guid.NewGuid();
+            var key = Guid.NewGuid();
             Source.Add(id);
-            return new(Company.DefaultId, "OVERTIME", id, Applicant, Guid.NewGuid());
+            Source.RememberIntent(id, key);
+            return new(Company.DefaultId, "OVERTIME", id, Applicant, key);
         }
 
         public async Task<ApprovalSubmissionResult> SubmitAsync(ApprovalSubmission input)
@@ -421,7 +443,7 @@ public sealed class ApprovalExecutionSqlServerTests
         }
     }
 
-    private sealed class TestAccess : ICompanyContext, IApprovalAccess, IApprovalExecutionAccess
+    private sealed class TestAccess : ICompanyContext, IApprovalAccess, IApprovalExecutionAccess, IApprovalInboxAccess
     {
         public Guid? CompanyId { get; set; }
         public Guid EmployeeId { get; set; }
@@ -431,6 +453,8 @@ public sealed class ApprovalExecutionSqlServerTests
         public bool CanWriteCompany(Guid companyId) => companyId == CompanyId;
         ApprovalActor IApprovalAccess.RequireCompany(bool management) => Actor();
         ApprovalExecutionActor IApprovalExecutionAccess.RequireCompany(bool write) => new(Actor(), CanDecide, true, CanCancelAny);
+        ApprovalInboxEmployment[] IApprovalInboxAccess.ReadEmployments(bool singleCompany) =>
+            [new(CompanyId!.Value, EmployeeId, CanDecide)];
         private ApprovalActor Actor() => new(CompanyId!.Value, Guid.NewGuid(),
             EmployeeId == Guid.Empty ? null : EmployeeId, Guid.NewGuid());
     }
@@ -438,10 +462,12 @@ public sealed class ApprovalExecutionSqlServerTests
     private sealed class TestSource(string connection) : IApprovalSubmissionSource, IApprovalOutcomeHandler
     {
         private readonly ConcurrentDictionary<Guid, bool> records = new();
+        private readonly ConcurrentDictionary<(Guid Source, Guid Key), byte> intents = new();
         private int loseAcknowledgment;
         public string ApplicationTypeCode => "OVERTIME";
 
         public void Add(Guid id) => records.TryAdd(id, true);
+        public void RememberIntent(Guid source, Guid key) => intents.TryAdd((source, key), 0);
         public void SetCanSubmit(Guid id, bool ready) => records[id] = ready;
 
         public Task<ApprovalSourceRecord?> FindAuthorizedAsync(Guid companyId, Guid sourceRecordId, CancellationToken ct) =>
@@ -454,7 +480,7 @@ public sealed class ApprovalExecutionSqlServerTests
         public async Task ApplyAsync(ApprovalOutcomeV1 outcome, CancellationToken ct)
         {
             if (outcome.CompanyId != Company.DefaultId || outcome.ApplicantEmployeeId != Applicant ||
-                outcome.ApplicationTypeCode != ApplicationTypeCode || !records.ContainsKey(outcome.SourceRecordId))
+                outcome.ApplicationTypeCode != ApplicationTypeCode || !intents.ContainsKey((outcome.SourceRecordId, outcome.SubmissionKey)))
                 throw new InvalidOperationException("Unknown consumer application.");
             await using var db = new SqlConnection(connection);
             await db.OpenAsync(ct);

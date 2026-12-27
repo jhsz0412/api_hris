@@ -201,6 +201,8 @@ See [Approvals consumer integration](docs/APPROVALS_INTEGRATION.md) for submissi
 
 See [Approval Workflows and My Approval Inbox](docs/APPROVALS_INBOX.md) for portal routes, assignment visibility, and decision permissions.
 
+See the [Approvals verification and handoff](docs/APPROVALS_HANDOFF.md) for the test coverage, first consumer example and Windows CMD verification commands.
+
 ### Identity and access
 
 - Use Swagger to POST `/api/users/login` with `username` and `password`. Paste the returned access token into **Authorize**. Never share tokens. Login is limited to 20 attempts per IP per minute. Five consecutive incorrect passwords lock the account for 15 minutes and invalidate its sessions. This is separate from administrative deactivation. Accounts marked MustChangePassword have no permission grants until the password changes.
