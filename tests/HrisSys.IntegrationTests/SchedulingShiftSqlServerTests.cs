@@ -23,6 +23,7 @@ public sealed class SchedulingShiftSqlServerTests
         var services = new ServiceCollection();
         services.AddOrganizationInfrastructure(config);
         services.AddSchedulingInfrastructure(config);
+        services.AddSingleton(TimeProvider.System);
         services.AddScoped<TestScope>();
         services.AddScoped<ICompanyContext>(sp => sp.GetRequiredService<TestScope>());
         services.AddScoped<ISchedulingAccess>(sp => sp.GetRequiredService<TestScope>());
@@ -68,9 +69,38 @@ public sealed class SchedulingShiftSqlServerTests
             Assert.Equal(2, revised.Version);
             Assert.Equal(updated.RevisionId, (await database.Patterns.Include(row => row.Days).SingleAsync(row => row.Id == pattern.RevisionId)).Days[0].ShiftRevisionId);
 
+            var schedules = sp.GetRequiredService<EmployeeScheduleService>();
+            var employee = OrganizationSeeder.DefaultEmployeeId;
+            var targets = await schedules.PreviewTargetsAsync(new(null, OrganizationSeeder.AdminDepartmentId), default);
+            Assert.Equal(employee, Assert.Single(targets).Id);
+            var assignment = new ScheduleAssignmentInput([employee], revised.RevisionId, anchor, anchor, anchor.AddDays(1), null);
+            await schedules.SaveAsync(null, assignment, default);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => schedules.SaveAsync(null, assignment, default));
+            var publish = new SchedulePublishInput([employee], anchor, anchor.AddDays(1));
+            var plan = await schedules.PublishAsync(publish, true, default);
+            Assert.Empty(plan.Errors);
+            Assert.All(plan.Days, day => Assert.False(day.IsPublished));
+            Assert.Equal(2, (await schedules.PublishAsync(publish, false, default)).Created);
+            Assert.Equal(0, (await schedules.PublishAsync(publish, false, default)).Created);
+            var calendar = sp.GetRequiredService<IEmployeeScheduleCalendar>();
+            var days = await calendar.ReadAsync(Company.DefaultId, employee, anchor, anchor.AddDays(2), default);
+            Assert.Equal(new[] { ScheduleDayStatus.Working, ScheduleDayStatus.Rest, ScheduleDayStatus.Missing }, days.Select(day => day.Status));
+            Assert.Equal(latest.RevisionId, days[0].ShiftRevisionId);
+            var longShift = await service.SaveAsync(null, input with { Code = "LONG", StartTime = new(23, 30), EndTime = new(23, 0) }, default);
+            var longPattern = await patterns.SaveAsync(null,
+                new("LONG", "Long rotation", SchedulePatternKind.Rotating, 1, true, [new(1, longShift.RevisionId, false)], null), default);
+            var previous = anchor.AddDays(-1);
+            await schedules.SaveAsync(null, new([employee], longPattern.RevisionId, previous, previous, previous, null), default);
+            var conflict = new SchedulePublishInput([employee], previous, previous);
+            Assert.Contains("overlapping", Assert.Single((await schedules.PublishAsync(conflict, true, default)).Errors));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => schedules.PublishAsync(conflict, false, default));
+
             sp.GetRequiredService<TestScope>().Selected = second.Id;
             Assert.Empty(await service.ListAsync(default));
             Assert.Empty(await patterns.ListAsync(default));
+            Assert.All(await calendar.ReadAsync(second.Id, employee, anchor, anchor.AddDays(1), default),
+                day => Assert.Equal(ScheduleDayStatus.Missing, day.Status));
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => calendar.ReadAsync(Company.DefaultId, employee, anchor, anchor, default));
             await Assert.ThrowsAsync<ArgumentException>(() => patterns.SaveAsync(null, inputPattern, default));
             await Assert.ThrowsAsync<KeyNotFoundException>(() => service.SaveAsync(created.Id, input with { RowVersion = updated.RowVersion }, default));
             Assert.Equal(1, (await service.SaveAsync(null, input, default)).Version);

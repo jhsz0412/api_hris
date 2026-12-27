@@ -14,6 +14,14 @@ A work date is the company-local date on which a shift starts. Dated previews re
 
 Date previews require an anchor for cycle day one and a range of up to 93 days. The cycle repeats in both directions from the anchor. Dated shift previews use the same time-zone rules as Shift Definitions.
 
+## Assignments and publication
+
+Schedule Administration uses `scheduling.schedules.read` and `scheduling.schedules.manage` in the selected company. Preview a department's current employments or an explicit selection. Saving uses the confirmed employment IDs and an immutable pattern revision. Each employment's effective date ranges are inclusive and cannot overlap.
+
+Publish up to 93 days for up to 100 employments at a time. A publication preview is advisory. The write transaction recomputes the preview, checks scheduled intervals against adjacent published dates and creates only missing rows. It preserves earlier published work and rest days. Dates without an effective assignment block the batch. The row stores the company time zone, source revisions, working interval, paid and unpaid breaks, and expected minutes.
+
+**Workspace → My Schedule** uses `scheduling.mine.read` with Own or Organization scope and reads only the signed-in employment in the selected company. Both the page and the `IEmployeeScheduleCalendar` contract distinguish work, rest and missing coverage.
+
 DatabaseSetup applies the additive Scheduling migrations after Leave. Use Windows CMD from the backend checkout for model verification and setup against your intended target.
 
 ```cmd

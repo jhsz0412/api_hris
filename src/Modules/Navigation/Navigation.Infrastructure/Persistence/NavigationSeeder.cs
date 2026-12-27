@@ -30,6 +30,8 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid LeaveAdministrationId = new("9f1a0a10-0212-4a01-8a01-000000000212");
     public static readonly Guid SchedulingShiftsId = new("9f1a0a10-0213-4a01-8a01-000000000213");
     public static readonly Guid SchedulingPatternsId = new("9f1a0a10-0214-4a01-8a01-000000000214");
+    public static readonly Guid SchedulingAdminId = new("9f1a0a10-0215-4a01-8a01-000000000215");
+    public static readonly Guid MyScheduleId = new("9f1a0a10-0110-4a01-8a01-000000000110");
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
@@ -98,6 +100,9 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         EnsureItem(MyLeaveId, "leave.applications", "My Leave", "Prepare leave applications and view their details.",
             workspace.Id, null, "CalendarDays", "/leave/applications", null, MenuType.InternalLink, 90,
             true, true, true, false, false, ["leave.applications.read"]);
+        EnsureItem(MyScheduleId, "scheduling.mine", "My Schedule", "View your published work and rest days.",
+            workspace.Id, null, "CalendarDays", "/scheduling/mine", null, MenuType.InternalLink,
+            100, true, true, true, false, false, ["scheduling.mine.read"]);
 
         var administrationMenu = EnsureItem(AdministrationMenuId, "administration", "Administration",
             "Identity, security and navigation configuration.", administration.Id, null, "Settings2", null, null,
@@ -153,6 +158,9 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             administration.Id, administrationMenu.Id, "CalendarRange", "/scheduling/patterns", null,
             MenuType.InternalLink, 130, true, true, true, false, false, ["scheduling.patterns.read"]);
 
+        EnsureItem(SchedulingAdminId, "scheduling.administration", "Schedule Administration", "Assign and publish company schedules.",
+            administration.Id, administrationMenu.Id, "CalendarRange", "/scheduling/administration", null,
+            MenuType.InternalLink, 140, true, true, true, false, false, ["scheduling.schedules.read"]);
         await db.SaveChangesAsync(ct);
     }
 }

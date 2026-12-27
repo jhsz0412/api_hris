@@ -10,6 +10,9 @@ public static class SchedulingPermissions
     public const string ShiftsManage = "scheduling.shifts.manage";
     public const string PatternsRead = "scheduling.patterns.read";
     public const string PatternsManage = "scheduling.patterns.manage";
+    public const string SchedulesRead = "scheduling.schedules.read";
+    public const string SchedulesManage = "scheduling.schedules.manage";
+    public const string MyScheduleRead = "scheduling.mine.read";
 }
 
 public sealed record SchedulingActor(Guid CompanyId, Guid UserId, Guid? EmployeeId);

@@ -26,7 +26,9 @@ public static class NavigationRouteCatalog
         "/leave/applications",
         "/leave/administration",
         "/scheduling/shifts",
-        "/scheduling/patterns"
+        "/scheduling/patterns",
+        "/scheduling/administration",
+        "/scheduling/mine"
     ];
 
     public static bool IsRegistered(string route) => Routes.Contains(route, StringComparer.Ordinal);

@@ -13,6 +13,8 @@ public static class DependencyInjection
         services.AddScoped<ISchedulingStore, SchedulingStore>();
         services.AddScoped<ShiftService>();
         services.AddScoped<PatternService>();
+        services.AddScoped<EmployeeScheduleService>();
+        services.AddScoped<IEmployeeScheduleCalendar, EmployeeScheduleCalendar>();
         return services;
     }
 }

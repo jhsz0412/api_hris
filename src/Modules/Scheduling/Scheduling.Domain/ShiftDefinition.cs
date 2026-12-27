@@ -2,8 +2,9 @@ namespace Scheduling.Domain;
 
 public sealed record ShiftBreakInput(int StartMinute, int EndMinute, bool IsPaid);
 public sealed record ShiftInterval(DateTimeOffset Start, DateTimeOffset End);
+public sealed record ResolvedBreak(ShiftInterval Interval, bool IsPaid);
 public sealed record ResolvedShift(DateOnly WorkDate, string TimeZoneId, ShiftInterval Interval,
-    IReadOnlyList<ShiftInterval> UnpaidBreaks, int ExpectedMinutes);
+    IReadOnlyList<ShiftInterval> UnpaidBreaks, int ExpectedMinutes, IReadOnlyList<ResolvedBreak> Breaks);
 
 public sealed class ShiftDefinition
 {
@@ -70,10 +71,10 @@ public sealed class ShiftDefinition
         }
         var interval = new ShiftInterval(Convert(start), Convert(start.AddMinutes(DurationMinutes)));
         var resolvedBreaks = Breaks.OrderBy(item => item.StartMinute).Select(item =>
-            (Interval: new ShiftInterval(Convert(start.AddMinutes(item.StartMinute)), Convert(start.AddMinutes(item.EndMinute))), item.IsPaid)).ToArray();
+            new ResolvedBreak(new ShiftInterval(Convert(start.AddMinutes(item.StartMinute)), Convert(start.AddMinutes(item.EndMinute))), item.IsPaid)).ToArray();
         var expected = (interval.End - interval.Start).TotalMinutes -
             resolvedBreaks.Where(item => !item.IsPaid).Sum(item => (item.Interval.End - item.Interval.Start).TotalMinutes);
-        return new(workDate, zone.Id, interval, resolvedBreaks.Where(item => !item.IsPaid).Select(item => item.Interval).ToArray(), (int)expected);
+        return new(workDate, zone.Id, interval, resolvedBreaks.Where(item => !item.IsPaid).Select(item => item.Interval).ToArray(), (int)expected, resolvedBreaks);
     }
 }
 

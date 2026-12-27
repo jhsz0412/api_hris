@@ -14,6 +14,7 @@ public sealed partial class SchedulingDbContext(DbContextOptions<SchedulingDbCon
     {
         model.HasDefaultSchema("Scheduling");
         ConfigurePatterns(model);
+        ConfigureEmployeeSchedules(model);
         model.Entity<SchedulingCompany>().ToTable("Companies", "Organization", table => table.ExcludeFromMigrations());
         model.Entity<ShiftDefinition>(b =>
         {
