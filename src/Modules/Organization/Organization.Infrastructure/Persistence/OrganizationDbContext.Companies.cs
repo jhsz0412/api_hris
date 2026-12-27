@@ -19,7 +19,7 @@ public sealed partial class OrganizationDbContext
         return new SetupScope(() => setupScope = previous);
     }
     private sealed class SetupScope(Action dispose) : IDisposable { public void Dispose() => dispose(); }
-    private Guid? ReadCompanyId => context?.CompanyId is Guid id && context.CanReadCompany(id) ? id : null;
+    private Guid[] ReadCompanyIds => context?.ReadCompanyIds.Where(context.CanReadCompany).Distinct().ToArray() ?? [];
     private readonly HashSet<Guid> transferCompanies = [];
 
     private void ConfigureCompanies(ModelBuilder model)
@@ -30,17 +30,18 @@ public sealed partial class OrganizationDbContext
         company.Property(x => x.LegalName).HasMaxLength(200);
         company.Property(x => x.DisplayName).HasMaxLength(100);
         company.Property(x => x.Address).HasMaxLength(500);
+        company.Property(x => x.LogoUrl).HasMaxLength(300);
         company.Property(x => x.Country).HasMaxLength(2);
         company.Property(x => x.Currency).HasMaxLength(3);
         company.Property(x => x.TimeZone).HasMaxLength(100);
         company.Property(x => x.RowVersion).IsRowVersion();
         company.HasIndex(x => x.NormalizedCode).IsUnique();
-        company.HasQueryFilter(x => IsSetup || x.Id == ReadCompanyId);
+        company.HasQueryFilter(x => IsSetup || ReadCompanyIds.Contains(x.Id));
         model.Entity<Person>().HasQueryFilter(x => IsSetup || Employees.Any(e => e.PersonId == x.Id));
         model.Entity<Employee>().HasOne<Person>().WithMany().HasForeignKey(x => x.PersonId).OnDelete(DeleteBehavior.NoAction);
         model.Entity<EmployeeAssignment>().Property(x => x.IsPrimary).HasDefaultValue(true);
         model.Entity<AuditEntry>().Property<Guid?>("CompanyId");
-        model.Entity<AuditEntry>().HasQueryFilter(x => IsSetup || EF.Property<Guid?>(x, "CompanyId") == ReadCompanyId && ReadCompanyId != null);
+        model.Entity<AuditEntry>().HasQueryFilter(x => IsSetup || EF.Property<Guid?>(x, "CompanyId") != null && ReadCompanyIds.Contains(EF.Property<Guid>(x, "CompanyId")));
 
         var owned = model.Model.GetEntityTypes().Where(t => typeof(ICompanyOwned).IsAssignableFrom(t.ClrType)).ToArray();
         foreach (var type in owned)
@@ -70,7 +71,7 @@ public sealed partial class OrganizationDbContext
     }
 
     private void SetCompanyFilter<T>(ModelBuilder model) where T : class, ICompanyOwned =>
-        model.Entity<T>().HasQueryFilter(x => IsSetup || x.CompanyId == ReadCompanyId);
+        model.Entity<T>().HasQueryFilter(x => IsSetup || ReadCompanyIds.Contains(x.CompanyId));
 
     internal IDisposable AuthorizeTransfer(Guid source, Guid destination)
     {

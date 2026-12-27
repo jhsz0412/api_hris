@@ -9,10 +9,10 @@ public sealed class EmployeeDirectory(OrganizationDbContext db, Identity.Infrast
     public Task<bool> DepartmentExistsAsync(Guid id, CancellationToken ct) =>
         db.Departments.AnyAsync(d => d.Id == id, ct);
 
-    public Task<Guid[]> MatchingEmployeesAsync(Guid? own, Guid? manager, Guid[] departments, CancellationToken ct) =>
+    public Task<Guid[]> MatchingEmployeesAsync(Guid[] own, Guid[] managers, Guid[] departments, CancellationToken ct) =>
         db.Employees.AsNoTracking().Where(e => !e.IsArchived && (
-                (own != null && e.Id == own) ||
-                (manager != null && (e.Id == manager || e.ReportsToEmployeeId == manager)) ||
+                own.Contains(e.Id) ||
+                managers.Contains(e.Id) || (e.ReportsToEmployeeId != null && managers.Contains(e.ReportsToEmployeeId.Value)) ||
                 (departments.Length > 0 && departments.Contains(e.DepartmentId))))
             .Select(e => e.Id).ToArrayAsync(ct);
 

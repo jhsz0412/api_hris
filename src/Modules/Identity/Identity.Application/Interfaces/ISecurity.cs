@@ -39,11 +39,14 @@ public sealed class IdentitySettings
 public sealed class CurrentAccess
 {
     public Guid? CompanyId { get; set; }
+    public Guid? DefaultCompanyId { get; set; }
+    public Guid[] SelectedCompanyIds { get; set; } = [];
     public bool GroupRead { get; set; }
     public bool GroupWrite { get; set; }
     public Guid Id { get; set; }
     public string Username { get; set; } = string.Empty;
     public Guid? EmployeeId { get; set; }
+    public Dictionary<Guid, Guid> EmployeeByCompany { get; set; } = [];
     public Guid? DepartmentId { get; set; }
     public Guid? SessionId { get; set; }
     public string[] Roles { get; set; } = [];
@@ -51,7 +54,11 @@ public sealed class CurrentAccess
     public IReadOnlyList<Grant> Grants { get; set; } = [];
     public DateTime AuthenticatedAtUtc { get; set; }
     public const string HttpContextKey = "Identity.CurrentAccess";
-    public bool HasGlobal(string code) => Grants.Any(g => g.Permission == code && g.ScopeType == ScopeType.Organization);
+    public bool HasGlobal(string code) => SelectedCompanyIds.Length == 0
+        ? Grants.Any(g => g.Permission == code && g.ScopeType == ScopeType.Organization)
+        : SelectedCompanyIds.All(company => Grants.Any(g => g.CompanyId == company && g.Permission == code && g.ScopeType == ScopeType.Organization));
+    public bool HasPermissionForEverySelectedCompany(string code) => SelectedCompanyIds.Length > 0 &&
+        SelectedCompanyIds.All(company => Grants.Any(g => g.CompanyId == company && g.Permission == code));
 
     public Task<Guid[]?> UserFilterAsync(IEmployeeDirectory employees, CancellationToken ct) =>
         UserFilterAsync("identity.users.read", employees, ct);
@@ -60,11 +67,13 @@ public sealed class CurrentAccess
     {
         if (HasGlobal(code)) return null;
         var allowed = Grants.Where(g => g.Permission == code).ToList();
-        var own = allowed.Any(g => g.ScopeType == ScopeType.Own) ? EmployeeId : null;
-        var team = allowed.Any(g => g.ScopeType == ScopeType.Team) ? EmployeeId : null;
+        var ownCompanies = allowed.Where(g => g.ScopeType == ScopeType.Own).Select(g => g.CompanyId).ToHashSet();
+        var teamCompanies = allowed.Where(g => g.ScopeType == ScopeType.Team).Select(g => g.CompanyId).ToHashSet();
+        var own = EmployeeByCompany.Where(pair => ownCompanies.Contains(pair.Key)).Select(pair => pair.Value).ToArray();
+        var team = EmployeeByCompany.Where(pair => teamCompanies.Contains(pair.Key)).Select(pair => pair.Value).ToArray();
         var departments = allowed.Where(g => g.ScopeType == ScopeType.Department && g.DepartmentId.HasValue)
             .Select(g => g.DepartmentId!.Value).Distinct().ToArray();
-        if (own == null && team == null && departments.Length == 0) return [];
+        if (own.Length == 0 && team.Length == 0 && departments.Length == 0) return [];
         return await employees.MatchingEmployeesAsync(own, team, departments, ct);
     }
 }

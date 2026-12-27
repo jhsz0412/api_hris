@@ -13,6 +13,8 @@ namespace HrisSys.Api.Authorization;
 public sealed class CompanyAccess(CurrentAccess current) : ICompanyContext
 {
     public Guid? CompanyId => current.CompanyId;
+    public IReadOnlyCollection<Guid> ReadCompanyIds => current.SelectedCompanyIds;
+    public bool RequiresExplicitWriteCompany => current.SelectedCompanyIds.Length > 1;
     public HashSet<Guid> Memberships { get; } = [];
     private IReadOnlyList<Grant> allGrants = [];
     public bool CanReadCompany(Guid id) => !current.MustChangePassword && (current.GroupRead || Memberships.Contains(id));
@@ -33,48 +35,87 @@ public sealed class CompanyAccess(CurrentAccess current) : ICompanyContext
         var activeCompanies = organization is null ? [] : await organization.Companies.IgnoreQueryFilters()
             .Where(c => c.IsActive).Select(c => c.Id).ToArrayAsync(ct);
         foreach (var membership in memberships.Where(m => activeCompanies.Contains(m.CompanyId))) Memberships.Add(membership.CompanyId);
+        var authenticatedEmployeeId = current.EmployeeId;
         // Oversight is explicitly granted, and its source membership must still be active.
         current.GroupRead = current.Grants.Any(g => g.Permission == CompanySecurity.GroupRead &&
             g.ScopeType == ScopeType.Organization && Memberships.Contains(g.CompanyId));
         current.GroupWrite = current.Grants.Any(g => g.Permission == CompanySecurity.GroupWrite &&
             g.ScopeType == ScopeType.Organization && Memberships.Contains(g.CompanyId));
-        var selected = http.Request.Headers["X-Company-Id"];
-        if (selected.Count == 1 && Guid.TryParse(selected[0], out var id) &&
-            (CanReadCompany(id) || CanWriteCompany(id)) && organization is not null &&
-            await organization.Companies.IgnoreQueryFilters().AnyAsync(c => c.Id == id && c.IsActive, ct))
+        var isRead = HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method);
+        var explicitHeader = http.Request.Headers["X-Company-Id"];
+        var explicitCompany = explicitHeader.Count == 1 && Guid.TryParse(explicitHeader[0], out var explicitId)
+            ? explicitId : (Guid?)null;
+        var selectedHeader = http.Request.Headers["X-Company-Ids"];
+        var selected = selectedHeader.Count > 0
+            ? selectedHeader.SelectMany(value => (value ?? string.Empty).Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+                .Select(value => Guid.TryParse(value, out var parsed) ? parsed : Guid.Empty).ToArray()
+            : explicitCompany is Guid legacy ? [legacy] : [];
+        var validSelection = selected.Length is > 0 and <= 100 && selected.All(id => id != Guid.Empty) && selected.Distinct().Count() == selected.Length &&
+            selected.All(id => (CanReadCompany(id) || CanWriteCompany(id)) && activeCompanies.Contains(id));
+        if (!validSelection) selected = [];
+        if (!isRead)
         {
-            current.CompanyId = id;
-            http.Items["CompanyId"] = id;
+            // Mutations always execute in one explicitly named, authorized company.
+            if (explicitCompany is not Guid writeCompany || !CanWriteCompany(writeCompany) || !activeCompanies.Contains(writeCompany) ||
+                selected.Length > 1 || selected.Length == 1 && selected[0] != writeCompany)
+                selected = [];
+            else selected = [writeCompany];
         }
-        current.Grants = current.Grants.Where(g => g.CompanyId == current.CompanyId && Memberships.Contains(g.CompanyId)).ToArray();
-        if (current.GroupRead) current.Grants = [.. current.Grants, new(CompanySecurity.GroupRead, ScopeType.Organization, null)];
-        if (current.GroupWrite) current.Grants = [.. current.Grants, new(CompanySecurity.GroupWrite, ScopeType.Organization, null)];
+        current.SelectedCompanyIds = selected;
+        var membershipEmployeeByCompany = memberships.Where(m => activeCompanies.Contains(m.CompanyId) && m.EmployeeId.HasValue)
+            .ToDictionary(m => m.CompanyId, m => m.EmployeeId!.Value);
+        current.EmployeeByCompany = membershipEmployeeByCompany.Where(pair => selected.Contains(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value);
+        var activeDepartments = new Dictionary<Guid, Guid>();
+        current.DefaultCompanyId = null;
+        if (organization is not null && membershipEmployeeByCompany.Count > 0)
+        {
+            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var employeeIds = membershipEmployeeByCompany.Values.ToArray();
+            var membershipCompanies = membershipEmployeeByCompany.Keys.ToArray();
+            var activeEmployees = (await (from e in organization.Employees.IgnoreQueryFilters()
+                join status in organization.EmploymentStatuses.IgnoreQueryFilters() on e.EmploymentStatusId equals status.Id
+                where employeeIds.Contains(e.Id) && membershipCompanies.Contains(e.CompanyId) && !e.IsArchived && status.AllowsAccess && e.CurrentEmploymentStartDate <= today &&
+                    (e.SeparationDate == null || e.SeparationDate >= today)
+                select new { e.CompanyId, e.Id, e.DepartmentId }).ToArrayAsync(ct))
+                .Where(employee => membershipEmployeeByCompany.TryGetValue(employee.CompanyId, out var assignedEmployeeId) &&
+                    assignedEmployeeId == employee.Id).ToArray();
+            var defaultEmployment = authenticatedEmployeeId is Guid linkedEmployee
+                ? activeEmployees.FirstOrDefault(employee => employee.Id == linkedEmployee)
+                : null;
+            current.DefaultCompanyId = defaultEmployment?.CompanyId ?? activeEmployees
+                .OrderBy(employee => employee.CompanyId).Select(employee => (Guid?)employee.CompanyId).FirstOrDefault();
+            if (current.EmployeeByCompany.Keys.Any(company => activeEmployees.All(employee => employee.CompanyId != company)))
+                selected = [];
+            else
+            {
+                var selectedEmployees = activeEmployees.Where(employee => selected.Contains(employee.CompanyId)).ToArray();
+                current.EmployeeByCompany = selectedEmployees.ToDictionary(employee => employee.CompanyId, employee => employee.Id);
+                activeDepartments = selectedEmployees.ToDictionary(employee => employee.CompanyId, employee => employee.DepartmentId);
+            }
+        }
+        current.SelectedCompanyIds = selected;
+        current.EmployeeByCompany = current.EmployeeByCompany.Where(pair => selected.Contains(pair.Key))
+            .ToDictionary(pair => pair.Key, pair => pair.Value);
+        current.CompanyId = explicitCompany is Guid explicitIdValue && selected.Contains(explicitIdValue)
+            ? explicitIdValue : selected.FirstOrDefault() is var first && first != Guid.Empty ? first : null;
+        if (current.CompanyId is Guid selectedCompany) http.Items["CompanyId"] = selectedCompany;
+        else http.Items.Remove("CompanyId");
+        current.Grants = current.Grants.Where(g => selected.Contains(g.CompanyId) && Memberships.Contains(g.CompanyId)).ToArray();
+        if (current.GroupRead) current.Grants = [.. current.Grants, .. selected.Select(company => new Grant(CompanySecurity.GroupRead, ScopeType.Organization, null) { CompanyId = company })];
+        if (current.GroupWrite) current.Grants = [.. current.Grants, .. selected.Select(company => new Grant(CompanySecurity.GroupWrite, ScopeType.Organization, null) { CompanyId = company })];
         // Only explicit group oversight expands into the known system read/write permission sets.
         var oversight = AdministrationService.InitialPermissions.Where(code =>
             current.GroupRead && (code.EndsWith(".read", StringComparison.Ordinal) || code == "employees.private") ||
             current.GroupWrite && code.EndsWith(".manage", StringComparison.Ordinal));
-        current.Grants = [.. current.Grants, .. oversight.Select(code => new Grant(code, ScopeType.Organization, null)
-            { CompanyId = current.CompanyId ?? Guid.Empty })];
-        current.Roles = current.CompanyId is Guid company
-            ? await db.UserRoles.Where(a => a.UserId == current.Id && a.CompanyId == company && a.Role.IsActive && a.Scopes.Any())
+        current.Grants = [.. current.Grants, .. selected.SelectMany(company => oversight.Select(code => new Grant(code, ScopeType.Organization, null)
+            { CompanyId = company }))];
+        current.Roles = selected.Length > 0
+            ? await db.UserRoles.Where(a => a.UserId == current.Id && selected.Contains(a.CompanyId) && a.Role.IsActive && a.Scopes.Any())
                 .Select(a => a.Role.Name).Distinct().ToArrayAsync(ct) : [];
-        current.EmployeeId = memberships.SingleOrDefault(m => m.CompanyId == current.CompanyId)?.EmployeeId;
-        current.DepartmentId = null;
-        if (current.EmployeeId is Guid employee && organization is not null)
-        {
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
-            current.DepartmentId = await (from e in organization.Employees
-                join status in organization.EmploymentStatuses on e.EmploymentStatusId equals status.Id
-                where e.Id == employee && !e.IsArchived && status.AllowsAccess && e.CurrentEmploymentStartDate <= today &&
-                    (e.SeparationDate == null || e.SeparationDate >= today)
-                select (Guid?)e.DepartmentId).SingleOrDefaultAsync(ct);
-            if (current.DepartmentId is null)
-            {
-                current.CompanyId = null; current.Grants = []; current.Roles = [];
-                http.Items.Remove("CompanyId");
-            }
-        }
-        if (current.DepartmentId is null) current.EmployeeId = null;
+        current.EmployeeId = current.CompanyId is Guid primary && current.EmployeeByCompany.TryGetValue(primary, out var employee) ? employee : null;
+        current.DepartmentId = current.CompanyId is Guid departmentCompany && activeDepartments.TryGetValue(departmentCompany, out var department)
+            ? department : null;
     }
 
     public static async Task GuardAsync(HttpContext http, RequestDelegate next)
@@ -86,15 +127,17 @@ public sealed class CompanyAccess(CurrentAccess current) : ICompanyContext
             "/api/users/change-password" or "/api/users/sessions" or "/api/companies/available" ||
             path.StartsWith("/api/users/sessions/") || path is "/api/mfa/remove" or "/api/mfa/recovery-codes/regenerate";
         var access = http.RequestServices.GetRequiredService<CurrentAccess>();
+        var readRequest = HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method);
         if (!bootstrap && access.CompanyId is null)
         { http.Response.StatusCode = 403; return; }
+        if (!bootstrap && !readRequest && access.SelectedCompanyIds.Length != 1)
+        { http.Response.StatusCode = 400; return; }
         // These endpoints mutate/read identities shared by every company.
         var global = !bootstrap && (path.StartsWith("/api/service-accounts") || (path.StartsWith("/api/permissions") && !HttpMethods.IsGet(http.Request.Method)) ||
             path.StartsWith("/api/identity/audit") || path.StartsWith("/api/sso/providers") || path.Contains("/provision/") || path.StartsWith("/api/mfa/admin") ||
             (path.StartsWith("/api/users/") && !path.EndsWith("/roles") && !HttpMethods.IsGet(http.Request.Method)) ||
             (path == "/api/users" && !HttpMethods.IsGet(http.Request.Method)) || path.Contains("/sessions"));
-        var read = HttpMethods.IsGet(http.Request.Method) || HttpMethods.IsHead(http.Request.Method);
-        if (global && !(read ? access.GroupRead : access.GroupWrite))
+        if (global && !(readRequest ? access.GroupRead : access.GroupWrite))
         { http.Response.StatusCode = 403; return; }
         await next(http);
     }

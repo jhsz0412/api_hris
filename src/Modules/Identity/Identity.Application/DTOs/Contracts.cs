@@ -58,6 +58,8 @@ public sealed record Grant(string Permission, ScopeType ScopeType, Guid? Departm
 public sealed record Profile(Guid Id, string Username, string[] Roles, string[] Permissions,
     bool MustChangePassword, Guid? EmployeeId, Guid? DepartmentId)
 {
+    public Guid? DefaultCompanyId { get; init; }
+
     [System.Text.Json.Serialization.JsonIgnore]
     public IReadOnlyList<Grant> Grants { get; init; } = [];
 

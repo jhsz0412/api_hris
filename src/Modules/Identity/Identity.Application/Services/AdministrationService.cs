@@ -54,7 +54,8 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
     public async Task<RoleResponse[]> RolesAsync(CurrentAccess actor, CancellationToken ct)
     {
         Require(actor, "identity.roles.read");
-        return (await repository.RolesAsync(ct)).Where(r => r.CompanyId == actor.CompanyId).Select(Describe).ToArray();
+        var companyIds = actor.SelectedCompanyIds.Length > 0 ? actor.SelectedCompanyIds : actor.CompanyId is Guid company ? [company] : [];
+        return (await repository.RolesAsync(ct)).Where(r => companyIds.Contains(r.CompanyId)).Select(Describe).ToArray();
     }
 
     public async Task<PermissionResponse[]> PermissionsAsync(CurrentAccess actor, CancellationToken ct)

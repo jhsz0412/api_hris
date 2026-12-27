@@ -23,11 +23,12 @@ public sealed class IdentityRepository(IdentityDbContext db, CurrentAccess curre
     public async Task<PageResult<User>> UsersAsync(Guid[]? employeeIds, Guid? id, PageQuery page, CancellationToken ct)
     {
         var query = AccountGraph.AsSplitQuery().AsNoTrackingWithIdentityResolution();
+        var companies = current.SelectedCompanyIds.Length > 0 ? current.SelectedCompanyIds : current.CompanyId is Guid single ? [single] : [];
         query = query.Where(u => db.CompanyMemberships.Any(m => m.PrincipalId == u.Id && !m.IsService &&
-            m.CompanyId == current.CompanyId && m.IsActive));
+            companies.Contains(m.CompanyId) && m.IsActive));
         if (employeeIds is not null)
             query = query.Where(u => db.CompanyMemberships.Any(m => m.PrincipalId == u.Id && !m.IsService &&
-                m.CompanyId == current.CompanyId && m.IsActive && m.EmployeeId.HasValue && employeeIds.Contains(m.EmployeeId.Value)));
+                companies.Contains(m.CompanyId) && m.IsActive && m.EmployeeId.HasValue && employeeIds.Contains(m.EmployeeId.Value)));
         if (id.HasValue) query = query.Where(u => u.Id == id);
         if (!string.IsNullOrWhiteSpace(page.Search))
         {
@@ -37,7 +38,7 @@ public sealed class IdentityRepository(IdentityDbContext db, CurrentAccess curre
         var total = await query.CountAsync(ct);
         var items = await query.OrderBy(u => u.NormalizedUsername).ThenBy(u => u.Id).Skip(page.Offset)
             .Take(page.PageSize).ToArrayAsync(ct);
-        foreach (var user in items) user.Assignments.RemoveAll(a => a.CompanyId != current.CompanyId);
+        foreach (var user in items) user.Assignments.RemoveAll(a => !companies.Contains(a.CompanyId));
         return new(items, total);
     }
 

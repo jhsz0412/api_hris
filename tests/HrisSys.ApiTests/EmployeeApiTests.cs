@@ -12,6 +12,7 @@ using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Organization.Application.DTOs;
+using Organization.Domain.Entities;
 using Organization.Infrastructure.Persistence;
 
 namespace HrisSys.ApiTests;
@@ -156,6 +157,72 @@ public sealed class EmployeeApiTests : WebApplicationFactory<Program>
         var response = await admin.PutAsJsonAsync($"/api/users/{user.Id}/roles",
             new { assignments = new[] { new { roleId, scopes } }, rowVersion = user.RowVersion });
         response.EnsureSuccessStatusCode();
+    }
+
+    [Fact]
+    public async Task MultiCompanyReadScopeCombinesSelectedCompaniesAndRejectsUnauthorizedIds()
+    {
+        using var admin = await StartAsync();
+        var secondCompanyId = Guid.NewGuid();
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
+            using var setup = db.BeginSetupScope();
+            db.Companies.Add(new Company { Id = secondCompanyId, Code = "SECOND", LegalName = "Second Company Ltd.", DisplayName = "Second Company" });
+            var department = new Department { CompanyId = secondCompanyId, Code = "OPS", Name = "Second Company Operations" };
+            department.Validate();
+            db.Departments.Add(department);
+            await db.SaveChangesAsync();
+        }
+
+        using var combined = new HttpRequestMessage(HttpMethod.Get, "/api/organization/departments");
+        combined.Headers.Add("X-Company-Ids", $"{CompanySecurity.DefaultCompanyId},{secondCompanyId}");
+        var combinedResponse = await admin.SendAsync(combined);
+        combinedResponse.EnsureSuccessStatusCode();
+        var departments = (await combinedResponse.Content.ReadFromJsonAsync<DepartmentResponse[]>())!;
+        Assert.Contains(departments, department => department.Name == "Second Company Operations");
+        Assert.Contains(departments, department => department.Name == "Administration");
+
+        using var ambiguousWrite = new HttpRequestMessage(HttpMethod.Post, "/api/organization/departments")
+        {
+            Content = JsonContent.Create(new { code = "AMBIG", name = "Ambiguous target" })
+        };
+        ambiguousWrite.Headers.Add("X-Company-Ids", $"{CompanySecurity.DefaultCompanyId},{secondCompanyId}");
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.SendAsync(ambiguousWrite)).StatusCode);
+
+        using var unauthorized = new HttpRequestMessage(HttpMethod.Get, "/api/organization/departments");
+        unauthorized.Headers.Add("X-Company-Ids", $"{CompanySecurity.DefaultCompanyId},{Guid.NewGuid()}");
+        var rejected = await admin.SendAsync(unauthorized);
+        Assert.Equal(HttpStatusCode.Forbidden, rejected.StatusCode);
+    }
+
+    [Fact]
+    public async Task CompanyLogoUploadReplacementAndRemovalAreAuthenticatedAndValidated()
+    {
+        using var admin = await StartAsync();
+        var company = CompanySecurity.DefaultCompanyId;
+        var png = new byte[] { 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A };
+        using var form = new MultipartFormDataContent();
+        var file = new ByteArrayContent(png);
+        file.Headers.ContentType = new MediaTypeHeaderValue("image/png");
+        form.Add(file, "File", "logo.png");
+        var uploaded = await admin.PutAsync($"/api/companies/{company}/logo", form);
+        Assert.Equal(HttpStatusCode.NoContent, uploaded.StatusCode);
+
+        var response = await admin.GetAsync($"/api/companies/{company}/logo");
+        response.EnsureSuccessStatusCode();
+        Assert.Equal("image/png", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(png, await response.Content.ReadAsByteArrayAsync());
+
+        using var invalidForm = new MultipartFormDataContent();
+        var invalid = new ByteArrayContent("not an image"u8.ToArray());
+        invalidForm.Add(invalid, "File", "logo.png");
+        var rejected = await admin.PutAsync($"/api/companies/{company}/logo", invalidForm);
+        Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+
+        var removed = await admin.DeleteAsync($"/api/companies/{company}/logo");
+        Assert.Equal(HttpStatusCode.NoContent, removed.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/api/companies/{company}/logo")).StatusCode);
     }
 
     [Fact]

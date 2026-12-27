@@ -656,19 +656,18 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
     private static IQueryable<Employee> ApplyEmployeeReadScope(IQueryable<Employee> query, EmployeeReadScope scope)
     {
         if (scope.HasGlobalAccess) return query;
-        var callerId = scope.CallerEmployeeId;
-        var includeOwn = scope.IncludeOwn;
-        var includeTeam = scope.IncludeTeam;
+        var ownEmployeeIds = scope.OwnEmployeeIds.ToArray();
+        var teamEmployeeIds = scope.TeamEmployeeIds.ToArray();
         var departmentIds = scope.DepartmentIds.Distinct().ToArray();
-        if (callerId is null)
+        if (ownEmployeeIds.Length == 0 && teamEmployeeIds.Length == 0)
             return departmentIds.Length == 0
                 ? query.Where(_ => false)
                 : query.Where(e => departmentIds.Contains(e.DepartmentId));
-        var caller = callerId.Value;
-        if (!includeOwn && !includeTeam && departmentIds.Length == 0) return query.Where(_ => false);
+        if (departmentIds.Length == 0 && ownEmployeeIds.Length == 0 && teamEmployeeIds.Length == 0) return query.Where(_ => false);
         return query.Where(e =>
-            (includeOwn && e.Id == caller) ||
-            (includeTeam && (e.Id == caller || e.ReportsToEmployeeId == caller)) ||
+            ownEmployeeIds.Contains(e.Id) ||
+            teamEmployeeIds.Contains(e.Id) ||
+            (e.ReportsToEmployeeId != null && teamEmployeeIds.Contains(e.ReportsToEmployeeId.Value)) ||
             (departmentIds.Length > 0 && departmentIds.Contains(e.DepartmentId)));
     }
 

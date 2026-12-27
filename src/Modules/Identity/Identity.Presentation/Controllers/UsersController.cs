@@ -21,7 +21,7 @@ public sealed class UsersController(AccountService accounts, CurrentAccess calle
     [HttpGet("me")]
     public Profile Current() => new(caller.Id, caller.Username, caller.Roles,
         caller.Grants.Select(x => x.Permission).Distinct().Order().ToArray(), caller.MustChangePassword,
-        caller.EmployeeId, caller.DepartmentId);
+        caller.EmployeeId, caller.DepartmentId) { DefaultCompanyId = caller.DefaultCompanyId };
 
     [HttpPost("logout")]
     public async Task<IActionResult> Logout(CancellationToken ct)
