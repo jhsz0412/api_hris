@@ -1,5 +1,6 @@
 using Approvals.Infrastructure.Persistence;
 using Identity.Application.Interfaces;
+using Leave.Infrastructure.Persistence;
 using Identity.Infrastructure.Persistence;
 using Identity.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
@@ -18,11 +19,14 @@ await using var navigation = new NavigationDbContext(
     new DbContextOptionsBuilder<NavigationDbContext>().UseSqlServer(connection).Options);
 await using var approvals = new ApprovalsDbContext(
     new DbContextOptionsBuilder<ApprovalsDbContext>().UseSqlServer(connection).Options);
+await using var leave = new LeaveDbContext(
+    new DbContextOptionsBuilder<LeaveDbContext>().UseSqlServer(connection).Options);
 Console.WriteLine($"Initializing {identity.Database.GetDbConnection().Database}.");
 await organization.Database.MigrateAsync();
 await identity.Database.MigrateAsync();
 await navigation.Database.MigrateAsync();
 await approvals.Database.MigrateAsync();
+await leave.Database.MigrateAsync();
 await new OrganizationSeeder(organization).SeedAsync();
 var settings = config.GetSection("Identity").Get<IdentitySettings>() ?? new IdentitySettings();
 if (!settings.IsValid()) throw new InvalidOperationException("Invalid Identity settings.");

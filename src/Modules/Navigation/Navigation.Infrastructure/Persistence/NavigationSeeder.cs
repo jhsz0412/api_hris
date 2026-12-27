@@ -22,6 +22,8 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid IdentityAuditId = new("9f1a0a10-0206-4a01-8a01-000000000206");
     public static readonly Guid NavigationMenusId = new("9f1a0a10-0207-4a01-8a01-000000000207");
     public static readonly Guid ApprovalWorkflowsId = new("9f1a0a10-0208-4a01-8a01-000000000208");
+    public static readonly Guid LeavePoliciesId = new("9f1a0a10-0209-4a01-8a01-000000000209");
+    public static readonly Guid LeaveCalendarId = new("9f1a0a10-0210-4a01-8a01-000000000210");
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
@@ -115,6 +117,14 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Configure company approval workflows and preview routing.", administration.Id, administrationMenu.Id,
             "ListTree", "/approvals/workflows", null, MenuType.InternalLink, 70, true, true, true, false, false,
             ["approvals.workflows.read"]);
+        EnsureItem(LeavePoliciesId, "leave.policies", "Leave Types",
+            "Configure company leave policies and employment eligibility.", administration.Id, administrationMenu.Id,
+            "CalendarDays", "/leave/policies", null, MenuType.InternalLink, 80, true, true, true, false, false,
+            ["leave.policies.read"]);
+        EnsureItem(LeaveCalendarId, "leave.calendar", "Working Calendar",
+            "Configure company workweeks and holiday calendars.", administration.Id, administrationMenu.Id,
+            "CalendarRange", "/leave/calendar", null, MenuType.InternalLink, 90, true, true, true, false, false,
+            ["leave.calendar.read"]);
 
         await db.SaveChangesAsync(ct);
     }

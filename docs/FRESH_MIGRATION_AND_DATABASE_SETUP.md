@@ -18,13 +18,14 @@ dotnet ef migrations script --idempotent --context OrganizationDbContext -p src\
 dotnet ef migrations script --idempotent --context IdentityDbContext -p src\Modules\Identity\Identity.Infrastructure -s src\HrisSys.Api -o artifacts\identity-upgrade.sql
 dotnet ef migrations script --idempotent --context NavigationDbContext -p src\Modules\Navigation\Navigation.Infrastructure -s src\HrisSys.Api -o artifacts\navigation-upgrade.sql
 dotnet ef migrations script --idempotent --context ApprovalsDbContext -p src\Modules\Approvals\Approvals.Infrastructure -s src\HrisSys.Api -o artifacts\approvals-upgrade.sql
+dotnet ef migrations script --idempotent --context LeaveDbContext -p src\Modules\Leave\Leave.Infrastructure -s src\HrisSys.Api -o artifacts\leave-upgrade.sql
 ```
 
-Generating scripts for review requires no target database connection. Organization precedes Identity and Approvals because both reference Organization employment records. Navigation follows Identity.
+Generating scripts for review requires no target database connection. Organization precedes Identity, Approvals and Leave because those contexts reference Organization employment records. Navigation follows Identity.
 
 ## Migration inventory and dependency order
 
-Keep each migration in its owning Infrastructure project. Setup applies Organization, Identity, Navigation and Approvals in that order.
+Keep each migration in its owning Infrastructure project. Setup applies Organization, Identity, Navigation, Approvals and Leave in that order.
 
 | Context | Migration sequence |
 | --- | --- |
@@ -32,8 +33,11 @@ Keep each migration in its owning Infrastructure project. Setup applies Organiza
 | Identity | `20261224033144_InitialIdentity`, `20261225065426_AddAuditRetentionPolicy`, `20261226103057_AddCompanyAccess`, `20261226153144_EnforceCompanyRoleReferences` |
 | Navigation | `20261224053220_InitialNavigation` |
 | Approvals | `20261227140901_InitialApprovals`, `20261227143246_AddWorkflowManagement`, `20261227145403_AddApprovalExecution`, `20261227150711_AddApprovalOutcomeDelivery` |
+| Leave | `20261227161516_InitialLeave` |
 
 `InitialApprovals` creates the Approvals schema and seeds four application types. `AddWorkflowManagement` adds stable workflow keys for revisions and archive state. `AddApprovalExecution` permits cancellation in the request and outbox constraints. `AddApprovalOutcomeDelivery` adds retry scheduling and expiring leases for the outbox. DatabaseSetup also registers the Approvals permissions and menu. See [the consumer integration contract](APPROVALS_INTEGRATION.md).
+
+`InitialLeave` creates the `Leave` schema with leave types, employment-type eligibility overrides, company workweeks, holidays and audit logs. It references Organization employment types by `(CompanyId, EmploymentTypeId)` and must run after Organization. DatabaseSetup also registers the Leave permissions and menu items. See [leave management](LEAVE_MANAGEMENT.md).
 
 `AddCompanyAccess` backfills existing users and service accounts into the default company, adds company ownership to role and service permission records, and creates company memberships. `EnforceCompanyRoleReferences` makes user-role references company-consistent. `AddCompanyOwnershipAndSharedPersons` adds company ownership to Organization records and shared person identities. `AddCompanyLogoUrl` adds nullable logo storage metadata only; logo bytes use the private file storage configured by `Documents:StoragePath`. The migrations are additive and retain existing IDs. Do not rename, delete or rewrite migrations already applied to a database.
 
@@ -77,6 +81,7 @@ dotnet ef migrations has-pending-model-changes --context OrganizationDbContext -
 dotnet ef migrations has-pending-model-changes --context IdentityDbContext -p src\Modules\Identity\Identity.Infrastructure -s src\HrisSys.Api
 dotnet ef migrations has-pending-model-changes --context NavigationDbContext -p src\Modules\Navigation\Navigation.Infrastructure -s src\HrisSys.Api
 dotnet ef migrations has-pending-model-changes --context ApprovalsDbContext -p src\Modules\Approvals\Approvals.Infrastructure -s src\HrisSys.Api
+dotnet ef migrations has-pending-model-changes --context LeaveDbContext -p src\Modules\Leave\Leave.Infrastructure -s src\HrisSys.Api
 dotnet test HrisSys.slnx -c Release --no-build --filter "Category!=SqlServer"
 ```
 

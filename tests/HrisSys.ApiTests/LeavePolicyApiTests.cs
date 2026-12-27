@@ -1,0 +1,372 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Identity.Application.DTOs;
+using Identity.Application.Services;
+using Identity.Domain.Entities;
+using Identity.Infrastructure.Persistence;
+using Identity.Infrastructure.Security;
+using Leave.Application;
+using Leave.Domain;
+using Leave.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Organization.Domain.Entities;
+using Organization.Infrastructure.Persistence;
+
+namespace HrisSys.ApiTests;
+
+public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
+{
+    private const string Types = "/api/leave/types";
+    private const string CalendarRoute = "/api/leave/calendar";
+    private readonly string database = Guid.NewGuid().ToString();
+    private readonly string password = Guid.NewGuid().ToString();
+    private static readonly DateTime Now = new(2026, 12, 28, 2, 0, 0, DateTimeKind.Utc);
+    private static readonly DateOnly Today = new(2026, 12, 28);
+
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
+        builder.UseEnvironment("Development");
+        builder.UseSetting("Jwt:SecretKey", Guid.NewGuid().ToString());
+        builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<IDbContextOptionsConfiguration<OrganizationDbContext>>();
+            services.AddDbContext<OrganizationDbContext>(o => o.UseInMemoryDatabase(database + "-organization"));
+            services.RemoveAll<IDbContextOptionsConfiguration<IdentityDbContext>>();
+            services.AddDbContext<IdentityDbContext>(o => o.UseInMemoryDatabase(database + "-identity"));
+            services.RemoveAll<IDbContextOptionsConfiguration<LeaveDbContext>>();
+            services.AddDbContext<LeaveDbContext>(o => o.UseInMemoryDatabase(database + "-leave"));
+            services.RemoveAll<TimeProvider>();
+            services.AddSingleton<TimeProvider>(new FixedClock());
+        });
+    }
+
+    [Fact]
+    public async Task PolicyTypesAreValidatedAuditedAndCompanyScoped()
+    {
+        var (admin, otherCompany, otherEmploymentType) = await StartAsync();
+        using var client = admin;
+        Assert.Empty((await client.GetFromJsonAsync<LeaveTypeResponse[]>(Types))!);
+        var options = await client.GetFromJsonAsync<LeavePolicyOptions>(Types + "/options");
+        Assert.NotNull(options);
+        Assert.Equal(Today, options.LocalToday);
+        Assert.Equal("Asia/Manila", options.TimeZoneId);
+        Assert.Equal(6, options.EmploymentTypes.Length);
+
+        var input = TypeInput("vac", "Vacation Leave", minimumNoticeDays: 2, maximumDays: 5m,
+            eligibility: [new LeaveTypeEligibilityInput(OrganizationSeeder.PermanentTypeId, false)]);
+        var created = await ReadAsync<LeaveTypeResponse>(await client.PostAsJsonAsync(Types, input));
+        Assert.Equal("vac", created.Code);
+        var eligibility = Assert.Single(created.Eligibility);
+        Assert.Equal(OrganizationSeeder.PermanentTypeId, eligibility.EmploymentTypeId);
+        Assert.False(eligibility.IsEligible);
+
+        Assert.Equal(HttpStatusCode.Conflict,
+            (await client.PostAsJsonAsync(Types, TypeInput("VAC", "Duplicate"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Types,
+            TypeInput("bad code", "Bad"))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Types,
+            TypeInput("BADMAX", "Bad max", maximumDays: 1.234m))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Types,
+            TypeInput("BADTYPE", "Bad type", eligibility:
+                [new LeaveTypeEligibilityInput(otherEmploymentType, true)]))).StatusCode);
+
+        var listed = Assert.Single((await client.GetFromJsonAsync<LeaveTypeResponse[]>(Types))!);
+        Assert.Equal(created.Id, listed.Id);
+
+        var staleUpdate = await client.PutAsJsonAsync(Types + "/" + created.Id,
+            input with { Name = "Stale", RowVersion = [1] });
+        Assert.Equal(HttpStatusCode.Conflict, staleUpdate.StatusCode);
+        var updated = await ReadAsync<LeaveTypeResponse>(await client.PutAsJsonAsync(Types + "/" + created.Id,
+            input with { Name = "Annual Leave", RequiresAttachment = true, RowVersion = listed.RowVersion,
+                Eligibility = [new LeaveTypeEligibilityInput(OrganizationSeeder.ContractualTypeId, true)] }));
+        Assert.Equal("Annual Leave", updated.Name);
+        Assert.True(updated.RequiresAttachment);
+        Assert.Equal(OrganizationSeeder.ContractualTypeId, Assert.Single(updated.Eligibility).EmploymentTypeId);
+
+        var staleStatus = await client.PutAsJsonAsync(Types + "/" + created.Id + "/status",
+            new LeaveTypeStatusInput(false, [1]));
+        Assert.Equal(HttpStatusCode.Conflict, staleStatus.StatusCode);
+        var disabled = await ReadAsync<LeaveTypeResponse>(await client.PutAsJsonAsync(
+            Types + "/" + created.Id + "/status", new LeaveTypeStatusInput(false, updated.RowVersion)));
+        Assert.False(disabled.IsActive);
+
+        Select(client, otherCompany);
+        Assert.Empty((await client.GetFromJsonAsync<LeaveTypeResponse[]>(Types))!);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(Types + "/" + created.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync(Types + "/" + created.Id,
+            input with { DefaultEligible = false, Eligibility = null })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PutAsJsonAsync(Types + "/" + created.Id + "/status",
+            new LeaveTypeStatusInput(true, disabled.RowVersion))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await client.PostAsJsonAsync(Types + "/" + created.Id + "/preview",
+                new LeavePreviewInput(Today.AddDays(7), Today.AddDays(8), null, null))).StatusCode);
+
+        var companyBType = await ReadAsync<LeaveTypeResponse>(await client.PostAsJsonAsync(Types,
+            TypeInput("vac", "Company B Vacation",
+                eligibility: [new LeaveTypeEligibilityInput(otherEmploymentType, true)])));
+        Assert.Equal("Company B Vacation", companyBType.Name);
+        var companyBList = Assert.Single((await client.GetFromJsonAsync<LeaveTypeResponse[]>(Types))!);
+        Assert.Equal(companyBType.Id, companyBList.Id);
+
+        Select(client, Company.DefaultId);
+        var companyAList = Assert.Single((await client.GetFromJsonAsync<LeaveTypeResponse[]>(Types))!);
+        Assert.Equal(created.Id, companyAList.Id);
+
+        await using var inspect = Services.CreateAsyncScope();
+        var leaveDb = inspect.ServiceProvider.GetRequiredService<LeaveDbContext>();
+        Assert.Equal(2, await leaveDb.LeaveTypes.CountAsync());
+        Assert.True(await leaveDb.AuditLogs.AnyAsync());
+    }
+
+    [Fact]
+    public async Task CalendarAndPreviewEnforceWorkingDaysHolidaysHalfDaysAndEligibility()
+    {
+        var (admin, otherCompany, otherEmploymentType) = await StartAsync();
+        using var client = admin;
+        var type = await ReadAsync<LeaveTypeResponse>(await client.PostAsJsonAsync(Types,
+            TypeInput("ANNUAL", "Annual Leave", minimumNoticeDays: 2, maximumDays: 5m,
+                eligibility: [new LeaveTypeEligibilityInput(OrganizationSeeder.PermanentTypeId, false)])));
+
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(Types + "/" + type.Id + "/preview",
+            new LeavePreviewInput(new DateOnly(2027, 1, 4), new DateOnly(2027, 1, 4), null, null))).StatusCode);
+
+        var emptyCalendar = await client.GetFromJsonAsync<LeaveCalendarResponse>(CalendarRoute);
+        Assert.NotNull(emptyCalendar);
+        Assert.Null(emptyCalendar.Workweek);
+        Assert.Equal(Today, emptyCalendar.LocalToday);
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(CalendarRoute + "/workweek",
+            new LeaveWorkweekInput(false, false, false, false, false, false, false, null))).StatusCode);
+        var workweek = await ReadAsync<LeaveWorkweekResponse>(await client.PutAsJsonAsync(
+            CalendarRoute + "/workweek",
+            new LeaveWorkweekInput(true, true, true, true, true, false, false, null)));
+        Assert.True(workweek.Friday);
+        Assert.False(workweek.Sunday);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync(CalendarRoute + "/workweek",
+            new LeaveWorkweekInput(true, true, true, true, true, false, false, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(CalendarRoute + "/workweek",
+            new LeaveWorkweekInput(true, true, true, true, true, false, false, [1]))).StatusCode);
+        var updatedWeek = await ReadAsync<LeaveWorkweekResponse>(await client.PutAsJsonAsync(
+            CalendarRoute + "/workweek",
+            new LeaveWorkweekInput(true, true, true, true, true, true, false, workweek.RowVersion)));
+        Assert.True(updatedWeek.Saturday);
+
+        var holiday = await ReadAsync<LeaveHolidayResponse>(await client.PostAsJsonAsync(
+            CalendarRoute + "/holidays", new LeaveHolidayInput(new DateOnly(2027, 1, 6), " Holiday ", null)));
+        Assert.Equal("Holiday", holiday.Name);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(CalendarRoute + "/holidays",
+            new LeaveHolidayInput(new DateOnly(2027, 1, 6), "Duplicate", null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(CalendarRoute + "/holidays",
+            new LeaveHolidayInput(new DateOnly(2027, 1, 7), " ", null))).StatusCode);
+
+        var previewRoute = Types + "/" + type.Id + "/preview";
+        var fullWeek = await ReadAsync<LeavePreviewResult>(await client.PostAsJsonAsync(previewRoute,
+            new LeavePreviewInput(new DateOnly(2027, 1, 4), new DateOnly(2027, 1, 10), null, null)));
+        Assert.Equal(5m, fullWeek.TotalDays);
+        Assert.Equal(new[] { new DateOnly(2027, 1, 6) }, fullWeek.HolidaysInRange);
+        Assert.Equal(5, fullWeek.WorkingDaysInRange);
+        Assert.Equal(Today.AddDays(2), fullWeek.EarliestStartDate);
+        Assert.Null(fullWeek.IsEligibleForEmploymentType);
+
+        var split = await ReadAsync<LeavePreviewResult>(await client.PostAsJsonAsync(previewRoute,
+            new LeavePreviewInput(new DateOnly(2027, 1, 4), new DateOnly(2027, 1, 5),
+                [new(new DateOnly(2027, 1, 4), LeaveDayPortion.Full),
+                    new(new DateOnly(2027, 1, 5), LeaveDayPortion.Half)], null)));
+        Assert.Equal(1.5m, split.TotalDays);
+        Assert.Equal(new[] { 1m, 0.5m }, split.Days.Select(day => day.Days));
+
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(previewRoute,
+            new LeavePreviewInput(new DateOnly(2027, 1, 4), new DateOnly(2027, 1, 10),
+                [new(new DateOnly(2027, 1, 10), LeaveDayPortion.Half)], null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(previewRoute,
+            new LeavePreviewInput(Today.AddDays(1), Today.AddDays(2), null, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(previewRoute,
+            new LeavePreviewInput(new DateOnly(2027, 1, 4), new DateOnly(2027, 1, 11), null, null))).StatusCode);
+
+        var blocked = await client.PostAsJsonAsync(previewRoute,
+            new LeavePreviewInput(new DateOnly(2027, 1, 4), new DateOnly(2027, 1, 4), null,
+                OrganizationSeeder.PermanentTypeId));
+        Assert.Equal(HttpStatusCode.BadRequest, blocked.StatusCode);
+        var allowed = await ReadAsync<LeavePreviewResult>(await client.PostAsJsonAsync(previewRoute,
+            new LeavePreviewInput(new DateOnly(2027, 1, 4), new DateOnly(2027, 1, 4), null,
+                OrganizationSeeder.ContractualTypeId)));
+        Assert.True(allowed.IsEligibleForEmploymentType);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(previewRoute,
+            new LeavePreviewInput(new DateOnly(2027, 1, 4), new DateOnly(2027, 1, 4), null,
+                otherEmploymentType))).StatusCode);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(
+            CalendarRoute + "/holidays/" + holiday.Id,
+            new LeaveHolidayInput(new DateOnly(2027, 1, 7), "Renamed", [1]))).StatusCode);
+        var renamed = await ReadAsync<LeaveHolidayResponse>(await client.PutAsJsonAsync(
+            CalendarRoute + "/holidays/" + holiday.Id,
+            new LeaveHolidayInput(new DateOnly(2027, 1, 7), "Renamed", holiday.RowVersion)));
+        Assert.Equal(new DateOnly(2027, 1, 7), renamed.Date);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.DeleteAsync(
+            CalendarRoute + "/holidays/" + holiday.Id + "?rowVersion=AQ%3D%3D")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.DeleteAsync(
+            CalendarRoute + "/holidays/" + holiday.Id)).StatusCode);
+        byte[] version = [1, 2, 3, 4, 5, 6, 7, 8];
+        await using (var stamp = Services.CreateAsyncScope())
+        {
+            var stampDb = stamp.ServiceProvider.GetRequiredService<LeaveDbContext>();
+            var storedHoliday = await stampDb.LeaveHolidays.SingleAsync(x => x.Id == holiday.Id);
+            stampDb.Entry(storedHoliday).Property(x => x.RowVersion).CurrentValue = version;
+            await stampDb.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(
+            CalendarRoute + "/holidays/" + holiday.Id + "?rowVersion=" +
+            Uri.EscapeDataString(Convert.ToBase64String(version)))).StatusCode);
+        var calendar = await client.GetFromJsonAsync<LeaveCalendarResponse>(CalendarRoute);
+        Assert.Empty(calendar!.Holidays);
+        Assert.True(calendar.Workweek!.Saturday);
+
+        Select(client, otherCompany);
+        var otherCalendar = await client.GetFromJsonAsync<LeaveCalendarResponse>(CalendarRoute);
+        Assert.Null(otherCalendar!.Workweek);
+        Assert.Empty(otherCalendar.Holidays);
+
+        await using var inspect = Services.CreateAsyncScope();
+        var leaveDb = inspect.ServiceProvider.GetRequiredService<LeaveDbContext>();
+        Assert.Equal(1, await leaveDb.CompanyWorkweeks.CountAsync());
+        Assert.Equal(0, await leaveDb.LeaveHolidays.CountAsync());
+    }
+
+    [Fact]
+    public async Task LeaveEndpointsRequireScopedPermissionsAndSingleCompany()
+    {
+        var (admin, otherCompany, _) = await StartAsync();
+        using var adminClient = admin;
+        var type = await ReadAsync<LeaveTypeResponse>(await adminClient.PostAsJsonAsync(Types,
+            TypeInput("VAC", "Vacation")));
+        await ReadAsync<LeaveWorkweekResponse>(await adminClient.PutAsJsonAsync(CalendarRoute + "/workweek",
+            new LeaveWorkweekInput(true, true, true, true, true, false, false, null)));
+
+        using var anonymous = CreateClient(new WebApplicationFactoryClientOptions
+            { BaseAddress = new Uri("https://localhost") });
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(Types)).StatusCode);
+
+        adminClient.DefaultRequestHeaders.Remove("X-Company-Id");
+        Assert.Equal(HttpStatusCode.Forbidden, (await adminClient.GetAsync(Types)).StatusCode);
+        adminClient.DefaultRequestHeaders.Add("X-Company-Ids", $"{Company.DefaultId},{otherCompany}");
+        Assert.Equal(HttpStatusCode.BadRequest, (await adminClient.GetAsync(Types)).StatusCode);
+        adminClient.DefaultRequestHeaders.Remove("X-Company-Ids");
+        Select(adminClient, Company.DefaultId);
+
+        await ReplaceAdministratorPermissionsAsync(LeavePermissions.PoliciesRead, LeavePermissions.CalendarRead);
+        using var reader = await LoginAsync();
+        Select(reader, Company.DefaultId);
+        Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync(Types)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await reader.PostAsJsonAsync(Types + "/" + type.Id + "/preview",
+            new LeavePreviewInput(new DateOnly(2027, 1, 4), new DateOnly(2027, 1, 4), null, null))).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync(CalendarRoute)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(Types, TypeInput("NEW", "New"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PutAsJsonAsync(Types + "/" + type.Id,
+            TypeInput("VAC", "Changed", rowVersion: type.RowVersion))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PutAsJsonAsync(Types + "/" + type.Id + "/status",
+            new LeaveTypeStatusInput(false, type.RowVersion))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PutAsJsonAsync(CalendarRoute + "/workweek",
+            new LeaveWorkweekInput(true, true, true, true, true, false, false, [1]))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(CalendarRoute + "/holidays",
+            new LeaveHolidayInput(new DateOnly(2027, 1, 6), "Holiday", null))).StatusCode);
+
+        await ReplaceAdministratorPermissionsAsync(LeavePermissions.PoliciesRead);
+        using var policyReader = await LoginAsync();
+        Select(policyReader, Company.DefaultId);
+        Assert.Equal(HttpStatusCode.OK, (await policyReader.GetAsync(Types)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await policyReader.GetAsync(CalendarRoute)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await policyReader.PostAsJsonAsync(CalendarRoute + "/holidays",
+            new LeaveHolidayInput(new DateOnly(2027, 1, 6), "Holiday", null))).StatusCode);
+
+        await ReplaceAdministratorPermissionsAsync(LeavePermissions.CalendarRead);
+        using var calendarReader = await LoginAsync();
+        Select(calendarReader, Company.DefaultId);
+        Assert.Equal(HttpStatusCode.OK, (await calendarReader.GetAsync(CalendarRoute)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await calendarReader.GetAsync(Types)).StatusCode);
+    }
+
+    private static LeaveTypeInput TypeInput(string code, string name, bool isPaid = true,
+        bool requiresBalance = true, bool requiresAttachment = false, int minimumNoticeDays = 0,
+        decimal? maximumDays = null, bool defaultEligible = true, bool isActive = true,
+        LeaveTypeEligibilityInput[]? eligibility = null, byte[]? rowVersion = null) =>
+        new(code, name, null, isPaid, requiresBalance, requiresAttachment, minimumNoticeDays, maximumDays,
+            defaultEligible, isActive, eligibility, rowVersion);
+
+    private async Task<(HttpClient Admin, Guid OtherCompany, Guid OtherEmploymentType)> StartAsync()
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var organization = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
+        await OrganizationTestSeeder.SeedAsync(organization);
+        var other = new Company { Code = "B", LegalName = "Company B", DisplayName = "Company B" };
+        var otherType = new EmploymentType
+        {
+            CompanyId = other.Id, Code = "PERM", Name = "Permanent B", Description = "Company B permanent employment."
+        };
+        other.Validate();
+        otherType.Validate();
+        using (organization.BeginSetupScope())
+        {
+            organization.Companies.Add(other);
+            organization.EmploymentTypes.Add(otherType);
+            await organization.SaveChangesAsync();
+        }
+
+        var identity = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var seeder = new IdentitySeeder(identity, new PasswordService());
+        await seeder.SeedAsync(password);
+        await seeder.SeedGrantsAsync();
+        Assert.Equal(4, await identity.Permissions.CountAsync(x => x.Code.StartsWith("leave.")));
+        await scope.ServiceProvider.GetRequiredService<LeaveDbContext>().Database.EnsureCreatedAsync();
+        var client = await LoginAsync();
+        Select(client, Company.DefaultId);
+        return (client, other.Id, otherType.Id);
+    }
+
+    private async Task ReplaceAdministratorPermissionsAsync(params string[] codes)
+    {
+        await using var scope = Services.CreateAsyncScope();
+        var identity = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+        var role = await identity.Roles.Include(x => x.Permissions)
+            .SingleAsync(x => x.Id == AdministrationService.AdministratorRoleId);
+        var permissions = await identity.Permissions.Where(x => codes.Contains(x.Code)).ToArrayAsync();
+        role.ReplacePermissions(permissions);
+        await identity.SaveChangesAsync();
+        await using var verify = Services.CreateAsyncScope();
+        var check = await verify.ServiceProvider.GetRequiredService<IdentityDbContext>().Roles
+            .Include(x => x.Permissions).SingleAsync(x => x.Id == AdministrationService.AdministratorRoleId);
+        Assert.Equal(codes.Order().ToArray(), check.Permissions.Select(x => x.Code).Order().ToArray());
+    }
+
+    private async Task<HttpClient> LoginAsync()
+    {
+        var client = CreateClient(new WebApplicationFactoryClientOptions { BaseAddress = new Uri("https://localhost") });
+        client.DefaultRequestHeaders.Add("X-HRIS-CSRF", "1");
+        var session = await ReadAsync<LoginResponse>(await client.PostAsJsonAsync("/api/users/login",
+            new { username = "administrator", password }));
+        client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        return client;
+    }
+
+    private static void Select(HttpClient client, Guid company)
+    {
+        client.DefaultRequestHeaders.Remove("X-Company-Id");
+        client.DefaultRequestHeaders.Add("X-Company-Id", company.ToString());
+    }
+
+    private static async Task<T> ReadAsync<T>(HttpResponseMessage response)
+    {
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        return (await response.Content.ReadFromJsonAsync<T>())!;
+    }
+
+    private sealed class FixedClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(Now);
+    }
+}

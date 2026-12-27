@@ -22,6 +22,9 @@ using Navigation.Presentation.Controllers;
 using Approvals.Application;
 using Approvals.Infrastructure;
 using Approvals.Presentation.Controllers;
+using Leave.Application;
+using Leave.Infrastructure;
+using Leave.Presentation.Controllers;
 
 var builder = WebApplication.CreateBuilder(args);
 var config = builder.Configuration;
@@ -37,10 +40,13 @@ if (organizationEnabled)
 {
     services.AddOrganizationInfrastructure(config, builder.Environment);
     services.AddApprovalsInfrastructure(config);
+    services.AddLeaveInfrastructure(config);
     services.AddScoped<ApprovalAccess>();
     services.AddScoped<IApprovalAccess>(sp => sp.GetRequiredService<ApprovalAccess>());
     services.AddScoped<IApprovalExecutionAccess>(sp => sp.GetRequiredService<ApprovalAccess>());
     services.AddScoped<IApprovalInboxAccess>(sp => sp.GetRequiredService<ApprovalAccess>());
+    services.AddScoped<LeaveAccess>();
+    services.AddScoped<ILeaveAccess>(sp => sp.GetRequiredService<LeaveAccess>());
     services.AddScoped<IEmployeeDirectory, EmployeeDirectory>();
     services.AddScoped<IEmployeeReadScopeResolver, EmployeeReadScopeResolver>();
 }
@@ -53,13 +59,16 @@ services.AddScoped<Organization.Application.Interfaces.IDepartmentUsageDirectory
 var mvc = services.AddControllers().AddApplicationPart(typeof(UsersController).Assembly)
     .AddApplicationPart(typeof(NavigationController).Assembly);
 if (organizationEnabled) mvc.AddApplicationPart(typeof(EmployeesController).Assembly)
-    .AddApplicationPart(typeof(ApprovalWorkflowsController).Assembly);
+    .AddApplicationPart(typeof(ApprovalWorkflowsController).Assembly)
+    .AddApplicationPart(typeof(LeaveTypesController).Assembly);
 else mvc.ConfigureApplicationPartManager(parts =>
 {
     var organizationAssembly = typeof(EmployeesController).Assembly;
     var approvalsAssembly = typeof(ApprovalWorkflowsController).Assembly;
+    var leaveAssembly = typeof(LeaveTypesController).Assembly;
     foreach (var part in parts.ApplicationParts.OfType<Microsoft.AspNetCore.Mvc.ApplicationParts.AssemblyPart>()
-                 .Where(part => part.Assembly == organizationAssembly || part.Assembly == approvalsAssembly).ToList())
+                 .Where(part => part.Assembly == organizationAssembly || part.Assembly == approvalsAssembly ||
+                     part.Assembly == leaveAssembly).ToList())
         parts.ApplicationParts.Remove(part);
 });
 services.AddProblemDetails();

@@ -117,8 +117,10 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         }, adminWorkspace.Items.Select(i => i.Code));
         var adminGroup = adminTree.Single(s => s.Code == "administration").Items.Single();
         Assert.Equal(MenuType.Group, adminGroup.MenuType);
-        Assert.Equal(7, adminGroup.Children.Length);
+        Assert.Equal(9, adminGroup.Children.Length);
         Assert.Contains(adminGroup.Children, child => child.Code == "approvals.workflows");
+        Assert.Contains(adminGroup.Children, child => child.Code == "leave.policies");
+        Assert.Contains(adminGroup.Children, child => child.Code == "leave.calendar");
         Assert.All(adminGroup.Children, child => Assert.Equal(MenuType.InternalLink, child.MenuType));
 
         using var reader = await CreateRestrictedReaderAsync(admin);
@@ -163,7 +165,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var seededSections = (await admin.GetFromJsonAsync<MenuSectionResponse[]>("/api/navigation/sections"))!;
         Assert.Equal(2, seededSections.Length);
         var seededItems = (await admin.GetFromJsonAsync<MenuItemResponse[]>("/api/navigation/items"))!;
-        Assert.Equal(15, seededItems.Length);
+        Assert.Equal(17, seededItems.Length);
         var initialAudit = await admin.GetFromJsonAsync<NavigationPageResult<NavigationAuditLogResponse>>(
             "/api/navigation/audit");
         Assert.Equal(0, initialAudit!.Total);

@@ -1,0 +1,78 @@
+# Leave management
+
+Leave is a company-owned module. All policy, calendar and (in later phases) balance and application data belongs to one company selected with `X-Company-Id`. Reads used by the portal pass `X-Company-Id` and `X-Company-Ids` for the selected company. Every operation is authorized on the server against the selected company; the selected company must be active and the caller must hold the required permission there. The portal's company selector and route permissions are hints only.
+
+## Phase 1: leave policies and working calendar
+
+The Leave module owns the `Leave` SQL schema. The additive migration `20261227161516_InitialLeave` creates `LeaveTypes`, `LeaveTypeEligibility`, `CompanyWorkweeks`, `LeaveHolidays` and `AuditLogs`. Cross-schema foreign keys reference `Organization.EmploymentTypes` by `(CompanyId, EmploymentTypeId)`.
+
+### Entities and rules
+
+- **LeaveType** — company-owned code (unique per company, case-insensitive), name, optional description, paid/unpaid flag, whether a balance is required (`requiresBalance`), whether supporting attachments are required (`requiresAttachment`), minimum notice in calendar days, optional maximum days per request, default eligibility, active flag and audit timestamps with a `rowversion`. Inactive types remain readable for history but cannot be used for new requests in later phases.
+- **LeaveTypeEligibility** — optional per-employment-type overrides for a leave type. When no row exists for an employment type, `defaultEligible` applies. Overrides reference active or inactive employment types owned by the same company.
+- **CompanyWorkweek** — one row per company with Monday–Sunday working-day flags. At least one day must be working.
+- **LeaveHoliday** — company-scoped non-working dates with a name and `rowversion`. Dates are unique per company.
+- **Working calendar coverage** — a company has a working calendar only after its workweek is saved. When coverage is missing, leave calculation previews and requests are rejected with a conflict; holidays alone do not provide coverage.
+
+### Calculation rules
+
+- Calculations use the company time zone (resolved from Organization company settings) and company-local dates. `localToday` is the current date in that time zone. The minimum notice check compares the start date against `localToday + minimumNoticeDays`; `earliestStartDate` is returned for display.
+- Only eligible working days count. Saturdays/Sundays or other non-working days and company holidays are skipped. Holidays that fall inside the requested range are returned in `holidaysInRange`.
+- A day may be selected as a full day (1) or half day (0.5). Invalid selections (duplicate dates, unknown dates, half days on non-working days, or days outside the range) and zero-day results are rejected.
+- The preview result reports the daily breakdown, total days, working days in the range, the notice rule, the maximum-days rule and optional eligibility for a supplied employment type. Previews are calculated on the server and are non-authoritative until a request is submitted in a later phase.
+- Rotating shifts, night shifts and other schedules that do not follow a fixed company workweek are out of scope for this calendar. They require the Scheduling module.
+
+### Permissions
+
+| Permission | Scope | Allows |
+| --- | --- | --- |
+| `leave.policies.read` | Selected company | List/get leave types, policy options, calculation preview |
+| `leave.policies.manage` | Selected company | Create/update leave types, change active status, manage employment-type eligibility |
+| `leave.calendar.read` | Selected company | Read the workweek, holidays, time zone and local date |
+| `leave.calendar.manage` | Selected company | Save the workweek, add/update/delete holidays |
+
+The permissions are registered by Identity seeding and granted to the System Administrator role with the other registered permissions. The Leave menu items are seeded idempotently into the Navigation `Administration` group:
+
+- **Leave Types** (`/leave/policies`, requires `leave.policies.read`)
+- **Working Calendar** (`/leave/calendar`, requires `leave.calendar.read`)
+
+### API
+
+All paths are under `/api/leave`. Writes require an explicit `X-Company-Id`; responses include base64 row versions. `PUT` and status changes require the current row version; stale versions return `409`.
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| GET | `/types` | `leave.policies.read` | List company leave types with eligibility |
+| GET | `/types/{id}` | `leave.policies.read` | Get one leave type |
+| GET | `/types/options` | `leave.policies.read` | Company employment types, local date and time zone |
+| POST | `/types` | `leave.policies.manage` | Create a leave type |
+| PUT | `/types/{id}` | `leave.policies.manage` | Replace a leave type and its eligibility overrides |
+| PUT | `/types/{id}/status` | `leave.policies.manage` | Activate/deactivate a leave type |
+| POST | `/types/{id}/preview` | `leave.policies.read` | Server-side calculation preview |
+| GET | `/calendar` | `leave.calendar.read` | Workweek, holidays, time zone and local date |
+| PUT | `/calendar/workweek` | `leave.calendar.manage` | Save the company workweek |
+| POST | `/calendar/holidays` | `leave.calendar.manage` | Add a holiday |
+| PUT | `/calendar/holidays/{id}` | `leave.calendar.manage` | Update a holiday |
+| DELETE | `/calendar/holidays/{id}?rowVersion={base64}` | `leave.calendar.manage` | Delete a holiday |
+
+Policy and calendar writes run in a serializable transaction with a SQL Server application lock per company and resource (`Leave.Policies:{companyId}` / `Leave.Calendar:{companyId}`) and append an audit record containing record keys and changed field names only.
+
+### Frontend
+
+- `/leave/policies` — **Leave Types** directory with search, create/edit dialog, eligibility overrides, activation toggle, details and calculation preview. Visible with `leave.policies.read`; edit controls require `leave.policies.manage`.
+- `/leave/calendar` — **Working Calendar** page with the working-week form, missing-coverage warning and holiday directory. Visible with `leave.calendar.read`; edit controls require `leave.calendar.manage`.
+
+Both pages use the portal company selector and clear cached data when the selected company changes.
+
+### Verification
+
+- Unit tests: `tests/HrisSys.UnitTests/LeaveDomainTests.cs` cover day counting, weekly days, half days, holiday exclusion, notice dates, eligibility and validation.
+- API tests: `tests/HrisSys.ApiTests/LeavePolicyApiTests.cs` cover policy CRUD, validation, company isolation, audit writes, calendar/preview calculations, holidays, permissions and selected-company enforcement.
+- Frontend tests: `ui_hris/src/features/leave/leave.test.tsx` cover leave type creation with eligibility, preview rendering, workweek saving and holiday add/delete flows.
+- Model check: `dotnet ef migrations has-pending-model-changes --context LeaveDbContext -p src\Modules\Leave\Leave.Infrastructure -s src\HrisSys.Api` reports no pending changes.
+
+### Limitations
+
+- Scheduling is not implemented; fixed company workweeks and holiday dates are the only calendar source. Rotating, overnight or per-employee schedules require Scheduling.
+- Leave types are templates only in this phase. Balances, accrual, carryover, payroll treatment, applications, approvals and attachments follow in later phases.
+- Minimum notice days are counted as calendar days prior to the start date in the company time zone; working-day notice rules are not supported.

@@ -2,5 +2,8 @@
   <ItemGroup>
     <ProjectReference Include="../Leave.Application/Leave.Application.csproj" />
     <ProjectReference Include="../Leave.Domain/Leave.Domain.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/BuildingBlocks.Infrastructure/BuildingBlocks.Infrastructure.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 </Project>

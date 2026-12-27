@@ -79,7 +79,7 @@ public sealed class NavigationPersistenceTests
         var sectionCount = await db.MenuSections.CountAsync();
         var itemCount = await db.MenuItems.CountAsync();
         Assert.Equal(2, sectionCount);
-        Assert.Equal(15, itemCount);
+        Assert.Equal(17, itemCount);
 
         var dashboard = await db.MenuItems.SingleAsync(i => i.Id == NavigationSeeder.DashboardId);
         dashboard.Update(dashboard.Code, "Home", "Custom dashboard label", dashboard.MenuSectionId, null,
