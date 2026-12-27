@@ -41,6 +41,7 @@ if (organizationEnabled)
     services.AddOrganizationInfrastructure(config, builder.Environment);
     services.AddApprovalsInfrastructure(config);
     services.AddLeaveInfrastructure(config);
+    services.AddLeaveApprovalIntegration<LeaveRecoveryCompany>();
     services.AddScoped<ApprovalAccess>();
     services.AddScoped<IApprovalAccess>(sp => sp.GetRequiredService<ApprovalAccess>());
     services.AddScoped<IApprovalExecutionAccess>(sp => sp.GetRequiredService<ApprovalAccess>());

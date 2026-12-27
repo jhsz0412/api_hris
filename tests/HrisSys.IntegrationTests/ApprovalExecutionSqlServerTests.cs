@@ -266,7 +266,7 @@ public sealed class ApprovalExecutionSqlServerTests
         Assert.Single(await db.OutboxMessages.ToArrayAsync());
 
         await fixture.ReviseWorkflowAsync(onlyApplicantApproves: true);
-        var invalid = await Assert.ThrowsAsync<InvalidOperationException>(() => fixture.SubmitAsync(fixture.Application()));
+        var invalid = await Assert.ThrowsAsync<ApprovalSubmissionRejectedException>(() => fixture.SubmitAsync(fixture.Application()));
         Assert.Contains("no eligible approvers", invalid.Message);
         Assert.Single(await db.Requests.ToArrayAsync());
     }

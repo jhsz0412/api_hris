@@ -24,6 +24,8 @@ public sealed class LeaveApplication : ICompanyLeaveRecord
     public bool HasExplicitDays { get; private set; }
     public decimal TotalDays { get; private set; }
     public LeaveApplicationStatus Status { get; private set; } = LeaveApplicationStatus.Draft;
+    public Guid? SubmissionKey { get; private set; }
+    public string? SubmissionError { get; private set; }
     public int Revision { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public Guid? CreatedByUserId { get; private set; }
@@ -66,6 +68,40 @@ public sealed class LeaveApplication : ICompanyLeaveRecord
     }
 
     public void MarkChanged() => Revision++;
+
+    public void BeginSubmission(Guid key)
+    {
+        RequireDraft();
+        SubmissionKey = key;
+        SubmissionError = null;
+        Status = LeaveApplicationStatus.SubmissionPending;
+        MarkChanged();
+    }
+
+    public void ConfirmSubmission()
+    {
+        if (Status != LeaveApplicationStatus.SubmissionPending) return;
+        Status = LeaveApplicationStatus.Pending;
+        MarkChanged();
+    }
+
+    public void FailSubmission(string reason)
+    {
+        if (Status != LeaveApplicationStatus.SubmissionPending) throw new InvalidOperationException("Submission is no longer awaiting routing.");
+        SubmissionKey = null;
+        SubmissionError = reason;
+        Status = LeaveApplicationStatus.Draft;
+        MarkChanged();
+    }
+
+    public void ApplyOutcome(LeaveApplicationStatus status)
+    {
+        if (Status is not (LeaveApplicationStatus.SubmissionPending or LeaveApplicationStatus.Pending) ||
+            status is not (LeaveApplicationStatus.Approved or LeaveApplicationStatus.Rejected or LeaveApplicationStatus.Cancelled))
+            throw new InvalidOperationException("That approval outcome is invalid for this leave application.");
+        Status = status;
+        MarkChanged();
+    }
 }
 
 public sealed class LeaveApplicationDay : ICompanyLeaveRecord

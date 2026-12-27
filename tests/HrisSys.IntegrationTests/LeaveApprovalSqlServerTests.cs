@@ -1,0 +1,173 @@
+using Approvals.Application;
+using Approvals.Domain;
+using Approvals.Infrastructure;
+using Approvals.Infrastructure.Persistence;
+using Leave.Application;
+using Leave.Infrastructure;
+using Leave.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Organization.Application.Interfaces;
+using Organization.Domain.Entities;
+using Organization.Infrastructure;
+using Organization.Infrastructure.Persistence;
+
+namespace HrisSys.IntegrationTests;
+
+public sealed class LeaveApprovalSqlServerTests
+{
+    [Fact, Trait("Category", "SqlServer")]
+    public async Task LeaveReservesOnceAndAppliesRealOutcomesAfterAReceiptIsLost()
+    {
+        var connection = @"Server=(localdb)\MSSQLLocalDB;Integrated Security=True;TrustServerCertificate=True;Database=HrisSys_LeaveApprovalTest_"
+            + Guid.NewGuid().ToString("N");
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+            { ["ConnectionStrings:HrisSys"] = connection }).Build();
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddOrganizationInfrastructure(config);
+        services.AddApprovalsInfrastructure(config);
+        services.AddLeaveInfrastructure(config);
+        services.AddLeaveApprovalIntegration<TestCompany>();
+        services.AddSingleton<ICompanyContext, TestCompany>();
+        services.AddSingleton<ILeaveAccess, TestAccess>();
+        services.AddSingleton<IApprovalAccess, TestAccess>();
+        services.AddSingleton<IApprovalExecutionAccess, TestAccess>();
+        var clock = new TestClock();
+        services.AddSingleton<TimeProvider>(clock);
+        services.AddSingleton<ReceiptLoss>();
+        services.AddScoped<ApprovalConsumerService>();
+        services.AddScoped<IApprovalConsumerService, InterruptReceipt>();
+        await using var provider = services.BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var sp = scope.ServiceProvider;
+        var organization = sp.GetRequiredService<OrganizationDbContext>();
+        var approvals = sp.GetRequiredService<ApprovalsDbContext>();
+        var db = sp.GetRequiredService<LeaveDbContext>();
+        var employee = OrganizationSeeder.DefaultEmployeeId;
+
+        try
+        {
+            await organization.Database.MigrateAsync();
+            await new OrganizationSeeder(organization).SeedAsync();
+            await approvals.Database.MigrateAsync();
+            await db.Database.MigrateAsync();
+            var type = await sp.GetRequiredService<LeavePolicyService>().SaveAsync(null,
+                new("VAC", "Vacation", null, true, true, false, 0, null, true, true, null, null), default);
+            await sp.GetRequiredService<LeaveCalendarService>().SaveWorkweekAsync(new(true, true, true, true, true, false, false, null), default);
+            var balances = sp.GetRequiredService<LeaveBalanceService>();
+            var start = new DateOnly(2027, 1, 4);
+            var period = await balances.SavePeriodAsync(null, new(type.Id, "January", start, start.AddDays(30), null), default);
+            await balances.GrantAsync(new(employee, type.Id, period.Id, 4m, "Opening", "grant"), default);
+            var drafts = sp.GetRequiredService<LeaveApplicationService>();
+            var applicant = sp.GetRequiredService<LeaveSubmissionService>();
+            var draft = await drafts.SaveAsync(null, new(type.Id, null, start, start.AddDays(1), null, "Holiday", null), default);
+
+            var blocked = await applicant.SubmitAsync(draft.Application.Id, draft.RowVersion, default);
+            Assert.Equal("Draft", blocked.Application.Status);
+            Assert.Contains("workflow", blocked.SubmissionError!, StringComparison.OrdinalIgnoreCase);
+            Assert.Equal(4m, Assert.Single(await balances.MyBalancesAsync(default)).AvailableDays);
+            Assert.Empty(await approvals.Requests.ToArrayAsync());
+
+            var workflows = sp.GetRequiredService<ApprovalWorkflowService>();
+            Assert.True((await workflows.OptionsAsync(default)).ApplicationTypes.Single(t => t.Code == "LEAVE").IsConsumerAvailable);
+            var workflow = await workflows.SaveAsync(null, new("LEAVE", "VAC", "Leave decision", ApprovalMode.Sequential, 1,
+                ApprovalCoverageMode.AllEmployees, start.AddDays(-7), null,
+                [new(1, "Review", ApprovalCompletionRule.AnyOne, [employee], true)], [], null), default);
+            await workflows.SetStatusAsync(workflow.Workflow.Id, new(true, workflow.RowVersion), default);
+
+            sp.GetRequiredService<ReceiptLoss>().Interrupt = true;
+            var queued = await applicant.SubmitAsync(draft.Application.Id, blocked.RowVersion, default);
+            Assert.Equal("SubmissionPending", queued.Application.Status);
+            Assert.Equal(2m, Assert.Single(await balances.MyBalancesAsync(default)).ReservedDays);
+            var request = await approvals.Requests.AsNoTracking().Include(r => r.Levels).ThenInclude(l => l.Tasks).SingleAsync();
+            Assert.Equal("Review", Assert.Single((await applicant.ProgressAsync(draft.Application.Id, default))!.Levels).Name);
+            var duplicate = await applicant.SubmitAsync(draft.Application.Id, blocked.RowVersion, default);
+            Assert.Equal("SubmissionPending", duplicate.Application.Status);
+            Assert.Equal(2m, Assert.Single(await balances.MyBalancesAsync(default)).ReservedDays);
+            var decision = sp.GetRequiredService<ApprovalTaskService>();
+            await decision.DecideAsync(request.Id, request.Levels[0].Tasks[0].Id, ApprovalDecision.Approve, null, default);
+            var outbox = sp.GetRequiredService<IApprovalOutcomeStore>();
+            var now = clock.GetUtcNow().UtcDateTime;
+            var outcomeId = Assert.Single(await outbox.DueAsync(["LEAVE"], now, 10, default));
+            var lease = (await outbox.TryLeaseAsync(outcomeId, now, now.AddSeconds(1), default))!;
+            var handler = sp.GetServices<IApprovalOutcomeHandler>().Single(x => x.ApplicationTypeCode == "LEAVE");
+            await handler.ApplyAsync(lease.Outcome, default);
+            await handler.ApplyAsync(lease.Outcome, default);
+            var approved = await drafts.GetAsync(draft.Application.Id, default);
+            Assert.Equal("Approved", approved.Application.Status);
+            Assert.Equal(request.Id, (await db.SubmissionIntents.SingleAsync(i => i.Key == request.SubmissionKey)).RequestId);
+            Assert.Single(await db.ApprovalReceipts.ToArrayAsync());
+            var balance = Assert.Single(await balances.MyBalancesAsync(default));
+            Assert.Equal(0m, balance.ReservedDays);
+            Assert.Equal(2m, balance.ConsumedDays);
+            Assert.Equal(2m, balance.AvailableDays);
+
+            clock.Advance(TimeSpan.FromMinutes(3));
+            await sp.GetRequiredService<LeaveSubmissionProcessor>().ProcessAsync(Company.DefaultId, request.SubmissionKey, default);
+            Assert.Equal(1, await sp.GetRequiredService<ApprovalOutcomeDispatcher>().DispatchAsync(default));
+            Assert.Equal("Applied", (await applicant.ProgressAsync(draft.Application.Id, default))!.DeliveryStatus);
+            Assert.Equal(5, await db.LeaveLedgerEntries.CountAsync());
+
+            var next = await drafts.SaveAsync(null, new(type.Id, null, start.AddDays(2), start.AddDays(2), null, "Follow-up", null), default);
+            sp.GetRequiredService<ReceiptLoss>().Interrupt = true;
+            Assert.Equal("SubmissionPending", (await applicant.SubmitAsync(next.Application.Id, next.RowVersion, default)).Application.Status);
+            var pending = await approvals.Requests.AsNoTracking().Include(r => r.Levels).ThenInclude(l => l.Tasks)
+                .SingleAsync(r => r.SourceRecordId == next.Application.Id);
+            clock.Advance(TimeSpan.FromMinutes(3));
+            await sp.GetRequiredService<LeaveSubmissionProcessor>().ProcessAsync(Company.DefaultId, pending.SubmissionKey, default);
+            Assert.Equal("Pending", (await drafts.GetAsync(next.Application.Id, default)).Application.Status);
+            Assert.Equal(2, await approvals.Requests.CountAsync());
+            await decision.DecideAsync(pending.Id, pending.Levels[0].Tasks[0].Id, ApprovalDecision.Reject, "Coverage needed", default);
+            Assert.Equal(1, await sp.GetRequiredService<ApprovalOutcomeDispatcher>().DispatchAsync(default));
+            Assert.Equal("Rejected", (await drafts.GetAsync(next.Application.Id, default)).Application.Status);
+            Assert.Equal(2m, Assert.Single(await balances.MyBalancesAsync(default)).AvailableDays);
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync();
+        }
+    }
+
+    private sealed class TestCompany : ICompanyContext, ILeaveRecoveryCompany
+    {
+        public Guid? CompanyId => Company.DefaultId;
+        public bool CanReadCompany(Guid id) => id == CompanyId;
+        public bool CanWriteCompany(Guid id) => id == CompanyId;
+        public void Select(Guid id) => Assert.Equal(CompanyId, id);
+    }
+
+    private sealed class TestAccess : ILeaveAccess, IApprovalAccess, IApprovalExecutionAccess
+    {
+        public LeaveActor RequireCompany(string permission, bool write) =>
+            new(Company.DefaultId, Guid.Empty, OrganizationSeeder.DefaultEmployeeId);
+        public ApprovalActor RequireCompany(bool management) =>
+            new(Company.DefaultId, Guid.Empty, OrganizationSeeder.DefaultEmployeeId, Guid.NewGuid());
+        ApprovalExecutionActor IApprovalExecutionAccess.RequireCompany(bool write) =>
+            new(RequireCompany(write), CanDecide: true, CanCancelOwn: true, CanCancelAny: true);
+    }
+
+    private sealed class TestClock : TimeProvider
+    {
+        private DateTimeOffset now = new(2027, 1, 2, 5, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => now;
+        public void Advance(TimeSpan amount) => now = now.Add(amount);
+    }
+
+    private sealed class ReceiptLoss { public bool Interrupt { get; set; } }
+
+    private sealed class InterruptReceipt(ApprovalConsumerService consumer, ReceiptLoss loss) : IApprovalConsumerService
+    {
+        public async Task<ApprovalSubmissionResult> SubmitAsync(ApprovalSubmission submission, CancellationToken ct)
+        {
+            var result = await consumer.SubmitAsync(submission, ct);
+            if (!loss.Interrupt) return result;
+            loss.Interrupt = false;
+            throw new TimeoutException("Approval committed before acknowledgment.");
+        }
+
+        public Task<ApprovalConsumerStatus?> GetStatusAsync(ApprovalSourceCycle cycle, CancellationToken ct) => consumer.GetStatusAsync(cycle, ct);
+        public Task<ApprovalConsumerStatus> CancelAsync(ApprovalSourceCycle cycle, CancellationToken ct) => consumer.CancelAsync(cycle, ct);
+    }
+}

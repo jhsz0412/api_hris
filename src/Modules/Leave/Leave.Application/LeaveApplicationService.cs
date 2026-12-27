@@ -201,7 +201,8 @@ public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicati
         var files = await applications.AttachmentsAsync(application.CompanyId, application.Id, ct);
         return new(Summary(application, type?.Name ?? "Unavailable leave type"), application.LeavePeriodId, application.Reason,
             application.HasExplicitDays, application.Days.OrderBy(day => day.Date).Select(day => new LeaveCalculatedDay(day.Date, day.Portion, day.Days)).ToArray(),
-            files.Select(file => new LeaveAttachmentInfo(file.Id, file.FileName, file.ContentType, file.Length, file.CreatedAtUtc)).ToArray(), application.RowVersion);
+            files.Select(file => new LeaveAttachmentInfo(file.Id, file.FileName, file.ContentType, file.Length, file.CreatedAtUtc)).ToArray(),
+            application.RowVersion, application.SubmissionError);
     }
 
     private static LeaveApplicationSummary Summary(LeaveApplication app, string typeName) =>

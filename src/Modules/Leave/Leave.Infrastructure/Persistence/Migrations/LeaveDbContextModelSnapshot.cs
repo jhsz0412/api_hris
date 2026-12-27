@@ -227,6 +227,13 @@ namespace Leave.Infrastructure.Persistence.Migrations
                         .HasMaxLength(24)
                         .HasColumnType("nvarchar(24)");
 
+                    b.Property<string>("SubmissionError")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid?>("SubmissionKey")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal>("TotalDays")
                         .HasPrecision(6, 2)
                         .HasColumnType("decimal(6,2)");
@@ -271,6 +278,30 @@ namespace Leave.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_LeaveApplicationDays_Portion", "[Portion] IN (1, 3, 4)");
                         });
+                });
+
+            modelBuilder.Entity("Leave.Domain.LeaveApprovalReceipt", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SubmissionKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CompanyId", "EventId");
+
+                    b.HasIndex("CompanyId", "SubmissionKey");
+
+                    b.ToTable("LeaveApprovalReceipts", "Leave");
                 });
 
             modelBuilder.Entity("Leave.Domain.LeaveAttachment", b =>
@@ -384,6 +415,9 @@ namespace Leave.Infrastructure.Persistence.Migrations
                         .HasPrecision(9, 2)
                         .HasColumnType("decimal(9,2)");
 
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uniqueidentifier");
 
@@ -426,6 +460,9 @@ namespace Leave.Infrastructure.Persistence.Migrations
                     b.Property<decimal>("ReservedDelta")
                         .HasPrecision(9, 2)
                         .HasColumnType("decimal(9,2)");
+
+                    b.Property<Guid?>("SubmissionKey")
+                        .HasColumnType("uniqueidentifier");
 
                     b.HasKey("Id");
 
@@ -490,6 +527,74 @@ namespace Leave.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_LeavePeriods_Dates", "[StartDate] <= [EndDate]");
                         });
+                });
+
+            modelBuilder.Entity("Leave.Domain.LeaveSubmissionIntent", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Key")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SubmittedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Error")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime?>("FinishedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("LeaseToken")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("LeavePeriodId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("LeaveTypeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("NextAttemptAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal>("ReservedDays")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("decimal(6,2)");
+
+                    b.Property<Guid?>("SubmittedByEmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SubmittedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CompanyId", "Key");
+
+                    b.HasIndex("CompanyId", "ApplicationId");
+
+                    b.HasIndex("CompanyId", "EmployeeId");
+
+                    b.HasIndex("CompanyId", "RequestId")
+                        .IsUnique()
+                        .HasFilter("[RequestId] IS NOT NULL");
+
+                    b.HasIndex("NextAttemptAtUtc", "Key")
+                        .HasFilter("[FinishedAtUtc] IS NULL AND [RequestId] IS NULL");
+
+                    b.ToTable("LeaveSubmissionIntents", "Leave");
                 });
 
             modelBuilder.Entity("Leave.Domain.LeaveType", b =>
@@ -709,6 +814,15 @@ namespace Leave.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Leave.Domain.LeaveApprovalReceipt", b =>
+                {
+                    b.HasOne("Leave.Domain.LeaveSubmissionIntent", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "SubmissionKey")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Leave.Domain.LeaveAttachment", b =>
                 {
                     b.HasOne("Leave.Domain.LeaveApplication", null)
@@ -764,6 +878,22 @@ namespace Leave.Infrastructure.Persistence.Migrations
                     b.HasOne("Leave.Domain.LeaveType", null)
                         .WithMany()
                         .HasForeignKey("CompanyId", "LeaveTypeId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Leave.Domain.LeaveSubmissionIntent", b =>
+                {
+                    b.HasOne("Leave.Infrastructure.Persistence.LeaveCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Leave.Infrastructure.Persistence.LeaveEmploymentReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "EmployeeId")
                         .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();

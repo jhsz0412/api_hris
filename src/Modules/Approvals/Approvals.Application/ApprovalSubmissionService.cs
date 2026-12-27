@@ -12,7 +12,7 @@ public sealed class ApprovalSubmissionService(IApprovalExecutionRepository reque
             submission.ApplicantEmployeeId, submission.SubmissionKey, submission.CorrelationId);
         ApprovalSourceDirectory.ValidateKeys(cycle);
         var type = await sources.FindTypeAsync(cycle.ApplicationTypeCode, ct);
-        if (!type.IsEnabled || !type.IsConsumerAvailable)
+        if (!type.IsEnabled || !type.IsConsumerAvailable && !sources.IsRegistered(type.Code))
             throw new InvalidOperationException("Approval submissions are unavailable for this application type.");
 
         var companyId = submission.CompanyId;
@@ -44,10 +44,18 @@ public sealed class ApprovalSubmissionService(IApprovalExecutionRepository reque
                 .ToDictionary(employee => employee.EmployeeId, employee => new ApprovalEmployment(companyId, employee.EmployeeId,
                     employee.PersonId, employee.DepartmentId, employee.IsEligible));
             if (!facts.TryGetValue(source.ApplicantEmployeeId, out var applicant) || !applicant.IsEligible)
-                throw new InvalidOperationException("The applicant must have an eligible employment in the selected company.");
+                throw new ApprovalSubmissionRejectedException("The applicant must have an eligible employment in the selected company.");
 
-            var request = ApprovalRequest.SnapshotSubmission(type, candidates, source.SourceRecordId, submission.SubmissionKey,
-                applicant, facts, now, zone);
+            ApprovalRequest request;
+            try
+            {
+                request = ApprovalRequest.SnapshotSubmission(type, candidates, source.SourceRecordId, submission.SubmissionKey,
+                    applicant, facts, now, zone);
+            }
+            catch (InvalidOperationException error)
+            {
+                throw new ApprovalSubmissionRejectedException(error.Message, error);
+            }
 
             requests.Add(request);
             var history = new ApprovalExecutionHistory(requests, request, submission.CorrelationId ?? Guid.NewGuid(),

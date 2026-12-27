@@ -53,12 +53,17 @@ public sealed class ApprovalConsumerService(ApprovalSubmissionService submission
 
     private async Task<ApprovalConsumerStatus> StatusAsync(ApprovalRequest request, CancellationToken ct)
     {
-        var delivery = request.Status == ApprovalRequestStatus.Pending
-            ? null : await requests.GetOutcomeAsync(request.CompanyId, request.Id, ct);
-        var status = request.Status == ApprovalRequestStatus.Pending ? ApprovalDeliveryStatus.NotReady
+        var snapshot = await requests.GetRequestAsync(request.CompanyId, request.Id, track: false, ct)
+            ?? throw new KeyNotFoundException("Approval cycle not found.");
+        var delivery = snapshot.Status == ApprovalRequestStatus.Pending
+            ? null : await requests.GetOutcomeAsync(snapshot.CompanyId, snapshot.Id, ct);
+        var status = snapshot.Status == ApprovalRequestStatus.Pending ? ApprovalDeliveryStatus.NotReady
             : delivery is null ? ApprovalDeliveryStatus.NotRecorded
             : delivery.ProcessedAtUtc.HasValue ? ApprovalDeliveryStatus.Applied : ApprovalDeliveryStatus.AwaitingConsumer;
-        return new(ApprovalExecutionHistory.Receipt(request), request.SubmittedAtUtc, request.CompletedAtUtc,
-            status, delivery?.ProcessedAtUtc);
+        var levels = snapshot.Levels.OrderBy(level => level.LevelNumber)
+            .Select(level => new ApprovalConsumerLevel(level.LevelNumber, level.NameSnapshot, level.Status.ToString(),
+                level.Tasks.Count(task => task.Status == ApprovalTaskStatus.Approved), level.Tasks.Count)).ToArray();
+        return new(ApprovalExecutionHistory.Receipt(snapshot), snapshot.SubmittedAtUtc, snapshot.CompletedAtUtc,
+            status, delivery?.ProcessedAtUtc, levels);
     }
 }

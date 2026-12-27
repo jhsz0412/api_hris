@@ -2,8 +2,11 @@ using Approvals.Domain;
 
 namespace Approvals.Application;
 
-public sealed class ApprovalSourceDirectory(IApprovalWorkflowRepository workflows, IEnumerable<IApprovalSubmissionSource> sources)
+public sealed class ApprovalSourceDirectory(IApprovalWorkflowRepository workflows, IEnumerable<IApprovalSubmissionSource> sources,
+    IEnumerable<IApprovalConsumerRegistration>? registrations = null)
 {
+    internal bool IsRegistered(string code) => registrations?.Any(registration => registration.ApplicationTypeCode == code) == true;
+
     internal async Task<ApprovalApplicationType> FindTypeAsync(string code, CancellationToken ct) =>
         await workflows.ApplicationTypeAsync(code.Trim().ToUpperInvariant(), ct)
             ?? throw new ArgumentException("Unknown approval application type.");

@@ -6,7 +6,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Leave.Presentation.Controllers;
 
 [ApiController, Route("api/leave/applications")]
-public sealed class LeaveApplicationsController(LeaveApplicationService service) : ControllerBase
+public sealed class LeaveApplicationsController(LeaveApplicationService service, LeaveSubmissionService submission) : ControllerBase
 {
     [HttpGet, Authorize(Policy = "permission:" + LeavePermissions.ApplicationsRead)]
     public Task<LeaveApplicationSummary[]> List([FromQuery] int offset, CancellationToken ct) => service.ListAsync(offset, ct);
@@ -16,6 +16,13 @@ public sealed class LeaveApplicationsController(LeaveApplicationService service)
 
     [HttpGet("{id:guid}"), Authorize(Policy = "permission:" + LeavePermissions.ApplicationsRead)]
     public Task<LeaveApplicationDetails> Details(Guid id, CancellationToken ct) => service.GetAsync(id, ct);
+
+    [HttpGet("{id:guid}/approval"), Authorize(Policy = "permission:" + LeavePermissions.ApplicationsRead)]
+    public Task<LeaveApprovalProgress?> Progress(Guid id, CancellationToken ct) => submission.ProgressAsync(id, ct);
+
+    [HttpPost("{id:guid}/submit"), Authorize(Policy = "permission:" + LeavePermissions.ApplicationsManage)]
+    public Task<LeaveApplicationDetails> Submit(Guid id, LeaveRowVersionInput input, CancellationToken ct) =>
+        submission.SubmitAsync(id, input.RowVersion, ct);
 
     [HttpPost("preview"), Authorize(Policy = "permission:" + LeavePermissions.ApplicationsManage)]
     public Task<LeaveApplicationPreview> Preview(LeaveDraftInput input, CancellationToken ct) => service.PreviewAsync(input, ct);

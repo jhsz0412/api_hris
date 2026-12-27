@@ -13,7 +13,18 @@ public sealed record ApprovalSourceCycle(Guid CompanyId, string ApplicationTypeC
 
 public enum ApprovalDeliveryStatus { NotReady = 1, AwaitingConsumer, Applied, NotRecorded }
 public sealed record ApprovalConsumerStatus(ApprovalRequestReceipt Request, DateTime SubmittedAtUtc, DateTime? CompletedAtUtc,
-    ApprovalDeliveryStatus DeliveryStatus, DateTime? AppliedAtUtc);
+    ApprovalDeliveryStatus DeliveryStatus, DateTime? AppliedAtUtc, ApprovalConsumerLevel[]? Levels = null);
+
+public sealed record ApprovalConsumerLevel(int Number, string Name, string Status, int ApprovedTasks, int TotalTasks);
+
+// A consuming module registers this with its source adapter, outcome handler and recovery worker.
+public interface IApprovalConsumerRegistration
+{
+    string ApplicationTypeCode { get; }
+}
+
+public sealed class ApprovalSubmissionRejectedException(string message, Exception? inner = null)
+    : InvalidOperationException(message, inner);
 
 public enum ApprovalOutcome { Approved = 1, Rejected, Cancelled }
 

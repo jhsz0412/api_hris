@@ -113,6 +113,24 @@ public sealed class LeaveAccount : ICompanyLeaveRecord
         if (GrantedDays < 0m || ReservedDays < 0m || ConsumedDays < 0m || AvailableDays < 0m)
             throw new InvalidOperationException("Leave balance quantities cannot be negative.");
     }
+
+    public LeaveLedgerEntry Reserve(Guid applicationId, Guid cycleKey, decimal days)
+    {
+        LeaveBalanceRules.ValidateDays(days, allowNegative: false);
+        if (AvailableDays < days) throw new InvalidOperationException("The available leave balance is insufficient.");
+        ReservedDays += days;
+        return LeaveLedgerEntry.ForApplication(this, applicationId, cycleKey, LeaveLedgerEntryType.Reservation, days, 0m);
+    }
+
+    public LeaveLedgerEntry Settle(Guid applicationId, Guid cycleKey, decimal days, bool approved)
+    {
+        LeaveBalanceRules.ValidateDays(days, allowNegative: false);
+        if (ReservedDays < days) throw new InvalidOperationException("The expected leave reservation is missing.");
+        ReservedDays -= days;
+        if (approved) ConsumedDays += days;
+        return LeaveLedgerEntry.ForApplication(this, applicationId, cycleKey,
+            approved ? LeaveLedgerEntryType.Consumption : LeaveLedgerEntryType.ReservationRelease, -days, approved ? days : 0m);
+    }
 }
 
 public enum LeaveLedgerEntryType
@@ -139,6 +157,8 @@ public sealed class LeaveLedgerEntry : ICompanyLeaveRecord
     public decimal ConsumedDelta { get; private set; }
     public string? Reason { get; private set; }
     public string? IdempotencyKey { get; private set; }
+    public Guid? ApplicationId { get; private set; }
+    public Guid? SubmissionKey { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public Guid? CreatedByUserId { get; private set; }
 
@@ -175,4 +195,12 @@ public sealed class LeaveLedgerEntry : ICompanyLeaveRecord
             IdempotencyKey = LeaveBalanceRules.ValidateIdempotencyKey(idempotencyKey)
         };
     }
+
+    internal static LeaveLedgerEntry ForApplication(LeaveAccount account, Guid applicationId, Guid cycleKey,
+        LeaveLedgerEntryType type, decimal reservedDelta, decimal consumedDelta) => new()
+    {
+        CompanyId = account.CompanyId, EmployeeId = account.EmployeeId, LeaveTypeId = account.LeaveTypeId,
+        LeavePeriodId = account.LeavePeriodId, ApplicationId = applicationId, SubmissionKey = cycleKey,
+        EntryType = type, ReservedDelta = reservedDelta, ConsumedDelta = consumedDelta
+    };
 }

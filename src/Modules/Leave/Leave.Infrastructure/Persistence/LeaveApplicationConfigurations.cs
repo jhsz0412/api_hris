@@ -21,6 +21,7 @@ internal sealed class LeaveApplicationConfigurations : IEntityTypeConfiguration<
         b.HasMany(x => x.Days).WithOne().HasForeignKey(x => new { x.CompanyId, x.ApplicationId })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Cascade);
         b.Property(x => x.Reason).HasMaxLength(1000);
+        b.Property(x => x.SubmissionError).HasMaxLength(500);
         b.Property(x => x.TotalDays).HasPrecision(6, 2);
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(24);
         b.Property(x => x.CreatedAtUtc).IsUtc();

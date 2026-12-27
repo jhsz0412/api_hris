@@ -82,7 +82,7 @@ Both pages use the portal company selector and clear cached data when the select
 
 Each account identifies one company employment, leave type and period. HR records one positive opening grant, then makes signed adjustments. Both operations require a reason and an idempotency key unique within the company. An exact retry returns the existing ledger entry and the current account balance. Reusing the key with different data conflicts.
 
-Available days equal granted plus adjusted, minus reserved and consumed. Amounts have two decimal places, and an adjustment cannot make available days negative. The account update, append-only ledger entry and audit change commit together under a company-scoped SQL Server transaction lock. Reservations and consumption are introduced with submission. Grants and adjustments are manual. Accrual, carryover and payroll are deferred.
+Available days equal granted plus adjusted, minus reserved and consumed. Amounts have two decimal places, and an adjustment cannot make available days negative. The account update, append-only ledger entry and audit change commit together under a company-scoped SQL Server transaction lock. Grants and adjustments are manual. Accrual, carryover and payroll are deferred.
 
 | Permission | Scope | Portal and API |
 | --- | --- | --- |
@@ -109,3 +109,13 @@ The server checks eligibility, notice, active policy, calendar coverage and the 
 | `leave.applications.apply-for-others` | Organization | In addition to the applicable permission above, select another eligible company employment and access applications the caller authored for them |
 
 Attachments are limited to three files per application and 5 MB per file. The upload uses Organization's filename, content signature and malware checks. It stores file metadata and private content in the same database transaction. Removing an attachment or deleting its draft also removes the stored binary. An hourly cleanup removes attachments from drafts inactive for 30 days. The draft survives cleanup. Downloads require application visibility and use `private, no-store`; there are no public file URLs. The portal indicates whether the policy requires supporting files.
+
+## Phase 4 — Centralized Approvals
+
+Create and activate a `LEAVE` workflow under Approval Workflows. The API registers its source adapter, outcome handler and recovery worker together. `POST /api/leave/applications/{id}/submit` requires the current draft row version. It rechecks policy, employment, dates, overlap and any required attachment. It stores the final day breakdown and a `LeaveSubmissionIntent` with a stable cycle key, then adds a `Reservation` ledger entry for balance-bearing leave. These changes commit together and set the application to `SubmissionPending`.
+
+After commit, Leave calls `IApprovalConsumerService.SubmitAsync`. A receipt moves the application to `Pending`. The recovery worker retries unacknowledged intents with bounded backoff using the same key. A transactionally claimed lease fences stale attempts in the source adapter. Connection failures and timeouts keep reservations in place. A confirmed routing rejection releases the reservation, reports the error and returns the application to Draft. The rejected routing attempt remains recorded. Repeated submission of a live cycle returns that cycle.
+
+An approval consumes the reservation. Rejection and cancellation release it. An outcome arriving before the submission receipt can resolve the same intent and record the request ID. `LeaveApprovalReceipts` holds the event IDs used for deduplication. Leave validates the company, type, source, applicant and cycle, then records the receipt and ledger change in one transaction. A stale outcome cannot change another cycle. Balance-free leave skips ledger entries.
+
+My Leave shows the application state and approval levels. Approval completion and application of the outcome are separate while the outbox delivers. Decision actions are in My Approval Inbox. The current Leave cancellation and resubmission UI is introduced in Phase 5.

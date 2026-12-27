@@ -44,7 +44,7 @@ public sealed class ApprovalWorkflowApiTests : WebApplicationFactory<Program>
             services.AddDbContext<ApprovalsDbContext>(o => o.UseInMemoryDatabase(database + "-approvals"));
             services.AddScoped(sp => new ApprovalWorkflowService(sp.GetRequiredService<IApprovalAccess>(),
                 sp.GetRequiredService<IApprovalWorkflowRepository>(), sp.GetRequiredService<IApprovalOrganizationDirectory>(),
-                new FixedClock()));
+                new FixedClock(), sp.GetServices<IApprovalConsumerRegistration>()));
         });
     }
 
@@ -57,7 +57,7 @@ public sealed class ApprovalWorkflowApiTests : WebApplicationFactory<Program>
         Assert.NotNull(options);
         Assert.Equal(Today, options.BusinessDate);
         Assert.Contains(options.Employees, x => x.Id == ApplicantId);
-        Assert.All(options.ApplicationTypes, x => Assert.False(x.IsConsumerAvailable));
+        Assert.Equal("LEAVE", Assert.Single(options.ApplicationTypes, x => x.IsConsumerAvailable).Code);
 
         var all = await CreateAsync(client, Input("ALL", ApprovalCoverageMode.AllEmployees, [], Today));
         var departments = await CreateAsync(client, Input("DEPT", ApprovalCoverageMode.Departments,

@@ -1,3 +1,4 @@
+using Approvals.Application;
 using Leave.Application;
 using Leave.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +22,22 @@ public static class DependencyInjection
         services.AddScoped<LeaveBalanceService>();
         services.AddScoped<LeaveApplicationService>();
         services.AddHostedService<LeaveDraftAttachmentCleanup>();
+        return services;
+    }
+
+    public static IServiceCollection AddLeaveApprovalIntegration<TRecoveryCompany>(this IServiceCollection services)
+        where TRecoveryCompany : class, ILeaveRecoveryCompany
+    {
+        services.AddScoped<ILeaveRecoveryCompany, TRecoveryCompany>();
+        services.AddScoped<ILeaveSubmissionStore, LeaveSubmissionStore>();
+        services.AddScoped<LeaveApprovalAttempt>();
+        services.AddScoped<LeaveSubmissionService>();
+        services.AddScoped<LeaveSubmissionProcessor>();
+        services.AddScoped<LeaveSubmissionSettlement>();
+        services.AddScoped<IApprovalSubmissionSource, LeaveApprovalSource>();
+        services.AddScoped<IApprovalOutcomeHandler, LeaveApprovalOutcomeHandler>();
+        services.AddSingleton<IApprovalConsumerRegistration, LeaveApprovalRegistration>();
+        services.AddHostedService<LeaveSubmissionRecovery>();
         return services;
     }
 }

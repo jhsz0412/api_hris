@@ -1,6 +1,6 @@
 # Approvals consumer integration
 
-Future application modules use the internal `IApprovalConsumerService`. The consumer owns its source record, eligibility rules, and application of the terminal result. Approvals owns workflow selection, snapshots, tasks and decisions. Registration requires one authorized `IApprovalSubmissionSource`, one `IApprovalOutcomeHandler` for the stable application type code, and consumer availability in the code-owned registry. Leave and Overtime remain configuration-only.
+Application modules use the internal `IApprovalConsumerService`. The consumer owns its source record, eligibility rules, and application of the terminal result. Approvals owns workflow selection, snapshots, tasks and decisions. Leave registers `LEAVE` with an authorized source adapter, outcome handler and recovery worker together. The other application types remain configuration-only. [Leave management](LEAVE_MANAGEMENT.md)
 
 | Operation | Consumer contract |
 | --- | --- |
@@ -24,4 +24,4 @@ In the consumer's transaction, verify company, application type, source ID, appl
 
 Approval completion and source application have separate statuses. A terminal approval is `AwaitingConsumer` until the handler acknowledges a committed source update, and `Applied` afterward. `NotRecorded` covers older terminal records with no outbox row. A missing handler leaves the message pending. Approvals never executes payroll or changes employment records.
 
-The test-only consumer verifies receipt recovery, the three outcomes, an acknowledgment lost after commit, and idempotent redelivery. Production integration remains unvalidated until a real consuming module is implemented.
+The test-only consumer verifies receipt recovery, all three outcomes, a lost acknowledgment and idempotent redelivery. Leave uses the same contract and was exercised against the real Approvals module on disposable SQL Server.

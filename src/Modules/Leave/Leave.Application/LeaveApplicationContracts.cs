@@ -30,6 +30,6 @@ public sealed record LeaveApplicationSummary(Guid Id, Guid EmployeeId, Guid Leav
     DateOnly StartDate, DateOnly EndDate, decimal TotalDays, string Status);
 public sealed record LeaveAttachmentInfo(Guid Id, string FileName, string ContentType, long Length, DateTime UploadedAtUtc);
 public sealed record LeaveApplicationDetails(LeaveApplicationSummary Application, Guid PeriodId, string Reason,
-    bool HasExplicitDays, LeaveCalculatedDay[] Days, LeaveAttachmentInfo[] Attachments, byte[] RowVersion);
+    bool HasExplicitDays, LeaveCalculatedDay[] Days, LeaveAttachmentInfo[] Attachments, byte[] RowVersion, string? SubmissionError = null);
 public sealed record LeaveAttachmentFile(string FileName, string ContentType, byte[] Bytes);
-public sealed record LeaveAttachmentVersion([Required] byte[] RowVersion);
+public sealed record LeaveRowVersionInput([Required] byte[] RowVersion);

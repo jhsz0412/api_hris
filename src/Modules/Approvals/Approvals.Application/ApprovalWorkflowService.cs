@@ -4,7 +4,8 @@ using Organization.Application.Interfaces;
 namespace Approvals.Application;
 
 public sealed class ApprovalWorkflowService(IApprovalAccess access, IApprovalWorkflowRepository workflows,
-    IApprovalOrganizationDirectory organization, TimeProvider clock)
+    IApprovalOrganizationDirectory organization, TimeProvider clock,
+    IEnumerable<IApprovalConsumerRegistration>? registrations = null)
 {
     public Task<ApprovalWorkflowSummary[]> ListAsync(CancellationToken ct) =>
         workflows.ListAsync(access.RequireCompany(management: false).CompanyId, ct);
@@ -24,7 +25,8 @@ public sealed class ApprovalWorkflowService(IApprovalAccess access, IApprovalWor
         var types = await workflows.ApplicationTypesAsync(ct);
         var employees = await organization.EmploymentsAsync(companyId, date, null, ct);
         var departments = await organization.DepartmentsAsync(companyId, null, ct);
-        return new(types.Select(x => new ApprovalApplicationTypeOption(x.Code, x.Name, x.IsEnabled, x.IsConsumerAvailable)).ToArray(),
+        return new(types.Select(x => new ApprovalApplicationTypeOption(x.Code, x.Name, x.IsEnabled,
+                x.IsConsumerAvailable || registrations?.Any(registration => registration.ApplicationTypeCode == x.Code) == true)).ToArray(),
             employees.Where(x => x.IsEligible).Select(EmployeeOption).ToArray(),
             departments.Select(x => new ApprovalDepartmentOption(x.Id, x.Code, x.Name)).ToArray(), date);
     }
