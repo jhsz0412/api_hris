@@ -3,14 +3,15 @@ namespace Approvals.Domain;
 public enum ApprovalMode { Sequential = 1, Parallel }
 public enum ApprovalCoverageMode { Employees = 1, Departments, AllEmployees }
 public enum ApprovalCompletionRule { AnyOne = 1, AllRequired }
-public enum ApprovalRequestStatus { Pending = 1, Approved, Rejected }
+public enum ApprovalRequestStatus { Pending = 1, Approved, Rejected, Cancelled }
 public enum ApprovalLevelStatus { Waiting = 1, Active, Approved, Rejected, Closed }
 public enum ApprovalTaskStatus { Waiting = 1, Pending, Approved, Rejected, Closed }
 public enum ApprovalDecision { Approve = 1, Reject }
 public enum ApprovalEventType
 {
     WorkflowCreated = 1, WorkflowDeactivated, RequestSubmitted, TaskApproved, TaskRejected,
-    RequestApproved, RequestRejected, WorkflowRevised, WorkflowActivated, WorkflowArchived
+    RequestApproved, RequestRejected, WorkflowRevised, WorkflowActivated, WorkflowArchived,
+    RequestCancelled, LevelActivated, LevelApproved, LevelRejected, LevelClosed
 }
 
 public interface ICompanyApprovalRecord

@@ -22,7 +22,7 @@ public sealed class ApprovalRequest : ICompanyApprovalRecord
     public int DecisionCount { get; private set; }
     public IReadOnlyList<ApprovalRequestLevel> Levels => levels.AsReadOnly();
 
-    // Called by a future, authorized consumer after obtaining current company employment facts.
+    // Submission supplies the selected workflow and current company employment facts.
     public static ApprovalRequest SnapshotSubmission(ApprovalApplicationType applicationType,
         IEnumerable<ApprovalWorkflow> workflows, Guid sourceRecordId, Guid submissionKey, ApprovalEmployment applicant,
         IReadOnlyDictionary<Guid, ApprovalEmployment> employments, DateTime submittedAtUtc, TimeZoneInfo companyTimeZone)
@@ -70,7 +70,7 @@ public sealed class ApprovalRequest : ICompanyApprovalRecord
 
     public void RecordDecision(Guid taskId, Guid actorEmployeeId, ApprovalDecision decision, DateTime nowUtc, string? comment = null)
     {
-        ApprovalRules.Defined(decision);
+        comment = ApprovalTask.NormalizeDecisionComment(decision, comment);
         ApprovalRules.Utc(nowUtc);
         if (nowUtc < SubmittedAtUtc) throw new ArgumentException("A decision cannot predate submission.");
         if (Status != ApprovalRequestStatus.Pending) throw new InvalidOperationException("The approval request is complete.");
@@ -95,6 +95,16 @@ public sealed class ApprovalRequest : ICompanyApprovalRecord
         }
 
         if (Status != ApprovalRequestStatus.Pending) CompletedAtUtc = nowUtc;
+    }
+
+    public void Cancel(DateTime nowUtc)
+    {
+        ApprovalRules.Utc(nowUtc);
+        if (nowUtc < SubmittedAtUtc) throw new ArgumentException("Cancellation cannot predate submission.");
+        if (Status != ApprovalRequestStatus.Pending) throw new InvalidOperationException("Only pending approval requests can be cancelled.");
+        foreach (var level in levels) level.Close();
+        Status = ApprovalRequestStatus.Cancelled;
+        CompletedAtUtc = nowUtc;
     }
 }
 
@@ -181,9 +191,17 @@ public sealed class ApprovalTask : ICompanyApprovalRecord
     {
         if (actorEmployeeId != ApproverEmployeeId) throw new UnauthorizedAccessException("The task belongs to another approver.");
         if (Status != ApprovalTaskStatus.Pending) throw new InvalidOperationException("The approval task is not pending.");
-        Comment = string.IsNullOrWhiteSpace(comment) ? null : ApprovalRules.Text(comment, 1000, nameof(comment));
+        Comment = comment;
         DecisionAtUtc = nowUtc;
         Status = decision == ApprovalDecision.Approve ? ApprovalTaskStatus.Approved : ApprovalTaskStatus.Rejected;
+    }
+
+    public static string? NormalizeDecisionComment(ApprovalDecision decision, string? comment)
+    {
+        ApprovalRules.Defined(decision);
+        if (!string.IsNullOrWhiteSpace(comment)) return ApprovalRules.Text(comment, 1000, nameof(comment));
+        if (decision == ApprovalDecision.Reject) throw new ArgumentException("A rejection comment is required.", nameof(comment));
+        return null;
     }
 
     internal void Close()

@@ -37,7 +37,9 @@ if (organizationEnabled)
 {
     services.AddOrganizationInfrastructure(config, builder.Environment);
     services.AddApprovalsInfrastructure(config);
-    services.AddScoped<IApprovalAccess, ApprovalAccess>();
+    services.AddScoped<ApprovalAccess>();
+    services.AddScoped<IApprovalAccess>(sp => sp.GetRequiredService<ApprovalAccess>());
+    services.AddScoped<IApprovalExecutionAccess>(sp => sp.GetRequiredService<ApprovalAccess>());
     services.AddScoped<IEmployeeDirectory, EmployeeDirectory>();
     services.AddScoped<IEmployeeReadScopeResolver, EmployeeReadScopeResolver>();
 }

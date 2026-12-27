@@ -13,6 +13,10 @@ public static class DependencyInjection
         services.AddDbContext<ApprovalsDbContext>(options => options.UseSqlServer(config.GetConnectionString("HrisSys")));
         services.AddScoped<IApprovalWorkflowRepository, ApprovalWorkflowRepository>();
         services.AddScoped<ApprovalWorkflowService>();
+        services.AddScoped<ApprovalWriteTransaction>();
+        services.AddScoped<IApprovalExecutionRepository, ApprovalExecutionRepository>();
+        services.AddScoped<ApprovalSubmissionService>();
+        services.AddScoped<ApprovalTaskService>();
         return services;
     }
 }

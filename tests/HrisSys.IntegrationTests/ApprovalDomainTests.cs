@@ -155,5 +155,6 @@ public sealed class ApprovalDomainTests
             approvers.ToDictionary(x => x.EmployeeId), Now, CompanyZone);
 
     private static void Decide(ApprovalRequest request, ApprovalTask task, ApprovalDecision decision = ApprovalDecision.Approve) =>
-        request.RecordDecision(task.Id, task.ApproverEmployeeId, decision, Now);
+        request.RecordDecision(task.Id, task.ApproverEmployeeId, decision, Now,
+            decision == ApprovalDecision.Reject ? "Requires correction." : null);
 }

@@ -117,7 +117,7 @@ public sealed class ApprovalPersistenceTests
             var secondTask = stale.Levels.Single(x => x.LevelNumber == 2).Tasks.Single();
             first.RecordDecision(firstTask.Id, employeeId, ApprovalDecision.Approve, now);
             await db.SaveChangesAsync();
-            stale.RecordDecision(secondTask.Id, employeeId, ApprovalDecision.Reject, now);
+            stale.RecordDecision(secondTask.Id, employeeId, ApprovalDecision.Reject, now, "Requires correction.");
             await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => secondWriter.SaveChangesAsync());
             db.ChangeTracker.Clear();
             var saved = await db.Requests.Include(x => x.Levels).ThenInclude(x => x.Tasks).SingleAsync();

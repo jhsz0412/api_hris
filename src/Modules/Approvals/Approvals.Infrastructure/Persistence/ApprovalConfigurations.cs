@@ -98,7 +98,7 @@ internal sealed class ApprovalRequestConfiguration : IEntityTypeConfiguration<Ap
         {
             t.HasCheckConstraint("CK_Requests_Completion",
                 "([Status] = 'Pending' AND [CompletedAtUtc] IS NULL) OR " +
-                "([Status] IN ('Approved', 'Rejected') AND [CompletedAtUtc] IS NOT NULL AND [CompletedAtUtc] >= [SubmittedAtUtc])");
+                "([Status] IN ('Approved', 'Rejected', 'Cancelled') AND [CompletedAtUtc] IS NOT NULL AND [CompletedAtUtc] >= [SubmittedAtUtc])");
             t.HasCheckConstraint("CK_Requests_DecisionCount", "[DecisionCount] >= 0");
             t.HasCheckConstraint("CK_Requests_Mode", "[ApprovalModeSnapshot] IN ('Sequential', 'Parallel')");
         });
@@ -175,7 +175,7 @@ internal sealed class ApprovalHistoryConfiguration : IEntityTypeConfiguration<Ap
     public void Configure(EntityTypeBuilder<ApprovalOutboxMessage> b)
     {
         b.ToTable("OutboxMessages", t => t.HasCheckConstraint("CK_OutboxMessages_Outcome",
-            "[EventType] IN ('RequestApproved', 'RequestRejected') AND [AttemptCount] >= 0 AND ISJSON([Payload]) = 1"));
+            "[EventType] IN ('RequestApproved', 'RequestRejected', 'RequestCancelled') AND [AttemptCount] >= 0 AND ISJSON([Payload]) = 1"));
         b.HasCompany();
         b.Property(x => x.EventType).HasConversion<string>().HasMaxLength(30);
         b.Property(x => x.OccurredAtUtc).IsUtc();

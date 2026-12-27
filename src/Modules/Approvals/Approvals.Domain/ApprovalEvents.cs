@@ -45,8 +45,13 @@ public sealed class ApprovalOutboxMessage : ICompanyApprovalRecord
     {
         if (request.CompletedAtUtc is not DateTime completedAtUtc)
             throw new InvalidOperationException("Only a completed request has an approval outcome.");
-        var outcome = request.Status == ApprovalRequestStatus.Approved
-            ? ApprovalEventType.RequestApproved : ApprovalEventType.RequestRejected;
+        var outcome = request.Status switch
+        {
+            ApprovalRequestStatus.Approved => ApprovalEventType.RequestApproved,
+            ApprovalRequestStatus.Rejected => ApprovalEventType.RequestRejected,
+            ApprovalRequestStatus.Cancelled => ApprovalEventType.RequestCancelled,
+            _ => throw new InvalidOperationException("Only a completed request has an approval outcome.")
+        };
         return new ApprovalOutboxMessage
         {
             CompanyId = request.CompanyId, RequestId = request.Id, EventType = outcome, OccurredAtUtc = completedAtUtc,

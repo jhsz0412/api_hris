@@ -1,43 +1,15 @@
 using System.Data;
 using Approvals.Application;
 using Approvals.Domain;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
 namespace Approvals.Infrastructure.Persistence;
 
-internal sealed class ApprovalWorkflowRepository(ApprovalsDbContext db) : IApprovalWorkflowRepository
+internal sealed class ApprovalWorkflowRepository(ApprovalsDbContext db, ApprovalWriteTransaction transaction) : IApprovalWorkflowRepository
 {
-    public async Task<T> WriteAsync<T>(Guid companyId, Func<Task<T>> change, CancellationToken ct)
-    {
-        // Keep overlap checks and writes in one serializable transaction. Concurrent writers cannot both publish.
-        await using var transaction = db.Database.IsRelational()
-            ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct)
-            : null;
-        try
-        {
-            if (transaction is not null)
-            {
-                // Acquire before reading revisions so competing writers evaluate the committed result in order.
-                var resource = $"Approvals.WorkflowManagement:{companyId:D}";
-                await db.Database.ExecuteSqlInterpolatedAsync($"""
-                    DECLARE @result int;
-                    EXEC @result = sys.sp_getapplock @Resource = {resource},
-                        @LockMode = 'Exclusive', @LockOwner = 'Transaction', @LockTimeout = 10000;
-                    IF @result < 0 THROW 51001, 'Approval workflow lock unavailable.', 1;
-                    """, ct);
-            }
-
-            var result = await change();
-            await db.SaveChangesAsync(ct);
-            if (transaction is not null) await transaction.CommitAsync(ct);
-            return result;
-        }
-        catch (Exception error) when (error.GetBaseException() is SqlException { Number: 1205 or 51001 })
-        {
-            throw new InvalidOperationException("A concurrent workflow change interrupted the operation. Reload and try again.", error);
-        }
-    }
+    public Task<T> WriteAsync<T>(Guid companyId, Func<Task<T>> change, CancellationToken ct) =>
+        transaction.RunAsync(IsolationLevel.Serializable,
+            [(ApprovalWriteTransaction.WorkflowResource(companyId), "Exclusive")], change, ct);
 
     public Task<ApprovalApplicationType[]> ApplicationTypesAsync(CancellationToken ct) =>
         db.ApplicationTypes.AsNoTracking().OrderBy(x => x.Name).ToArrayAsync(ct);
