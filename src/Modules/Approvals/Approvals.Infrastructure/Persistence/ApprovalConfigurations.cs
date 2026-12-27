@@ -180,9 +180,11 @@ internal sealed class ApprovalHistoryConfiguration : IEntityTypeConfiguration<Ap
         b.Property(x => x.EventType).HasConversion<string>().HasMaxLength(30);
         b.Property(x => x.OccurredAtUtc).IsUtc();
         b.Property(x => x.ProcessedAtUtc).IsUtc();
+        b.Property(x => x.NextAttemptAtUtc).IsUtc();
+        b.Property(x => x.LeaseUntilUtc).IsUtc();
         b.HasOne<ApprovalRequest>().WithMany().HasForeignKey(x => new { x.CompanyId, x.RequestId })
             .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
         b.HasIndex(x => new { x.CompanyId, x.RequestId }).IsUnique();
-        b.HasIndex(x => x.OccurredAtUtc).HasFilter("[ProcessedAtUtc] IS NULL");
+        b.HasIndex(x => new { x.NextAttemptAtUtc, x.OccurredAtUtc }).HasFilter("[ProcessedAtUtc] IS NULL");
     }
 }

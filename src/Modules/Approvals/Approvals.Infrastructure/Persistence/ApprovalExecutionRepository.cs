@@ -36,6 +36,8 @@ internal sealed class ApprovalExecutionRepository(ApprovalsDbContext db, Approva
     }
 
     public void Add(ApprovalRequest request) => db.Requests.Add(request);
+    public Task<ApprovalOutboxMessage?> GetOutcomeAsync(Guid companyId, Guid requestId, CancellationToken ct) =>
+        db.OutboxMessages.AsNoTracking().SingleOrDefaultAsync(message => message.CompanyId == companyId && message.RequestId == requestId, ct);
     public void Add(ApprovalAuditEvent auditEvent) => db.AuditEvents.Add(auditEvent);
     public void Add(ApprovalOutboxMessage message) => db.OutboxMessages.Add(message);
 }

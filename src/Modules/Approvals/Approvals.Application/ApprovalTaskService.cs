@@ -63,13 +63,7 @@ public sealed class ApprovalTaskService(IApprovalExecutionAccess access, IApprov
             var now = clock.GetUtcNow().UtcDateTime;
             if (employeeId is Guid id)
                 RequireEligible(await EmploymentsAsync(actor.CompanyId, now, [id], ct), id);
-            if (request.Status == ApprovalRequestStatus.Cancelled) return ApprovalExecutionHistory.Receipt(request);
-
-            var previous = request.Levels.ToDictionary(item => item.Id, item => item.Status);
-            request.Cancel(now);
-            var history = History(request, actor, now);
-            history.RecordLevelChanges(previous);
-            history.RecordOutcome();
+            ApprovalExecutionHistory.Cancel(requests, request, actor.CorrelationId, actor.UserId, actor.EmployeeId, now);
             return ApprovalExecutionHistory.Receipt(request);
         }, ct);
     }

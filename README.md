@@ -197,6 +197,8 @@ See [Approvals workflow management and route preview](docs/APPROVALS_PHASE_2.md)
 
 See [Approvals execution](docs/APPROVALS_PHASE_3.md) for the internal submission, decision, cancellation and request-state services.
 
+See [Approvals consumer integration](docs/APPROVALS_INTEGRATION.md) for submission coordination, outcome delivery and consumer retries.
+
 ### Identity and access
 
 - Use Swagger to POST `/api/users/login` with `username` and `password`. Paste the returned access token into **Authorize**. Never share tokens. Login is limited to 20 attempts per IP per minute. Five consecutive incorrect passwords lock the account for 15 minutes and invalidate its sessions. This is separate from administrative deactivation. Accounts marked MustChangePassword have no permission grants until the password changes.

@@ -170,6 +170,15 @@ namespace Approvals.Infrastructure.Persistence.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<Guid?>("LeaseToken")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("LeaseUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("NextAttemptAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("OccurredAtUtc")
                         .HasColumnType("datetime2");
 
@@ -185,11 +194,11 @@ namespace Approvals.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("OccurredAtUtc")
-                        .HasFilter("[ProcessedAtUtc] IS NULL");
-
                     b.HasIndex("CompanyId", "RequestId")
                         .IsUnique();
+
+                    b.HasIndex("NextAttemptAtUtc", "OccurredAtUtc")
+                        .HasFilter("[ProcessedAtUtc] IS NULL");
 
                     b.ToTable("OutboxMessages", "Approvals", t =>
                         {

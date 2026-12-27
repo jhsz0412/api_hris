@@ -4,33 +4,22 @@ using Organization.Application.Interfaces;
 namespace Approvals.Application;
 
 public sealed class ApprovalSubmissionService(IApprovalExecutionRepository requests, IApprovalWorkflowRepository workflows,
-    IApprovalOrganizationDirectory organization, IEnumerable<IApprovalSubmissionSource> sources, TimeProvider clock)
+    IApprovalOrganizationDirectory organization, ApprovalSourceDirectory sources, TimeProvider clock)
 {
     public async Task<ApprovalSubmissionResult> SubmitAsync(ApprovalSubmission submission, CancellationToken ct)
     {
-        if (submission.CompanyId == Guid.Empty || submission.SourceRecordId == Guid.Empty ||
-            submission.ApplicantEmployeeId == Guid.Empty || submission.SubmissionKey == Guid.Empty ||
-            submission.CorrelationId == Guid.Empty || string.IsNullOrWhiteSpace(submission.ApplicationTypeCode))
-            throw new ArgumentException("Provide a company, application type, source record, applicant and submission key.");
-
-        var code = submission.ApplicationTypeCode.Trim().ToUpperInvariant();
-        var type = await workflows.ApplicationTypeAsync(code, ct)
-            ?? throw new ArgumentException("Unknown approval application type.");
+        var cycle = new ApprovalSourceCycle(submission.CompanyId, submission.ApplicationTypeCode, submission.SourceRecordId,
+            submission.ApplicantEmployeeId, submission.SubmissionKey, submission.CorrelationId);
+        ApprovalSourceDirectory.ValidateKeys(cycle);
+        var type = await sources.FindTypeAsync(cycle.ApplicationTypeCode, ct);
         if (!type.IsEnabled || !type.IsConsumerAvailable)
             throw new InvalidOperationException("Approval submissions are unavailable for this application type.");
-
-        var adapters = sources.Where(source => source.ApplicationTypeCode == type.Code).ToArray();
-        if (adapters.Length != 1)
-            throw new InvalidOperationException("Exactly one source integration is required for this application type.");
 
         var companyId = submission.CompanyId;
         var zone = TimeZoneInfo.FindSystemTimeZoneById(await organization.TimeZoneAsync(companyId, ct));
         return await requests.SubmitAsync<ApprovalSubmissionResult>(companyId, type.Id, submission.SourceRecordId, submission.SubmissionKey, async () =>
         {
-            var source = await adapters[0].FindAuthorizedAsync(companyId, submission.SourceRecordId, ct);
-            if (source is null || source.CompanyId != companyId || source.SourceRecordId != submission.SourceRecordId ||
-                source.ApplicantEmployeeId != submission.ApplicantEmployeeId)
-                throw new UnauthorizedAccessException("The source application is unavailable for this applicant and company.");
+            var source = await sources.AuthorizeAsync(type, cycle, ct);
 
             var existing = await requests.FindSubmissionAsync(companyId, submission.SubmissionKey, ct);
             if (existing is not null)

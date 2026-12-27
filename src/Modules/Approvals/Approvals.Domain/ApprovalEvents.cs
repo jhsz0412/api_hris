@@ -71,4 +71,7 @@ public sealed class ApprovalOutboxMessage : ICompanyApprovalRecord
     public DateTime OccurredAtUtc { get; private init; }
     public DateTime? ProcessedAtUtc { get; private set; }
     public int AttemptCount { get; private set; }
+    public DateTime? NextAttemptAtUtc { get; private set; }
+    public DateTime? LeaseUntilUtc { get; private set; }
+    public Guid? LeaseToken { get; private set; }
 }

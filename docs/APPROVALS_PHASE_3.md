@@ -1,5 +1,7 @@
 # Approvals Phase 3
 
+See [the consumer integration contract](APPROVALS_INTEGRATION.md) for source intent recovery and outcome delivery.
+
 The execution engine provides internal submission, task decision, cancellation and request-state services. The portal continues to provide workflow management and route preview. Application submission, the task inbox and outcome delivery are future integrations.
 
 ## Submit an application

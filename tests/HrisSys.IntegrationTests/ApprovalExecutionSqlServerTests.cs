@@ -3,6 +3,7 @@ using Approvals.Application;
 using Approvals.Domain;
 using Approvals.Infrastructure;
 using Approvals.Infrastructure.Persistence;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
@@ -19,6 +20,69 @@ public sealed class ApprovalExecutionSqlServerTests
     private static readonly Guid Applicant = OrganizationSeeder.DefaultEmployeeId;
     private static readonly Guid Reviewer = Guid.Parse("51422001-6e4f-4986-a470-000000000001");
     private static readonly Guid Manager = Guid.Parse("51422001-6e4f-4986-a470-000000000002");
+
+    [Fact, Trait("Category", "SqlServer")]
+    public async Task ConsumerRecoversLostReceiptsAndAcknowledgesEachOutcomeOnce()
+    {
+        await using var fixture = await Fixture.CreateAsync(ApprovalMode.Sequential,
+            [new(1, "Review", ApprovalCompletionRule.AnyOne, [Reviewer])]);
+        await using var scope = fixture.Scope();
+        var consumer = scope.ServiceProvider.GetRequiredService<IApprovalConsumerService>();
+        var dispatcher = scope.ServiceProvider.GetRequiredService<ApprovalOutcomeDispatcher>();
+
+        var approvedInput = fixture.Application();
+        var approvedCycle = Cycle(approvedInput);
+        Assert.Null(await consumer.GetStatusAsync(approvedCycle, default));
+        // The source retries its saved intent after losing the first response.
+        var approved = (await consumer.SubmitAsync(approvedInput, default)).Request.RequestId;
+        Assert.Equal(approved, (await consumer.SubmitAsync(approvedInput, default)).Request.RequestId);
+        Assert.Equal(ApprovalDeliveryStatus.NotReady, (await consumer.GetStatusAsync(approvedCycle, default))!.DeliveryStatus);
+        var approvalTask = Assert.Single((await fixture.StateAsync(approved)).Levels[0].Tasks);
+        await fixture.ActAsync(Reviewer, approved, approvalTask.TaskId);
+        fixture.Source.LoseNextAcknowledgment();
+        Assert.Equal(0, await dispatcher.DispatchAsync(default));
+        var awaiting = (await consumer.GetStatusAsync(approvedCycle, default))!;
+        Assert.Equal(ApprovalRequestStatus.Approved, awaiting.Request.Status);
+        Assert.Equal(ApprovalDeliveryStatus.AwaitingConsumer, awaiting.DeliveryStatus);
+        Assert.Equal(1, await fixture.Source.AppliedCountAsync());
+        Assert.Equal(0, await dispatcher.DispatchAsync(default));
+
+        fixture.Clock.Advance(TimeSpan.FromSeconds(6));
+        await using (var otherWorker = fixture.Scope())
+        {
+            var competitor = otherWorker.ServiceProvider.GetRequiredService<ApprovalOutcomeDispatcher>();
+            var counts = await Task.WhenAll(dispatcher.DispatchAsync(default), competitor.DispatchAsync(default));
+            Assert.Equal(1, counts.Sum());
+        }
+        Assert.Equal(1, await fixture.Source.AppliedCountAsync());
+        var applied = (await consumer.GetStatusAsync(approvedCycle, default))!;
+        Assert.Equal(ApprovalDeliveryStatus.Applied, applied.DeliveryStatus);
+        Assert.NotNull(applied.AppliedAtUtc);
+
+        var rejectedInput = fixture.Application();
+        var rejected = (await consumer.SubmitAsync(rejectedInput, default)).Request.RequestId;
+        await fixture.ActAsync(Reviewer, rejected, Assert.Single((await fixture.StateAsync(rejected)).Levels[0].Tasks).TaskId,
+            ApprovalDecision.Reject, "Needs an amended timesheet.");
+        var retry = rejectedInput with { SubmissionKey = Guid.NewGuid() };
+        var retryCycle = Cycle(retry);
+        var cancelled = (await consumer.SubmitAsync(retry, default)).Request.RequestId;
+        Assert.NotEqual(rejected, cancelled);
+        Assert.Equal(ApprovalRequestStatus.Cancelled, (await consumer.CancelAsync(retryCycle, default)).Request.Status);
+        Assert.Equal(ApprovalDeliveryStatus.AwaitingConsumer, (await consumer.CancelAsync(retryCycle, default)).DeliveryStatus);
+        Assert.Equal(2, await dispatcher.DispatchAsync(default));
+        Assert.Equal(ApprovalDeliveryStatus.Applied, (await consumer.GetStatusAsync(Cycle(rejectedInput), default))!.DeliveryStatus);
+        Assert.Equal(ApprovalDeliveryStatus.Applied, (await consumer.GetStatusAsync(retryCycle, default))!.DeliveryStatus);
+        Assert.Equal(3, await fixture.Source.AppliedCountAsync());
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            consumer.GetStatusAsync(approvedCycle with { ApplicantEmployeeId = Reviewer }, default));
+        await using var foreign = fixture.Scope(company: fixture.OtherCompany);
+        var otherConsumer = foreign.ServiceProvider.GetRequiredService<IApprovalConsumerService>();
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+            otherConsumer.GetStatusAsync(approvedCycle with { CompanyId = fixture.OtherCompany }, default));
+
+        static ApprovalSourceCycle Cycle(ApprovalSubmission input) =>
+            new(input.CompanyId, input.ApplicationTypeCode, input.SourceRecordId, input.ApplicantEmployeeId, input.SubmissionKey);
+    }
 
     [Fact, Trait("Category", "SqlServer")]
     public async Task SubmissionAndParallelDecisionsAreIdempotentAndPreserveTheWorkflowSnapshot()
@@ -188,10 +252,11 @@ public sealed class ApprovalExecutionSqlServerTests
         Assert.Single(await db.Requests.ToArrayAsync());
     }
 
-    private sealed class Fixture(ServiceProvider provider, TestSource source, FailAfterSave failure) : IAsyncDisposable
+    private sealed class Fixture(ServiceProvider provider, TestSource source, FailAfterSave failure, TestClock clock) : IAsyncDisposable
     {
         public TestSource Source { get; } = source;
         public FailAfterSave Failure { get; } = failure;
+        public TestClock Clock { get; } = clock;
         public Guid OtherCompany { get; private set; }
 
         public static async Task<Fixture> CreateAsync(ApprovalMode mode, ApprovalLevelDefinition[] levels)
@@ -200,9 +265,11 @@ public sealed class ApprovalExecutionSqlServerTests
                 + Guid.NewGuid().ToString("N");
             var configuration = new ConfigurationBuilder().AddInMemoryCollection(
                 new Dictionary<string, string?> { ["ConnectionStrings:HrisSys"] = connection }).Build();
-            var source = new TestSource();
+            var source = new TestSource(connection);
             var failure = new FailAfterSave();
+            var clock = new TestClock();
             var services = new ServiceCollection();
+            services.AddLogging();
             services.AddOrganizationInfrastructure(configuration);
             services.AddApprovalsInfrastructure(configuration);
             services.AddDbContext<ApprovalsDbContext>(options => options.AddInterceptors(failure));
@@ -211,8 +278,9 @@ public sealed class ApprovalExecutionSqlServerTests
             services.AddScoped<IApprovalExecutionAccess>(sp => sp.GetRequiredService<TestAccess>());
             services.AddScoped<IApprovalAccess>(sp => sp.GetRequiredService<TestAccess>());
             services.AddSingleton<IApprovalSubmissionSource>(source);
-            services.AddSingleton(TimeProvider.System);
-            var fixture = new Fixture(services.BuildServiceProvider(), source, failure);
+            services.AddSingleton<IApprovalOutcomeHandler>(source);
+            services.AddSingleton<TimeProvider>(clock);
+            var fixture = new Fixture(services.BuildServiceProvider(), source, failure, clock);
             try
             {
                 await fixture.SeedAsync(mode, levels);
@@ -311,6 +379,12 @@ public sealed class ApprovalExecutionSqlServerTests
             OtherCompany = other.Id;
 
             await db.Database.MigrateAsync();
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TABLE dbo.TestApprovalReceipts (EventId uniqueidentifier NOT NULL PRIMARY KEY);
+                CREATE TABLE dbo.TestApprovalResult (
+                    RequestId uniqueidentifier NOT NULL PRIMARY KEY, CompanyId uniqueidentifier NOT NULL,
+                    SourceRecordId uniqueidentifier NOT NULL, Outcome int NOT NULL);
+                """);
             await db.Database.ExecuteSqlRawAsync("UPDATE [Approvals].[ApplicationTypes] SET [IsConsumerAvailable] = 1 WHERE [Code] = 'OVERTIME'");
             var type = await db.ApplicationTypes.SingleAsync(item => item.Code == "OVERTIME");
             var now = DateTime.UtcNow;
@@ -361,9 +435,10 @@ public sealed class ApprovalExecutionSqlServerTests
             EmployeeId == Guid.Empty ? null : EmployeeId, Guid.NewGuid());
     }
 
-    private sealed class TestSource : IApprovalSubmissionSource
+    private sealed class TestSource(string connection) : IApprovalSubmissionSource, IApprovalOutcomeHandler
     {
         private readonly ConcurrentDictionary<Guid, bool> records = new();
+        private int loseAcknowledgment;
         public string ApplicationTypeCode => "OVERTIME";
 
         public void Add(Guid id) => records.TryAdd(id, true);
@@ -371,8 +446,52 @@ public sealed class ApprovalExecutionSqlServerTests
 
         public Task<ApprovalSourceRecord?> FindAuthorizedAsync(Guid companyId, Guid sourceRecordId, CancellationToken ct) =>
             Task.FromResult(companyId == Company.DefaultId && records.TryGetValue(sourceRecordId, out var ready)
-                ? new ApprovalSourceRecord(companyId, sourceRecordId, Applicant, ready, ActorEmployeeId: Applicant)
+                ? new ApprovalSourceRecord(companyId, sourceRecordId, Applicant, ready, ActorEmployeeId: Applicant, CanCancel: true)
                 : null);
+
+        public void LoseNextAcknowledgment() => Interlocked.Exchange(ref loseAcknowledgment, 1);
+
+        public async Task ApplyAsync(ApprovalOutcomeV1 outcome, CancellationToken ct)
+        {
+            if (outcome.CompanyId != Company.DefaultId || outcome.ApplicantEmployeeId != Applicant ||
+                outcome.ApplicationTypeCode != ApplicationTypeCode || !records.ContainsKey(outcome.SourceRecordId))
+                throw new InvalidOperationException("Unknown consumer application.");
+            await using var db = new SqlConnection(connection);
+            await db.OpenAsync(ct);
+            await using var transaction = (SqlTransaction)await db.BeginTransactionAsync(ct);
+            await using var command = new SqlCommand("""
+                IF NOT EXISTS (SELECT 1 FROM dbo.TestApprovalReceipts WITH (UPDLOCK, HOLDLOCK) WHERE EventId = @event)
+                BEGIN
+                    INSERT dbo.TestApprovalReceipts Values (@event);
+                    INSERT dbo.TestApprovalResult Values (@request, @company, @source, @outcome);
+                END
+                """, db, transaction);
+            command.Parameters.AddWithValue("@event", outcome.EventId);
+            command.Parameters.AddWithValue("@request", outcome.RequestId);
+            command.Parameters.AddWithValue("@company", outcome.CompanyId);
+            command.Parameters.AddWithValue("@source", outcome.SourceRecordId);
+            command.Parameters.AddWithValue("@outcome", (int)outcome.Outcome);
+            await command.ExecuteNonQueryAsync(ct);
+            await transaction.CommitAsync(ct);
+            if (Interlocked.Exchange(ref loseAcknowledgment, 0) == 1)
+                throw new TestWriteFailure();
+        }
+
+        public async Task<int> AppliedCountAsync()
+        {
+            await using var db = new SqlConnection(connection);
+            await db.OpenAsync();
+            await using var command = new SqlCommand("SELECT COUNT(*) FROM dbo.TestApprovalResult", db);
+            return (int)(await command.ExecuteScalarAsync())!;
+        }
+    }
+
+    private sealed class TestClock : TimeProvider
+    {
+        private readonly DateTimeOffset start = DateTimeOffset.UtcNow;
+        private long ticks;
+        public override DateTimeOffset GetUtcNow() => start.AddTicks(Interlocked.Read(ref ticks));
+        public void Advance(TimeSpan duration) => Interlocked.Add(ref ticks, duration.Ticks);
     }
 
     private sealed class TestWriteFailure : Exception;

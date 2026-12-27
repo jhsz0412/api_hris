@@ -36,4 +36,15 @@ internal sealed class ApprovalExecutionHistory(IApprovalExecutionRepository repo
 
     internal static ApprovalRequestReceipt Receipt(ApprovalRequest request) =>
         new(request.Id, request.WorkflowId, request.WorkflowVersion, request.Status);
+
+    internal static void Cancel(IApprovalExecutionRepository repository, ApprovalRequest request, Guid correlationId,
+        Guid? actorUserId, Guid? actorEmployeeId, DateTime nowUtc)
+    {
+        if (request.Status == ApprovalRequestStatus.Cancelled) return;
+        var previous = request.Levels.ToDictionary(level => level.Id, level => level.Status);
+        request.Cancel(nowUtc);
+        var history = new ApprovalExecutionHistory(repository, request, correlationId, actorUserId, actorEmployeeId, nowUtc);
+        history.RecordLevelChanges(previous);
+        history.RecordOutcome();
+    }
 }

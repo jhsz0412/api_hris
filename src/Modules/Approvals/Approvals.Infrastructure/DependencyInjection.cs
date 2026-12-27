@@ -16,7 +16,12 @@ public static class DependencyInjection
         services.AddScoped<ApprovalWriteTransaction>();
         services.AddScoped<IApprovalExecutionRepository, ApprovalExecutionRepository>();
         services.AddScoped<ApprovalSubmissionService>();
+        services.AddScoped<ApprovalSourceDirectory>();
+        services.AddScoped<IApprovalConsumerService, ApprovalConsumerService>();
         services.AddScoped<ApprovalTaskService>();
+        services.AddScoped<IApprovalOutcomeStore, ApprovalOutcomeStore>();
+        services.AddScoped<ApprovalOutcomeDispatcher>();
+        services.AddHostedService<ApprovalOutcomeWorker>();
         return services;
     }
 }

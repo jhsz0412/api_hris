@@ -6,7 +6,7 @@ public sealed record ApprovalSubmission(Guid CompanyId, string ApplicationTypeCo
     Guid ApplicantEmployeeId, Guid SubmissionKey, Guid? CorrelationId = null);
 
 public sealed record ApprovalSourceRecord(Guid CompanyId, Guid SourceRecordId, Guid ApplicantEmployeeId,
-    bool CanSubmit, Guid? ActorUserId = null, Guid? ActorEmployeeId = null);
+    bool CanSubmit, Guid? ActorUserId = null, Guid? ActorEmployeeId = null, bool CanCancel = false);
 
 /// <summary>The owning module authorizes the caller and verifies its source record. This lookup must be read-only.</summary>
 public interface IApprovalSubmissionSource
@@ -40,6 +40,7 @@ public interface IApprovalExecutionRepository
     Task<ApprovalRequest?> FindSubmissionAsync(Guid companyId, Guid submissionKey, CancellationToken ct);
     Task<bool> HasPendingOrApprovedSourceAsync(Guid companyId, Guid applicationTypeId, Guid sourceRecordId, CancellationToken ct);
     Task<ApprovalRequest?> GetRequestAsync(Guid companyId, Guid requestId, bool track, CancellationToken ct);
+    Task<ApprovalOutboxMessage?> GetOutcomeAsync(Guid companyId, Guid requestId, CancellationToken ct);
     void Add(ApprovalRequest request);
     void Add(ApprovalAuditEvent auditEvent);
     void Add(ApprovalOutboxMessage message);
