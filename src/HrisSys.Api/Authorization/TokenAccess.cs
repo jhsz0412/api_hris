@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Approvals.Application;
 using Identity.Application.Interfaces;
 using Identity.Application.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -66,7 +67,8 @@ internal static class TokenAccess
         foreach (var role in access.Roles) identity.AddClaim(new("role", role));
         foreach (var code in access.Grants.Where(g =>
                          g.Permission is "identity.users.read" or "employees.read" or "employees.private" or
-                             "employees.history.read" or "employees.documents.read" or "employees.identifiers.read"
+                             "employees.history.read" or "employees.documents.read" or "employees.identifiers.read" or
+                             ApprovalPermissions.InboxRead or ApprovalPermissions.Decide
                              ? access.HasPermissionForEverySelectedCompany(g.Permission)
                              : access.HasGlobal(g.Permission))
                      .Select(g => g.Permission).Distinct())

@@ -9,6 +9,7 @@ public static class ApprovalPermissions
     public const string Manage = "approvals.workflows.manage";
     public const string Decide = "approvals.tasks.decide";
     public const string Cancel = "approvals.requests.cancel";
+    public const string InboxRead = "approvals.inbox.read";
 }
 
 public sealed record ApprovalActor(Guid CompanyId, Guid UserId, Guid? EmployeeId, Guid CorrelationId);

@@ -13,6 +13,7 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid PositionsId = new("9f1a0a10-0104-4a01-8a01-000000000104");
     public static readonly Guid EmploymentClassificationsId = new("9f1a0a10-0105-4a01-8a01-000000000105");
     public static readonly Guid CompaniesId = new("9f1a0a10-0106-4a01-8a01-000000000106");
+    public static readonly Guid ApprovalInboxId = new("9f1a0a10-0107-4a01-8a01-000000000107");
     public static readonly Guid AdministrationMenuId = new("9f1a0a10-0201-4a01-8a01-000000000201");
     public static readonly Guid UsersId = new("9f1a0a10-0202-4a01-8a01-000000000202");
     public static readonly Guid RolesId = new("9f1a0a10-0203-4a01-8a01-000000000203");
@@ -80,6 +81,9 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Employment classifications", "Configure employment types, statuses and status transitions.",
             workspace.Id, null, "Tags", "/organization/employment-classifications", null, MenuType.InternalLink, 50,
             true, true, true, false, false, ["employment.read"]);
+        EnsureItem(ApprovalInboxId, "approvals.inbox", "My Approval Inbox", "Review assigned approval tasks and decision history.",
+            workspace.Id, null, "ListTree", "/approvals/inbox", null, MenuType.InternalLink, 70,
+            true, true, true, false, false, ["approvals.inbox.read"]);
 
         var administrationMenu = EnsureItem(AdministrationMenuId, "administration", "Administration",
             "Identity, security and navigation configuration.", administration.Id, null, "Settings2", null, null,

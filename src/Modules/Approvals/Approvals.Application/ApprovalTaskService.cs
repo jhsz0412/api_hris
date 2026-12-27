@@ -80,9 +80,15 @@ public sealed class ApprovalTaskService(IApprovalExecutionAccess access, IApprov
             !(rights.CanDecide && request.Levels.Any(level => level.Tasks.Any(task => task.ApproverEmployeeId == employeeId))))
             throw new UnauthorizedAccessException();
 
+        return (await DescribeAsync(request, employeeId, [], ct)).State;
+    }
+
+    internal async Task<(ApprovalExecutionState State, Dictionary<Guid, ApprovalOrganizationEmployment> Employments)> DescribeAsync(
+        ApprovalRequest request, Guid? employeeId, IEnumerable<Guid> relatedEmployments, CancellationToken ct)
+    {
         var targets = request.Levels.SelectMany(level => level.Tasks).Where(IsUnfinished).Select(task => task.ApproverEmployeeId);
-        var employeeIds = (employeeId is Guid id ? targets.Append(id) : targets).Distinct().ToArray();
-        var employments = await EmploymentsAsync(actor.CompanyId, clock.GetUtcNow().UtcDateTime, employeeIds, ct);
+        var employeeIds = (employeeId is Guid id ? targets.Append(id) : targets).Union(relatedEmployments).ToArray();
+        var employments = await EmploymentsAsync(request.CompanyId, clock.GetUtcNow().UtcDateTime, employeeIds, ct);
         if (employeeId is Guid viewer) RequireEligible(employments, viewer);
         var levels = request.Levels.OrderBy(level => level.LevelNumber).Select(level =>
         {
@@ -95,8 +101,8 @@ public sealed class ApprovalTaskService(IApprovalExecutionAccess access, IApprov
                     : !tasks.Any(task => !task.IsUnavailable && task.Status is (ApprovalTaskStatus.Pending or ApprovalTaskStatus.Waiting)));
             return new ApprovalLevelState(level.LevelNumber, level.NameSnapshot, level.CompletionRuleSnapshot, level.Status, blocked, tasks);
         }).ToArray();
-        return new(ApprovalExecutionHistory.Receipt(request), request.ApprovalModeSnapshot, request.SubmittedAtUtc,
-            request.CompletedAtUtc, levels.Any(level => level.IsBlocked && level.Status == ApprovalLevelStatus.Active), levels);
+        return (new(ApprovalExecutionHistory.Receipt(request), request.ApprovalModeSnapshot, request.SubmittedAtUtc,
+            request.CompletedAtUtc, levels.Any(level => level.IsBlocked && level.Status == ApprovalLevelStatus.Active), levels), employments);
     }
 
     private static bool IsUnfinished(ApprovalTask task) => task.Status is ApprovalTaskStatus.Pending or ApprovalTaskStatus.Waiting;

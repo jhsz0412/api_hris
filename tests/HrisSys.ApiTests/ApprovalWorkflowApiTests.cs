@@ -226,6 +226,88 @@ public sealed class ApprovalWorkflowApiTests : WebApplicationFactory<Program>
         Assert.Equal(HttpStatusCode.BadRequest, (await StatusAsync(client, department, true)).StatusCode);
     }
 
+    [Fact]
+    public async Task InboxOwnScopeShowsAssignedWorkAndMinimalApplicantData()
+    {
+        var (admin, otherCompany) = await StartAsync();
+        using var adminClient = admin;
+        var otherEmployment = new Employee
+        {
+            CompanyId = Company.DefaultId, EmployeeNumber = "SOURCE", FirstName = "Source", LastName = "Applicant",
+            DepartmentId = OrganizationSeeder.AdminDepartmentId, PositionId = OrganizationSeeder.ManagerPositionId,
+            EmploymentTypeId = OrganizationSeeder.PermanentTypeId, EmploymentStatusId = OrganizationSeeder.ActiveStatusId,
+            OriginalHireDate = new DateOnly(2020, 1, 1), CurrentEmploymentStartDate = new DateOnly(2020, 1, 1),
+            DateOfBirth = new DateOnly(1990, 7, 4), WorkEmail = "private@example.test"
+        };
+        ApprovalRequest assigned;
+        ApprovalRequest unrelated;
+        await using (var scope = Services.CreateAsyncScope())
+        {
+            var org = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
+            using var setup = org.BeginSetupScope();
+            var reviewer = await org.Employees.SingleAsync(employee => employee.Id == ApplicantId);
+            org.Employees.Add(otherEmployment);
+            await org.SaveChangesAsync();
+
+            var identity = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
+            await new IdentitySeeder(identity, new PasswordService()).LinkAdministratorEmployeeAsync(ApplicantId);
+            var role = await identity.Roles.Include(item => item.Permissions)
+                .SingleAsync(item => item.Id == AdministrationService.AdministratorRoleId);
+            role.ReplacePermissions(role.Permissions.Where(item => item.Code is ApprovalPermissions.InboxRead or ApprovalPermissions.Decide).ToArray());
+            var membership = await identity.UserRoles.Include(item => item.Scopes).SingleAsync(item => item.RoleId == role.Id);
+            membership.Scopes.Clear();
+            membership.Scopes.Add(new UserRoleScope { UserRoleId = membership.Id, ScopeType = ScopeType.Own });
+            await identity.SaveChangesAsync();
+
+            var db = scope.ServiceProvider.GetRequiredService<ApprovalsDbContext>();
+            var type = await db.ApplicationTypes.SingleAsync(item => item.Code == "OVERTIME");
+            assigned = Seed("ASSIGNED", otherEmployment, reviewer);
+            unrelated = Seed("UNRELATED", reviewer, otherEmployment);
+            await db.SaveChangesAsync();
+
+            ApprovalRequest Seed(string code, Employee source, Employee approver)
+            {
+                var workflow = ApprovalWorkflow.Create(Company.DefaultId, type, code, code, 1, ApprovalMode.Sequential,
+                    1, ApprovalCoverageMode.AllEmployees, true, Today, null,
+                    [new(1, "Review", ApprovalCompletionRule.AnyOne, [approver.Id])], [], Now);
+                db.Workflows.Add(workflow);
+                ApprovalEmployment Facts(Employee employee) => new(employee.CompanyId, employee.Id, employee.PersonId, employee.DepartmentId, true);
+                var request = ApprovalRequest.SnapshotSubmission(type, [workflow], Guid.NewGuid(), Guid.NewGuid(), Facts(source),
+                    new Dictionary<Guid, ApprovalEmployment> { [approver.Id] = Facts(approver) }, Now, TimeZoneInfo.FindSystemTimeZoneById("Asia/Manila"));
+                db.Requests.Add(request);
+                db.AuditEvents.Add(new ApprovalAuditEvent(request.CompanyId, ApprovalEventType.RequestSubmitted,
+                    Guid.NewGuid(), Now, workflow.Id, request.Id));
+                return request;
+            }
+        }
+
+        using var reader = await LoginAsync();
+        Select(reader, Company.DefaultId);
+        const string inbox = "/api/approvals/inbox";
+        var row = Assert.Single((await reader.GetFromJsonAsync<ApprovalInboxPage>(inbox))!.Items);
+        Assert.Equal(assigned.Id, row.RequestId);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync("/api/organization/employees/" + otherEmployment.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await reader.GetAsync($"{inbox}/{Company.DefaultId}/{unrelated.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await reader.GetAsync($"{inbox}/{otherCompany}/{assigned.Id}")).StatusCode);
+
+        var route = $"{inbox}/{Company.DefaultId}/{assigned.Id}";
+        var json = await reader.GetStringAsync(route);
+        Assert.Contains("Source Applicant", json);
+        Assert.Contains("RequestSubmitted", json);
+        Assert.DoesNotContain("private@example.test", json);
+        Assert.DoesNotContain("dateOfBirth", json, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("personId", json, StringComparison.OrdinalIgnoreCase);
+
+        var decision = route + $"/tasks/{row.Id}/decision";
+        Assert.Equal(HttpStatusCode.BadRequest,
+            (await reader.PostAsJsonAsync(decision, new ApprovalInboxDecision(ApprovalDecision.Reject, " "))).StatusCode);
+        var result = await ReadAsync<ApprovalDecisionResult>(await reader.PostAsJsonAsync(decision,
+            new ApprovalInboxDecision(ApprovalDecision.Approve, "Reviewed")));
+        Assert.Equal(ApprovalRequestStatus.Approved, result.Request.Status);
+        Assert.Empty((await reader.GetFromJsonAsync<ApprovalInboxPage>(inbox))!.Items);
+        Assert.Equal(row.Id, Assert.Single((await reader.GetFromJsonAsync<ApprovalInboxPage>(inbox + "?history=true"))!.Items).Id);
+    }
+
     private static ApprovalWorkflowInput Input(string code, ApprovalCoverageMode coverage, Guid[] ids, DateOnly start, DateOnly? end = null) =>
         new("OVERTIME", code, code, ApprovalMode.Sequential, 3, coverage, start, end,
             [new(1, "Review", ApprovalCompletionRule.AnyOne, [ApplicantId], true)], ids, null);

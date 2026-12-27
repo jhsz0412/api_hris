@@ -40,6 +40,7 @@ if (organizationEnabled)
     services.AddScoped<ApprovalAccess>();
     services.AddScoped<IApprovalAccess>(sp => sp.GetRequiredService<ApprovalAccess>());
     services.AddScoped<IApprovalExecutionAccess>(sp => sp.GetRequiredService<ApprovalAccess>());
+    services.AddScoped<IApprovalInboxAccess>(sp => sp.GetRequiredService<ApprovalAccess>());
     services.AddScoped<IEmployeeDirectory, EmployeeDirectory>();
     services.AddScoped<IEmployeeReadScopeResolver, EmployeeReadScopeResolver>();
 }

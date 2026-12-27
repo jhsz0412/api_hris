@@ -17,7 +17,8 @@ public static class NavigationRouteCatalog
         "/organization/positions",
         "/organization/employment-classifications",
         "/navigation/menus",
-        "/approvals/workflows"
+        "/approvals/workflows",
+        "/approvals/inbox"
     ];
 
     public static bool IsRegistered(string route) => Routes.Contains(route, StringComparer.Ordinal);
