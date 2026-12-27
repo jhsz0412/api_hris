@@ -1,7 +1,8 @@
 namespace Organization.Domain.Entities;
 
-public sealed class EmploymentType
+public sealed class EmploymentType : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public string Code { get; set; } = string.Empty;
     public string NormalizedCode { get; private set; } = string.Empty;
@@ -32,8 +33,9 @@ public sealed class EmploymentType
     }
 }
 
-public sealed class EmploymentStatus
+public sealed class EmploymentStatus : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public string Code { get; set; } = string.Empty;
     public string NormalizedCode { get; private set; } = string.Empty;
@@ -65,21 +67,24 @@ public sealed class EmploymentStatus
     }
 }
 
-public sealed class EmploymentStatusTransition
+public sealed class EmploymentStatusTransition : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid FromStatusId { get; set; }
     public Guid ToStatusId { get; set; }
 }
 
-public sealed class WorkLocation
+public sealed class WorkLocation : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public required string Name { get; set; }
     public byte[] RowVersion { get; private set; } = [];
 }
 
-public sealed class SeparationReason
+public sealed class SeparationReason : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public required string Name { get; set; }
     public byte[] RowVersion { get; private set; } = [];

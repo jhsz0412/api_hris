@@ -1,7 +1,8 @@
 namespace Organization.Domain.Entities;
 
-public sealed class DepartmentPosition
+public sealed class DepartmentPosition : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid DepartmentId { get; set; }
     public Guid PositionId { get; set; }

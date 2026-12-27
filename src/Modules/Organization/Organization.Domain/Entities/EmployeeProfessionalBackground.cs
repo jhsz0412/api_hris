@@ -32,8 +32,9 @@ public static class EmployeeProfessionalRules
         expirationDate.Value <= today.AddDays(ExpiringSoonDays);
 }
 
-public sealed class EmployeeEducation
+public sealed class EmployeeEducation : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid EmployeeId { get; set; }
     public string EducationLevel { get; set; } = string.Empty;
@@ -59,8 +60,9 @@ public sealed class EmployeeEducation
     }
 }
 
-public sealed class EmployeeWorkExperience
+public sealed class EmployeeWorkExperience : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid EmployeeId { get; set; }
     public string Employer { get; set; } = string.Empty;
@@ -84,8 +86,9 @@ public sealed class EmployeeWorkExperience
     }
 }
 
-public sealed class EmployeeEligibility
+public sealed class EmployeeEligibility : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid EmployeeId { get; set; }
     public string EligibilityType { get; set; } = string.Empty;
@@ -108,8 +111,9 @@ public sealed class EmployeeEligibility
     }
 }
 
-public sealed class EmployeeLicense
+public sealed class EmployeeLicense : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid EmployeeId { get; set; }
     public string LicenseName { get; set; } = string.Empty;
@@ -137,8 +141,9 @@ public sealed class EmployeeLicense
     }
 }
 
-public sealed class EmployeeTraining
+public sealed class EmployeeTraining : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid EmployeeId { get; set; }
     public string TrainingTitle { get; set; } = string.Empty;
@@ -165,8 +170,9 @@ public sealed class EmployeeTraining
     }
 }
 
-public sealed class EmployeeSkill
+public sealed class EmployeeSkill : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid EmployeeId { get; set; }
     public string SkillName { get; set; } = string.Empty;
@@ -187,8 +193,9 @@ public sealed class EmployeeSkill
     }
 }
 
-public sealed class EmployeeReference
+public sealed class EmployeeReference : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid EmployeeId { get; set; }
     public string ReferenceName { get; set; } = string.Empty;

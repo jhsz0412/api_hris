@@ -1,7 +1,9 @@
 namespace Organization.Domain.Entities;
 
-public sealed class Employee
+public sealed class Employee : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
+    public Guid PersonId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public string EmployeeNumber { get; set; } = string.Empty;
     public string FirstName { get; set; } = string.Empty;

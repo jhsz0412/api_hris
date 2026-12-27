@@ -18,7 +18,7 @@ public sealed class ServiceAccountPermissionScopeConfiguration : IEntityTypeConf
         builder.HasOne<ServiceAccountPermission>().WithMany(x => x.Scopes)
             .HasForeignKey(x => new { x.ServiceAccountId, x.PermissionId });
         // Include NULL in the unique index so an organization grant cannot be repeated.
-        builder.HasIndex(x => new { x.ServiceAccountId, x.PermissionId, x.ScopeType, x.DepartmentId })
+        builder.HasIndex(x => new { x.ServiceAccountId, x.PermissionId, x.CompanyId, x.ScopeType, x.DepartmentId })
             .IsUnique().HasFilter(null);
     }
 }

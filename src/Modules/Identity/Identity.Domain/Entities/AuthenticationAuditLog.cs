@@ -2,6 +2,7 @@ namespace Identity.Domain.Entities;
 
 public sealed class AuthenticationAuditLog
 {
+    public Guid? CompanyId { get; init; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public DateTime OccurredAtUtc { get; init; } = DateTime.UtcNow;
     public required string EventType { get; init; }

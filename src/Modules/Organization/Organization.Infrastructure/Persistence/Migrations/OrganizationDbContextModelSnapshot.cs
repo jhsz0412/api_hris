@@ -36,6 +36,9 @@ namespace Organization.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ActorUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Entity")
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
@@ -55,6 +58,80 @@ namespace Organization.Infrastructure.Persistence.Migrations
                     b.ToTable("AuditLogs", "Organization");
                 });
 
+            modelBuilder.Entity("Organization.Domain.Entities.Company", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Address")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("Country")
+                        .IsRequired()
+                        .HasMaxLength(2)
+                        .HasColumnType("nvarchar(2)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("nvarchar(3)");
+
+                    b.Property<string>("DisplayName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("LegalName")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("NormalizedCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NormalizedCode")
+                        .IsUnique();
+
+                    b.ToTable("Companies", "Organization");
+                });
+
             modelBuilder.Entity("Organization.Domain.Entities.Department", b =>
                 {
                     b.Property<Guid>("Id")
@@ -65,6 +142,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .ValueGeneratedOnAdd()
@@ -120,13 +201,17 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("DepartmentHeadEmployeeId");
 
-                    b.HasIndex("Name")
-                        .IsUnique();
-
-                    b.HasIndex("NormalizedCode")
-                        .IsUnique();
-
                     b.HasIndex("ParentDepartmentId");
+
+                    b.HasIndex("CompanyId", "DepartmentHeadEmployeeId");
+
+                    b.HasIndex("CompanyId", "Name")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "NormalizedCode")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "ParentDepartmentId");
 
                     b.ToTable("Departments", "Organization");
                 });
@@ -139,6 +224,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.Property<int?>("AuthorizedHeadcount")
                         .HasColumnType("int");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .ValueGeneratedOnAdd()
@@ -175,7 +264,9 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("PositionId");
 
-                    b.HasIndex("DepartmentId", "PositionId")
+                    b.HasIndex("CompanyId", "PositionId");
+
+                    b.HasIndex("CompanyId", "DepartmentId", "PositionId")
                         .IsUnique();
 
                     b.ToTable("DepartmentPositions", "Organization", t =>
@@ -202,6 +293,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                     b.Property<string>("CivilStatusCode")
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
@@ -264,6 +359,9 @@ namespace Organization.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("OriginalHireDate")
                         .HasColumnType("date");
 
+                    b.Property<Guid>("PersonId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("PositionId")
                         .HasColumnType("uniqueidentifier");
 
@@ -320,22 +418,24 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("DepartmentId");
+                    b.HasIndex("PersonId");
 
-                    b.HasIndex("EmploymentStatusId");
+                    b.HasIndex("CompanyId", "DepartmentId");
 
-                    b.HasIndex("EmploymentTypeId");
+                    b.HasIndex("CompanyId", "EmploymentStatusId");
 
-                    b.HasIndex("NormalizedEmployeeNumber")
+                    b.HasIndex("CompanyId", "EmploymentTypeId");
+
+                    b.HasIndex("CompanyId", "NormalizedEmployeeNumber")
                         .IsUnique();
 
-                    b.HasIndex("PositionId");
+                    b.HasIndex("CompanyId", "PositionId");
 
-                    b.HasIndex("ReportsToEmployeeId");
+                    b.HasIndex("CompanyId", "ReportsToEmployeeId");
 
-                    b.HasIndex("SeparationReasonId");
+                    b.HasIndex("CompanyId", "SeparationReasonId");
 
-                    b.HasIndex("WorkLocationId");
+                    b.HasIndex("CompanyId", "WorkLocationId");
 
                     b.ToTable("Employees", "Organization", t =>
                         {
@@ -373,6 +473,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Country")
                         .IsRequired()
@@ -413,7 +517,7 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmployeeId", "AddressType")
+                    b.HasIndex("CompanyId", "EmployeeId", "AddressType")
                         .IsUnique();
 
                     b.ToTable("EmployeeAddresses", "Organization");
@@ -426,6 +530,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("ChangedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -450,6 +558,11 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("EmploymentTypeId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsPrimary")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
 
                     b.Property<Guid?>("PersonnelActionId")
                         .HasColumnType("uniqueidentifier");
@@ -481,20 +594,26 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("DepartmentId");
 
-                    b.HasIndex("EmployeeId")
-                        .IsUnique()
-                        .HasDatabaseName("UX_EmployeeAssignments_Current")
-                        .HasFilter("[EffectiveTo] IS NULL");
-
                     b.HasIndex("EmploymentTypeId");
 
                     b.HasIndex("PersonnelActionId");
 
                     b.HasIndex("PositionId");
 
-                    b.HasIndex("SupervisorEmployeeId");
+                    b.HasIndex("CompanyId", "DepartmentId");
 
-                    b.HasIndex("EmployeeId", "EffectiveFrom")
+                    b.HasIndex("CompanyId", "EmployeeId")
+                        .IsUnique()
+                        .HasDatabaseName("UX_EmployeeAssignments_Current")
+                        .HasFilter("[EffectiveTo] IS NULL AND [IsPrimary] = 1");
+
+                    b.HasIndex("CompanyId", "EmploymentTypeId");
+
+                    b.HasIndex("CompanyId", "PositionId");
+
+                    b.HasIndex("CompanyId", "SupervisorEmployeeId");
+
+                    b.HasIndex("CompanyId", "EmployeeId", "DepartmentId", "PositionId", "EffectiveFrom")
                         .IsUnique();
 
                     b.ToTable("EmployeeAssignments", "Organization", t =>
@@ -508,6 +627,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeContactInformation", b =>
                 {
                     b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -544,6 +667,9 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasKey("EmployeeId");
 
+                    b.HasIndex("CompanyId", "EmployeeId")
+                        .IsUnique();
+
                     b.ToTable("EmployeeContactInformations", "Organization");
                 });
 
@@ -551,6 +677,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ContentType")
@@ -615,7 +745,11 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EmployeeId");
 
-                    b.HasIndex("StorageKey")
+                    b.HasIndex("CompanyId", "DocumentTypeId");
+
+                    b.HasIndex("CompanyId", "EmployeeId");
+
+                    b.HasIndex("CompanyId", "StorageKey")
                         .IsUnique();
 
                     b.ToTable("EmployeeDocuments", "Organization");
@@ -631,6 +765,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .ValueGeneratedOnAdd()
@@ -681,10 +819,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name")
+                    b.HasIndex("CompanyId", "Name")
                         .IsUnique();
 
-                    b.HasIndex("NormalizedCode")
+                    b.HasIndex("CompanyId", "NormalizedCode")
                         .IsUnique();
 
                     b.ToTable("EmployeeDocumentTypes", "Organization");
@@ -694,6 +832,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ContentType")
@@ -742,10 +884,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("StorageKey")
+                    b.HasIndex("CompanyId", "StorageKey")
                         .IsUnique();
 
-                    b.HasIndex("DocumentId", "VersionNumber")
+                    b.HasIndex("CompanyId", "DocumentId", "VersionNumber")
                         .IsUnique();
 
                     b.ToTable("EmployeeDocumentVersions", "Organization");
@@ -755,6 +897,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -808,6 +954,8 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EmployeeId");
 
+                    b.HasIndex("CompanyId", "EmployeeId");
+
                     b.ToTable("EmployeeEducations", "Organization", t =>
                         {
                             t.HasCheckConstraint("CK_EmployeeEducations_Dates", "[EndDate] IS NULL OR [EndDate] >= [StartDate]");
@@ -818,6 +966,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -863,6 +1015,8 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EmployeeId");
 
+                    b.HasIndex("CompanyId", "EmployeeId");
+
                     b.ToTable("EmployeeEligibilities", "Organization");
                 });
 
@@ -875,6 +1029,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                     b.Property<string>("Address")
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ContactNumber")
                         .IsRequired()
@@ -918,6 +1076,8 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EmployeeId");
 
+                    b.HasIndex("CompanyId", "EmployeeId");
+
                     b.ToTable("EmployeeEmergencyContacts", "Organization");
                 });
 
@@ -928,6 +1088,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("ChangedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -972,6 +1136,12 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("PreviousStatusId");
 
+                    b.HasIndex("CompanyId", "EmployeeId");
+
+                    b.HasIndex("CompanyId", "NewStatusId");
+
+                    b.HasIndex("CompanyId", "PreviousStatusId");
+
                     b.HasIndex("EmployeeId", "EffectiveDate");
 
                     b.ToTable("EmployeeEmploymentHistories", "Organization", t =>
@@ -984,6 +1154,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ContactNumber")
@@ -1043,7 +1217,7 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("EmployeeId")
+                    b.HasIndex("CompanyId", "EmployeeId")
                         .IsUnique()
                         .HasDatabaseName("UX_EmployeeFamilyMembers_Spouse")
                         .HasFilter("[Relationship] = N'Spouse'");
@@ -1055,6 +1229,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -1100,12 +1278,12 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EmployeeId");
 
-                    b.HasIndex("EmployeeId", "IdType")
+                    b.HasIndex("CompanyId", "EmployeeId", "IdType")
                         .IsUnique()
                         .HasDatabaseName("UX_EmployeeGovernmentIdentifications_Employee_Type")
                         .HasFilter("[IdType] <> N'Other'");
 
-                    b.HasIndex("EmployeeId", "IdType", "Number")
+                    b.HasIndex("CompanyId", "EmployeeId", "IdType", "Number")
                         .IsUnique()
                         .HasDatabaseName("UX_EmployeeGovernmentIdentifications_Employee_Type_Number");
 
@@ -1119,6 +1297,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -1169,7 +1351,7 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EmployeeId");
 
-                    b.HasIndex("EmployeeId", "LicenseNumber")
+                    b.HasIndex("CompanyId", "EmployeeId", "LicenseNumber")
                         .IsUnique()
                         .HasDatabaseName("UX_EmployeeLicenses_Employee_Number");
 
@@ -1203,6 +1385,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime2")
@@ -1230,6 +1416,9 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasKey("EmployeeId");
 
+                    b.HasIndex("CompanyId", "EmployeeId")
+                        .IsUnique();
+
                     b.ToTable("EmployeePersonalInformations", "Organization");
                 });
 
@@ -1237,6 +1426,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("ContactDetails")
@@ -1281,6 +1474,8 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EmployeeId");
 
+                    b.HasIndex("CompanyId", "EmployeeId");
+
                     b.ToTable("EmployeeReferences", "Organization");
                 });
 
@@ -1294,6 +1489,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .ValueGeneratedOnAdd()
@@ -1332,7 +1531,7 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EmployeeId");
 
-                    b.HasIndex("EmployeeId", "SkillName")
+                    b.HasIndex("CompanyId", "EmployeeId", "SkillName")
                         .IsUnique()
                         .HasDatabaseName("UX_EmployeeSkills_Employee_Name");
 
@@ -1343,6 +1542,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -1392,6 +1595,8 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EmployeeId");
 
+                    b.HasIndex("CompanyId", "EmployeeId");
+
                     b.ToTable("EmployeeTrainings", "Organization", t =>
                         {
                             t.HasCheckConstraint("CK_EmployeeTrainings_Dates", "[EndDate] IS NULL OR [EndDate] >= [StartDate]");
@@ -1404,6 +1609,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
@@ -1453,6 +1662,8 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("EmployeeId");
 
+                    b.HasIndex("CompanyId", "EmployeeId");
+
                     b.ToTable("EmployeeWorkExperiences", "Organization", t =>
                         {
                             t.HasCheckConstraint("CK_EmployeeWorkExperiences_Dates", "[EndDate] IS NULL OR [EndDate] >= [StartDate]");
@@ -1473,6 +1684,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime2")
@@ -1519,10 +1734,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name")
+                    b.HasIndex("CompanyId", "Name")
                         .IsUnique();
 
-                    b.HasIndex("NormalizedCode")
+                    b.HasIndex("CompanyId", "NormalizedCode")
                         .IsUnique();
 
                     b.ToTable("EmploymentStatuses", "Organization");
@@ -1536,9 +1751,15 @@ namespace Organization.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ToStatusId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("FromStatusId", "ToStatusId");
 
-                    b.HasIndex("ToStatusId");
+                    b.HasIndex("CompanyId", "FromStatusId");
+
+                    b.HasIndex("CompanyId", "ToStatusId");
 
                     b.ToTable("EmploymentStatusTransitions", "Organization", t =>
                         {
@@ -1557,6 +1778,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
 
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("datetime2")
@@ -1603,13 +1828,30 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name")
+                    b.HasIndex("CompanyId", "Name")
                         .IsUnique();
 
-                    b.HasIndex("NormalizedCode")
+                    b.HasIndex("CompanyId", "NormalizedCode")
                         .IsUnique();
 
                     b.ToTable("EmploymentTypes", "Organization");
+                });
+
+            modelBuilder.Entity("Organization.Domain.Entities.Person", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Persons", "Organization");
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.Position", b =>
@@ -1622,6 +1864,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .ValueGeneratedOnAdd()
@@ -1672,10 +1918,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("NormalizedCode")
+                    b.HasIndex("CompanyId", "NormalizedCode")
                         .IsUnique();
 
-                    b.HasIndex("Title")
+                    b.HasIndex("CompanyId", "Title")
                         .IsUnique();
 
                     b.ToTable("Positions", "Organization");
@@ -1687,29 +1933,8 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
-                    b.Property<string>("Name")
-                        .IsRequired()
-                        .HasMaxLength(100)
-                        .HasColumnType("nvarchar(100)");
-
-                    b.Property<byte[]>("RowVersion")
+                    b.Property<Guid>("CompanyId")
                         .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("rowversion");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("Name")
-                        .IsUnique();
-
-                    b.ToTable("SeparationReasons", "Organization");
-                });
-
-            modelBuilder.Entity("Organization.Domain.Entities.WorkLocation", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Name")
@@ -1725,7 +1950,36 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("Name")
+                    b.HasIndex("CompanyId", "Name")
+                        .IsUnique();
+
+                    b.ToTable("SeparationReasons", "Organization");
+                });
+
+            modelBuilder.Entity("Organization.Domain.Entities.WorkLocation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "Name")
                         .IsUnique();
 
                     b.ToTable("WorkLocations", "Organization");
@@ -1733,280 +1987,503 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Organization.Domain.Entities.Department", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("DepartmentHeadEmployeeId")
+                        .HasForeignKey("CompanyId", "DepartmentHeadEmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("Organization.Domain.Entities.Department", null)
                         .WithMany()
-                        .HasForeignKey("ParentDepartmentId")
+                        .HasForeignKey("CompanyId", "ParentDepartmentId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.DepartmentPosition", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Department", null)
                         .WithMany()
-                        .HasForeignKey("DepartmentId")
+                        .HasForeignKey("CompanyId", "DepartmentId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.HasOne("Organization.Domain.Entities.Position", null)
                         .WithMany()
-                        .HasForeignKey("PositionId")
+                        .HasForeignKey("CompanyId", "PositionId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.Employee", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Organization.Domain.Entities.Person", null)
+                        .WithMany()
+                        .HasForeignKey("PersonId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Department", null)
                         .WithMany()
-                        .HasForeignKey("DepartmentId")
+                        .HasForeignKey("CompanyId", "DepartmentId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.HasOne("Organization.Domain.Entities.EmploymentStatus", null)
                         .WithMany()
-                        .HasForeignKey("EmploymentStatusId")
+                        .HasForeignKey("CompanyId", "EmploymentStatusId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.HasOne("Organization.Domain.Entities.EmploymentType", null)
                         .WithMany()
-                        .HasForeignKey("EmploymentTypeId")
+                        .HasForeignKey("CompanyId", "EmploymentTypeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.HasOne("Organization.Domain.Entities.Position", null)
                         .WithMany()
-                        .HasForeignKey("PositionId")
+                        .HasForeignKey("CompanyId", "PositionId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("ReportsToEmployeeId")
+                        .HasForeignKey("CompanyId", "ReportsToEmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("Organization.Domain.Entities.SeparationReason", null)
                         .WithMany()
-                        .HasForeignKey("SeparationReasonId")
+                        .HasForeignKey("CompanyId", "SeparationReasonId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction);
 
                     b.HasOne("Organization.Domain.Entities.WorkLocation", null)
                         .WithMany()
-                        .HasForeignKey("WorkLocationId")
+                        .HasForeignKey("CompanyId", "WorkLocationId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeAddress", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("EmployeeId")
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeAssignment", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Department", null)
                         .WithMany()
-                        .HasForeignKey("DepartmentId")
+                        .HasForeignKey("CompanyId", "DepartmentId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("EmployeeId")
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.HasOne("Organization.Domain.Entities.EmploymentType", null)
                         .WithMany()
-                        .HasForeignKey("EmploymentTypeId")
+                        .HasForeignKey("CompanyId", "EmploymentTypeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.HasOne("Organization.Domain.Entities.Position", null)
                         .WithMany()
-                        .HasForeignKey("PositionId")
+                        .HasForeignKey("CompanyId", "PositionId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("SupervisorEmployeeId")
+                        .HasForeignKey("CompanyId", "SupervisorEmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeContactInformation", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithOne()
-                        .HasForeignKey("Organization.Domain.Entities.EmployeeContactInformation", "EmployeeId")
+                        .HasForeignKey("Organization.Domain.Entities.EmployeeContactInformation", "CompanyId", "EmployeeId")
+                        .HasPrincipalKey("Organization.Domain.Entities.Employee", "CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeDocument", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.EmployeeDocumentType", "DocumentType")
                         .WithMany()
-                        .HasForeignKey("DocumentTypeId")
+                        .HasForeignKey("CompanyId", "DocumentTypeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("EmployeeId")
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.Navigation("DocumentType");
                 });
 
+            modelBuilder.Entity("Organization.Domain.Entities.EmployeeDocumentType", b =>
+                {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeDocumentVersion", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.EmployeeDocument", null)
                         .WithMany("Versions")
-                        .HasForeignKey("DocumentId")
+                        .HasForeignKey("CompanyId", "DocumentId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeEducation", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("EmployeeId")
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeEligibility", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("EmployeeId")
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeEmergencyContact", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("EmployeeId")
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeEmploymentHistory", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("EmployeeId")
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.HasOne("Organization.Domain.Entities.EmploymentStatus", null)
                         .WithMany()
-                        .HasForeignKey("NewStatusId")
+                        .HasForeignKey("CompanyId", "NewStatusId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.HasOne("Organization.Domain.Entities.EmploymentStatus", null)
                         .WithMany()
-                        .HasForeignKey("PreviousStatusId")
+                        .HasForeignKey("CompanyId", "PreviousStatusId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeFamilyMember", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("EmployeeId")
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeGovernmentIdentification", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("EmployeeId")
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeLicense", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("EmployeeId")
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeePersonalInformation", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithOne()
-                        .HasForeignKey("Organization.Domain.Entities.EmployeePersonalInformation", "EmployeeId")
+                        .HasForeignKey("Organization.Domain.Entities.EmployeePersonalInformation", "CompanyId", "EmployeeId")
+                        .HasPrincipalKey("Organization.Domain.Entities.Employee", "CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeReference", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("EmployeeId")
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeSkill", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("EmployeeId")
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeTraining", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("EmployeeId")
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeWorkExperience", b =>
                 {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
                     b.HasOne("Organization.Domain.Entities.Employee", null)
                         .WithMany()
-                        .HasForeignKey("EmployeeId")
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Organization.Domain.Entities.EmploymentStatus", b =>
+                {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmploymentStatusTransition", b =>
                 {
-                    b.HasOne("Organization.Domain.Entities.EmploymentStatus", null)
+                    b.HasOne("Organization.Domain.Entities.Company", null)
                         .WithMany()
-                        .HasForeignKey("FromStatusId")
+                        .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.HasOne("Organization.Domain.Entities.EmploymentStatus", null)
                         .WithMany()
-                        .HasForeignKey("ToStatusId")
+                        .HasForeignKey("CompanyId", "FromStatusId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Organization.Domain.Entities.EmploymentStatus", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ToStatusId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Organization.Domain.Entities.EmploymentType", b =>
+                {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Organization.Domain.Entities.Position", b =>
+                {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Organization.Domain.Entities.SeparationReason", b =>
+                {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Organization.Domain.Entities.WorkLocation", b =>
+                {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });

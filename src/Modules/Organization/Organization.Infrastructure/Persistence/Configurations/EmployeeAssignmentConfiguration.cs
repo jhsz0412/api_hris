@@ -11,8 +11,8 @@ public sealed class EmployeeAssignmentConfiguration : IEntityTypeConfiguration<E
         builder.Property(x => x.Reason).HasMaxLength(500);
         builder.Property(x => x.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
         builder.Property(x => x.RowVersion).IsRowVersion();
-        builder.HasIndex(x => new { x.EmployeeId, x.EffectiveFrom }).IsUnique();
-        builder.HasIndex(x => x.EmployeeId).IsUnique().HasFilter("[EffectiveTo] IS NULL")
+        builder.HasIndex(x => new { x.EmployeeId, x.DepartmentId, x.PositionId, x.EffectiveFrom }).IsUnique();
+        builder.HasIndex(x => x.EmployeeId).IsUnique().HasFilter("[EffectiveTo] IS NULL AND [IsPrimary] = 1")
             .HasDatabaseName("UX_EmployeeAssignments_Current");
         builder.HasIndex(x => x.DepartmentId);
         builder.HasIndex(x => x.PositionId);

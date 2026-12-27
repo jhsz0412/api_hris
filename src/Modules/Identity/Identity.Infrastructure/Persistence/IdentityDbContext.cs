@@ -8,6 +8,7 @@ namespace Identity.Infrastructure.Persistence;
 public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> options, IHttpContextAccessor? http = null)
     : DbContext(options)
 {
+    public DbSet<CompanyMembership> CompanyMemberships => Set<CompanyMembership>();
     public DbSet<User> Users => Set<User>();
     public DbSet<UserPasswordCredential> UserPasswordCredentials => Set<UserPasswordCredential>();
     public DbSet<Role> Roles => Set<Role>();
@@ -43,6 +44,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
         modelBuilder.HasDefaultSchema("Identity");
+        modelBuilder.Entity<CompanyMembership>().HasKey(x => new { x.PrincipalId, x.CompanyId, x.IsService });
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(IdentityDbContext).Assembly);
     }
 
@@ -51,6 +53,7 @@ public sealed class IdentityDbContext(DbContextOptions<IdentityDbContext> option
         var failed = action.Contains("Failed") || action.Contains("Denied") || action.Contains("Reuse") || action.Contains("LockedOut");
         AuthenticationAuditLogs.Add(new AuthenticationAuditLog
         {
+            CompanyId = Request?.Items["CompanyId"] as Guid?,
             ActorUserId = Actor, ActorServiceAccountId = IsService ? Subject : null,
             TargetUserId = target, EventType = action, Outcome = failed ? "Failure" : "Success",
             ReasonCode = failed ? action : null, Metadata = metadata,

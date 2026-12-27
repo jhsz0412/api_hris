@@ -24,8 +24,9 @@ public static class EmployeeDocumentRules
     }
 }
 
-public sealed class EmployeeDocumentType
+public sealed class EmployeeDocumentType : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public string Code { get; set; } = string.Empty;
     public string NormalizedCode { get; private set; } = string.Empty;
@@ -57,8 +58,9 @@ public sealed class EmployeeDocumentType
     }
 }
 
-public sealed class EmployeeDocument
+public sealed class EmployeeDocument : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid EmployeeId { get; set; }
     public Guid DocumentTypeId { get; set; }
@@ -127,8 +129,9 @@ public sealed class EmployeeDocument
     }
 }
 
-public sealed class EmployeeDocumentVersion
+public sealed class EmployeeDocumentVersion : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid DocumentId { get; set; }
     public int VersionNumber { get; set; }

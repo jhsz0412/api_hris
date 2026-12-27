@@ -2,6 +2,7 @@ namespace Identity.Domain.Entities;
 
 public sealed class Role
 {
+    public Guid CompanyId { get; init; } = CompanySecurity.DefaultCompanyId;
     public Guid Id { get; init; } = Guid.NewGuid();
     public required string Name { get; set { field = value.Trim(); NormalizedName = field.ToUpperInvariant(); } }
     public string NormalizedName { get; private set; } = "";

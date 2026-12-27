@@ -61,8 +61,9 @@ public static class EmployeeProfileRules
     }
 }
 
-public sealed class EmployeePersonalInformation
+public sealed class EmployeePersonalInformation : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid EmployeeId { get; set; }
     public DateOnly BirthDate { get; set; }
     public string? BirthPlace { get; set; }
@@ -95,8 +96,9 @@ public sealed class EmployeePersonalInformation
     }
 }
 
-public sealed class EmployeeContactInformation
+public sealed class EmployeeContactInformation : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid EmployeeId { get; set; }
     public string? PersonalEmail { get; set; }
     public string? MobileNumber { get; set; }
@@ -120,8 +122,9 @@ public sealed class EmployeeContactInformation
     }
 }
 
-public sealed class EmployeeAddress
+public sealed class EmployeeAddress : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid EmployeeId { get; set; }
     public string AddressType { get; set; } = string.Empty;
@@ -154,8 +157,9 @@ public sealed class EmployeeAddress
     }
 }
 
-public sealed class EmployeeEmergencyContact
+public sealed class EmployeeEmergencyContact : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid EmployeeId { get; set; }
     public string FullName { get; set; } = string.Empty;
@@ -179,8 +183,9 @@ public sealed class EmployeeEmergencyContact
     }
 }
 
-public sealed class EmployeeFamilyMember
+public sealed class EmployeeFamilyMember : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid EmployeeId { get; set; }
     public string FullName { get; set; } = string.Empty;
@@ -216,8 +221,9 @@ public sealed class EmployeeFamilyMember
     }
 }
 
-public sealed class EmployeeGovernmentIdentification
+public sealed class EmployeeGovernmentIdentification : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid EmployeeId { get; set; }
     public string IdType { get; set; } = string.Empty;

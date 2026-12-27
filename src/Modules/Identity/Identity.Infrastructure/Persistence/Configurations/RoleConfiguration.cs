@@ -10,7 +10,7 @@ public sealed class RoleConfiguration : IEntityTypeConfiguration<Role>
     {
         builder.Property(x => x.Name).HasMaxLength(64);
         builder.Property(x => x.NormalizedName).HasMaxLength(64);
-        builder.HasIndex(x => x.NormalizedName).IsUnique();
+        builder.HasIndex(x => new { x.CompanyId, x.NormalizedName }).IsUnique();
         builder.Property(x => x.Description).HasMaxLength(500);
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.Property(x => x.Version).IsConcurrencyToken();

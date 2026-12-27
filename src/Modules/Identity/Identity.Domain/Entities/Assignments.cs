@@ -10,6 +10,7 @@ public sealed class RolePermission
 
 public sealed class UserRole
 {
+    public Guid CompanyId { get; init; } = CompanySecurity.DefaultCompanyId;
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid UserId { get; init; }
     public Guid RoleId { get; init; }

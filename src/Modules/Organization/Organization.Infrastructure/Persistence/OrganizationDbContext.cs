@@ -2,12 +2,15 @@ using BuildingBlocks.Infrastructure;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Organization.Domain.Entities;
+using Organization.Application.Interfaces;
 
 namespace Organization.Infrastructure.Persistence;
 
-public sealed class OrganizationDbContext(DbContextOptions<OrganizationDbContext> options, IHttpContextAccessor? http = null)
+public sealed partial class OrganizationDbContext(DbContextOptions<OrganizationDbContext> options, IHttpContextAccessor? http = null, ICompanyContext? context = null)
     : AuditedDbContext(options, http)
 {
+    public DbSet<Company> Companies => Set<Company>();
+    public DbSet<Person> Persons => Set<Person>();
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<EmployeeAssignment> EmployeeAssignments => Set<EmployeeAssignment>();
     public DbSet<EmployeeEmploymentHistory> EmployeeEmploymentHistories => Set<EmployeeEmploymentHistory>();
@@ -42,6 +45,7 @@ public sealed class OrganizationDbContext(DbContextOptions<OrganizationDbContext
         model.ApplyConfigurationsFromAssembly(typeof(OrganizationDbContext).Assembly);
         ConfigureDirectory<WorkLocation>(model);
         ConfigureDirectory<SeparationReason>(model);
+        ConfigureCompanies(model);
     }
 
     private static void ConfigureDirectory<T>(ModelBuilder model) where T : class

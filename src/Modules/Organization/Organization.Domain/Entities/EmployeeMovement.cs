@@ -1,7 +1,9 @@
 namespace Organization.Domain.Entities;
 
-public sealed class EmployeeAssignment
+public sealed class EmployeeAssignment : ICompanyOwned
 {
+    public bool IsPrimary { get; set; } = true;
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid EmployeeId { get; set; }
     public Guid DepartmentId { get; set; }
@@ -54,8 +56,9 @@ public sealed class EmployeeAssignment
     }
 }
 
-public sealed class EmployeeEmploymentHistory
+public sealed class EmployeeEmploymentHistory : ICompanyOwned
 {
+    public Guid CompanyId { get; set; }
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid EmployeeId { get; set; }
     public Guid? PreviousStatusId { get; set; }

@@ -2,6 +2,7 @@ namespace Identity.Domain.Entities;
 
 public sealed class ServiceAccountPermissionScope
 {
+    public Guid CompanyId { get; init; } = CompanySecurity.DefaultCompanyId;
     public Guid Id { get; init; } = Guid.NewGuid();
     public Guid ServiceAccountId { get; private set; }
     public Guid PermissionId { get; private set; }
