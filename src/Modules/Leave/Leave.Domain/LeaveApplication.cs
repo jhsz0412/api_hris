@@ -1,0 +1,98 @@
+namespace Leave.Domain;
+
+public enum LeaveApplicationStatus
+{
+    Draft = 1,
+    SubmissionPending = 2,
+    Pending = 3,
+    Approved = 4,
+    Rejected = 5,
+    Cancelled = 6
+}
+
+public sealed class LeaveApplication : ICompanyLeaveRecord
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public Guid CompanyId { get; init; }
+    public Guid EmployeeId { get; init; }
+    public Guid AuthorUserId { get; init; }
+    public Guid LeaveTypeId { get; private set; }
+    public Guid LeavePeriodId { get; private set; }
+    public DateOnly StartDate { get; private set; }
+    public DateOnly EndDate { get; private set; }
+    public string Reason { get; private set; } = string.Empty;
+    public bool HasExplicitDays { get; private set; }
+    public decimal TotalDays { get; private set; }
+    public LeaveApplicationStatus Status { get; private set; } = LeaveApplicationStatus.Draft;
+    public int Revision { get; private set; }
+    public DateTime CreatedAtUtc { get; private set; }
+    public Guid? CreatedByUserId { get; private set; }
+    public DateTime? UpdatedAtUtc { get; private set; }
+    public Guid? UpdatedByUserId { get; private set; }
+    public byte[] RowVersion { get; private set; } = [];
+    public List<LeaveApplicationDay> Days { get; private set; } = [];
+
+    public void SaveDraft(Guid leaveTypeId, Guid periodId, LeaveCalculation calculation, string? reason, bool explicitDays)
+    {
+        RequireDraft();
+        var normalizedReason = reason?.Trim();
+        if (string.IsNullOrWhiteSpace(normalizedReason) || normalizedReason.Length > 1000)
+            throw new ArgumentException("A reason of up to 1000 characters is required.");
+        LeaveTypeId = leaveTypeId;
+        LeavePeriodId = periodId;
+        StartDate = calculation.StartDate;
+        EndDate = calculation.EndDate;
+        TotalDays = calculation.TotalDays;
+        HasExplicitDays = explicitDays;
+        Reason = normalizedReason;
+        var selection = calculation.Days.ToDictionary(day => day.Date);
+        Days.RemoveAll(day => !selection.ContainsKey(day.Date));
+        foreach (var current in Days)
+        {
+            current.Portion = selection[current.Date].Portion;
+            selection.Remove(current.Date);
+        }
+        Days.AddRange(selection.Values.Select(day => new LeaveApplicationDay
+        {
+            CompanyId = CompanyId, ApplicationId = Id, Date = day.Date, Portion = day.Portion
+        }));
+        MarkChanged();
+    }
+
+    public void RequireDraft()
+    {
+        if (Status != LeaveApplicationStatus.Draft)
+            throw new InvalidOperationException("Only draft leave applications can be edited.");
+    }
+
+    public void MarkChanged() => Revision++;
+}
+
+public sealed class LeaveApplicationDay : ICompanyLeaveRecord
+{
+    public Guid CompanyId { get; init; }
+    public Guid ApplicationId { get; init; }
+    public DateOnly Date { get; init; }
+    public LeaveDayPortion Portion { get; set; }
+    public decimal Days => LeaveCalculator.PortionDays(Portion);
+}
+
+public sealed class LeaveAttachment : ICompanyLeaveRecord
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public Guid CompanyId { get; init; }
+    public Guid ApplicationId { get; init; }
+    public required string FileName { get; init; }
+    public required string ContentType { get; init; }
+    public long Length { get; init; }
+    public DateTime CreatedAtUtc { get; private set; }
+    public Guid? CreatedByUserId { get; private set; }
+    public LeaveAttachmentContent? Content { get; init; }
+}
+
+public sealed class LeaveAttachmentContent : ICompanyLeaveRecord
+{
+    public Guid CompanyId { get; init; }
+    public Guid AttachmentId { get; init; }
+    public required byte[] Bytes { get; init; }
+}

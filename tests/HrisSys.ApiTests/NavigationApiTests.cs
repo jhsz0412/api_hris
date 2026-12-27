@@ -113,7 +113,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var adminWorkspace = adminTree.Single(s => s.Code == "workspace");
         Assert.Equal(new[]
         {
-            "dashboard", "organization.employees", "organization.departments", "organization.positions", "organization.employment-classifications", "organization.companies", "approvals.inbox", "leave.balances"
+            "dashboard", "organization.employees", "organization.departments", "organization.positions", "organization.employment-classifications", "organization.companies", "approvals.inbox", "leave.balances", "leave.applications"
         }, adminWorkspace.Items.Select(i => i.Code));
         var adminGroup = adminTree.Single(s => s.Code == "administration").Items.Single();
         Assert.Equal(MenuType.Group, adminGroup.MenuType);
@@ -166,7 +166,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var seededSections = (await admin.GetFromJsonAsync<MenuSectionResponse[]>("/api/navigation/sections"))!;
         Assert.Equal(2, seededSections.Length);
         var seededItems = (await admin.GetFromJsonAsync<MenuItemResponse[]>("/api/navigation/items"))!;
-        Assert.Equal(19, seededItems.Length);
+        Assert.Equal(20, seededItems.Length);
         var initialAudit = await admin.GetFromJsonAsync<NavigationPageResult<NavigationAuditLogResponse>>(
             "/api/navigation/audit");
         Assert.Equal(0, initialAudit!.Total);

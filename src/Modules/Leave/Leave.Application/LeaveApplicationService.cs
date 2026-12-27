@@ -1,0 +1,209 @@
+using Leave.Domain;
+using Organization.Application.Interfaces;
+using Organization.Application.Services;
+
+namespace Leave.Application;
+
+public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicationRepository applications,
+    ILeavePolicyRepository policies, ILeaveBalanceRepository balances, ILeaveOrganizationDirectory organization,
+    ILeaveCalendarProvider calendars, IFileMalwareScanner scanner)
+{
+    public const int MaxAttachmentBytes = 5 * 1024 * 1024;
+    private const int MaxAttachments = 3;
+
+    public async Task<LeaveApplicationOptions> OptionsAsync(CancellationToken ct)
+    {
+        var actor = access.RequireCompany(LeavePermissions.ApplicationsRead, write: false);
+        var clock = await calendars.GetClockAsync(actor.CompanyId, ct);
+        var types = await policies.ListTypesAsync(actor.CompanyId, ct);
+        var employees = actor.CanApplyForOthers
+            ? await organization.EmploymentsAsync(actor.CompanyId, clock.LocalToday, null, ct) : [];
+        return new(actor.EmployeeId, types.Where(type => type.IsActive)
+                .Select(type => new LeaveApplicationTypeOption(type.Id, type.Name, type.RequiresBalance, type.RequiresAttachment)).ToArray(),
+            employees.Select(employee => new LeaveBalanceEmployeeOption(employee.EmployeeId, employee.EmployeeNumber, employee.Name)).ToArray(),
+            clock.LocalToday);
+    }
+
+    public async Task<LeaveApplicationSummary[]> ListAsync(int offset, CancellationToken ct)
+    {
+        if (offset < 0) throw new ArgumentException("Offset must be nonnegative.");
+        var actor = access.RequireCompany(LeavePermissions.ApplicationsRead, write: false);
+        var types = (await policies.ListTypesAsync(actor.CompanyId, ct)).ToDictionary(type => type.Id, type => type.Name);
+        var rows = await applications.ListAsync(actor.CompanyId, actor.EmployeeId, actor.CanApplyForOthers ? actor.UserId : null, offset, ct);
+        return rows.Select(app => Summary(app, types[app.LeaveTypeId])).ToArray();
+    }
+
+    public async Task<LeaveApplicationDetails> GetAsync(Guid id, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(LeavePermissions.ApplicationsRead, write: false);
+        return await DescribeAsync(await RequireVisibleAsync(actor, id, track: false, ct), ct);
+    }
+
+    public async Task<LeaveApplicationPreview> PreviewAsync(LeaveDraftInput input, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(LeavePermissions.ApplicationsManage, write: true);
+        var employee = ResolveApplicant(actor, input.EmployeeId);
+        if (input.ApplicationId is Guid applicationId)
+        {
+            var draft = await RequireVisibleAsync(actor, applicationId, track: false, ct);
+            draft.RequireDraft();
+            if (draft.EmployeeId != employee) throw new ArgumentException("The applicant cannot be changed.");
+        }
+        var result = await CalculateAsync(actor.CompanyId, employee, input.LeaveTypeId, input.StartDate, input.EndDate,
+            input.Days, input.ApplicationId, ct);
+        return new(result.Period.Id, result.Period.Name, result.Calculation.TotalDays, result.Calculation.Days, result.Type.RequiresAttachment);
+    }
+
+    public async Task<LeaveApplicationDetails> SaveAsync(Guid? id, LeaveDraftInput input, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(LeavePermissions.ApplicationsManage, write: true);
+        var employee = ResolveApplicant(actor, input.EmployeeId);
+        var saved = await applications.WriteAsync(actor.CompanyId, async () =>
+        {
+            var draft = id is Guid existing ? await RequireDraftAsync(actor, existing, input.RowVersion, ct)
+                : new LeaveApplication { CompanyId = actor.CompanyId, EmployeeId = employee, AuthorUserId = actor.UserId };
+            if (draft.EmployeeId != employee) throw new ArgumentException("The applicant cannot be changed.");
+            var result = await CalculateAsync(actor.CompanyId, employee, input.LeaveTypeId, input.StartDate, input.EndDate,
+                input.Days, id, ct);
+            draft.SaveDraft(input.LeaveTypeId, result.Period.Id, result.Calculation, input.Reason, input.Days is { Length: > 0 });
+            if (id is null) applications.Add(draft);
+            return draft;
+        }, ct);
+        return await DescribeAsync(saved, ct);
+    }
+
+    public async Task DeleteAsync(Guid id, byte[] rowVersion, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(LeavePermissions.ApplicationsManage, write: true);
+        await applications.WriteAsync(actor.CompanyId, async () =>
+        {
+            applications.Remove(await RequireDraftAsync(actor, id, rowVersion, ct));
+            return true;
+        }, ct);
+    }
+
+    public async Task<LeaveApplicationDetails> UploadAsync(Guid id, byte[] rowVersion, string rawName, Stream stream, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(LeavePermissions.ApplicationsManage, write: true);
+        (await RequireVisibleAsync(actor, id, track: false, ct)).RequireDraft();
+        var fileName = DocumentFileValidation.SanitizeFileName(rawName);
+        using var buffer = new MemoryStream();
+        var chunk = new byte[81920];
+        int read;
+        while ((read = await stream.ReadAsync(chunk.AsMemory(), ct)) != 0)
+        {
+            if (buffer.Length + read > MaxAttachmentBytes) throw new ArgumentException("Attachments can be at most 5 MB.");
+            buffer.Write(chunk, 0, read);
+        }
+        var bytes = buffer.ToArray();
+        var type = DocumentFileValidation.Detect(bytes, fileName);
+        using var scanStream = new MemoryStream(bytes, writable: false);
+        if ((await scanner.ScanAsync(scanStream, fileName, type.ContentType, ct)).Verdict != FileScanVerdict.Clean)
+            throw new ArgumentException("The attachment failed the file scan.");
+
+        var draft = await applications.WriteAsync(actor.CompanyId, async () =>
+        {
+            var app = await RequireDraftAsync(actor, id, rowVersion, ct);
+            if ((await applications.AttachmentsAsync(actor.CompanyId, id, ct)).Length >= MaxAttachments)
+                throw new InvalidOperationException("An application can contain up to three attachments.");
+            var attachmentId = Guid.NewGuid();
+            applications.AddAttachment(new LeaveAttachment
+            {
+                Id = attachmentId, CompanyId = actor.CompanyId, ApplicationId = id, FileName = fileName,
+                ContentType = type.ContentType, Length = bytes.Length,
+                Content = new LeaveAttachmentContent { CompanyId = actor.CompanyId, AttachmentId = attachmentId, Bytes = bytes }
+            });
+            app.MarkChanged();
+            return app;
+        }, ct);
+        return await DescribeAsync(draft, ct);
+    }
+
+    public async Task<LeaveAttachmentFile> DownloadAsync(Guid id, Guid attachmentId, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(LeavePermissions.ApplicationsRead, write: false);
+        await RequireVisibleAsync(actor, id, track: false, ct);
+        var file = await applications.AttachmentAsync(actor.CompanyId, id, attachmentId, download: true, ct);
+        if (file?.Content is null) throw new KeyNotFoundException("Attachment not found.");
+        return new(file.FileName, file.ContentType, file.Content.Bytes);
+    }
+
+    public async Task<LeaveApplicationDetails> RemoveAttachmentAsync(Guid id, Guid attachmentId, byte[] rowVersion, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(LeavePermissions.ApplicationsManage, write: true);
+        var draft = await applications.WriteAsync(actor.CompanyId, async () =>
+        {
+            var app = await RequireDraftAsync(actor, id, rowVersion, ct);
+            var attachment = await applications.AttachmentAsync(actor.CompanyId, id, attachmentId, download: false, ct)
+                ?? throw new KeyNotFoundException("Attachment not found.");
+            applications.RemoveAttachment(attachment);
+            app.MarkChanged();
+            return app;
+        }, ct);
+        return await DescribeAsync(draft, ct);
+    }
+
+    internal async Task<(LeaveType Type, LeavePeriod Period, LeaveCalculation Calculation)> CalculateAsync(Guid company,
+        Guid employee, Guid typeId, DateOnly start, DateOnly end, LeaveDaySelection[]? days, Guid? exceptId, CancellationToken ct)
+    {
+        if (start == default || end < start)
+            throw new ArgumentException("Provide a start date and an end date on or after it.");
+        if (days?.Any(day => day.Portion == LeaveDayPortion.Half) == true)
+            throw new ArgumentException("Choose morning or afternoon for a half day.");
+        var calendar = await calendars.GetCalendarAsync(company, ct);
+        var employment = (await organization.EmploymentsAsync(company, start, [employee], ct)).SingleOrDefault();
+        var current = (await organization.EmploymentsAsync(company, calendar.LocalToday, [employee], ct)).SingleOrDefault();
+        var last = (await organization.EmploymentsAsync(company, end, [employee], ct)).SingleOrDefault();
+        if (employment is not { IsEligible: true } || current is not { IsEligible: true } || last is not { IsEligible: true })
+            throw new ArgumentException("The applicant must have an eligible employment in this company for the requested dates.");
+        var type = await policies.GetTypeAsync(company, typeId, track: false, ct) ?? throw new KeyNotFoundException("Leave type not found.");
+        if (!type.IsActive || !type.IsEligibleFor(employment.EmploymentTypeId))
+            throw new ArgumentException("The applicant is ineligible for the selected leave type.");
+        LeaveCalculator.ValidateNotice(type, start, calendar);
+        var calculation = LeaveCalculator.Calculate(calendar, start, end, days, type.MaximumDaysPerRequest);
+        var period = (await balances.ListPeriodsAsync(company, typeId, ct)).SingleOrDefault(p => p.StartDate <= start && end <= p.EndDate)
+            ?? throw new ArgumentException("The requested dates must fit within one configured leave period.");
+        if (await applications.OverlapsAsync(company, employee, exceptId, calculation, ct))
+            throw new InvalidOperationException("The requested days overlap a pending or approved leave application.");
+        return (type, period, calculation);
+    }
+
+    private static Guid ResolveApplicant(LeaveActor actor, Guid? employeeId)
+    {
+        if (employeeId is Guid requested && requested != actor.EmployeeId)
+        {
+            if (!actor.CanApplyForOthers) throw new UnauthorizedAccessException();
+            return requested;
+        }
+        return actor.EmployeeId ?? throw new UnauthorizedAccessException("Your account has no active employment in the selected company.");
+    }
+
+    internal async Task<LeaveApplication> RequireVisibleAsync(LeaveActor actor, Guid id, bool track, CancellationToken ct)
+    {
+        var application = await applications.FindAsync(actor.CompanyId, id, track, ct);
+        if (application is null || application.EmployeeId != actor.EmployeeId &&
+            !(actor.CanApplyForOthers && application.AuthorUserId == actor.UserId))
+            throw new KeyNotFoundException("Leave application not found.");
+        return application;
+    }
+
+    private async Task<LeaveApplication> RequireDraftAsync(LeaveActor actor, Guid id, byte[]? rowVersion, CancellationToken ct)
+    {
+        var draft = await RequireVisibleAsync(actor, id, track: true, ct);
+        draft.RequireDraft();
+        LeavePolicyService.CheckVersion(draft.RowVersion, rowVersion);
+        return draft;
+    }
+
+    internal async Task<LeaveApplicationDetails> DescribeAsync(LeaveApplication application, CancellationToken ct)
+    {
+        var type = await policies.GetTypeAsync(application.CompanyId, application.LeaveTypeId, track: false, ct);
+        var files = await applications.AttachmentsAsync(application.CompanyId, application.Id, ct);
+        return new(Summary(application, type?.Name ?? "Unavailable leave type"), application.LeavePeriodId, application.Reason,
+            application.HasExplicitDays, application.Days.OrderBy(day => day.Date).Select(day => new LeaveCalculatedDay(day.Date, day.Portion, day.Days)).ToArray(),
+            files.Select(file => new LeaveAttachmentInfo(file.Id, file.FileName, file.ContentType, file.Length, file.CreatedAtUtc)).ToArray(), application.RowVersion);
+    }
+
+    private static LeaveApplicationSummary Summary(LeaveApplication app, string typeName) =>
+        new(app.Id, app.EmployeeId, app.LeaveTypeId, typeName, app.StartDate, app.EndDate, app.TotalDays, app.Status.ToString());
+}

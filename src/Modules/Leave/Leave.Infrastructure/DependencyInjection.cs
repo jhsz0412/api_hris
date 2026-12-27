@@ -14,10 +14,13 @@ public static class DependencyInjection
         services.AddScoped<LeaveWriteTransaction>();
         services.AddScoped<ILeavePolicyRepository, LeavePolicyRepository>();
         services.AddScoped<ILeaveBalanceRepository, LeaveBalanceRepository>();
+        services.AddScoped<ILeaveApplicationRepository, LeaveApplicationRepository>();
         services.AddScoped<ILeaveCalendarProvider, LeaveCalendarProvider>();
         services.AddScoped<LeavePolicyService>();
         services.AddScoped<LeaveCalendarService>();
         services.AddScoped<LeaveBalanceService>();
+        services.AddScoped<LeaveApplicationService>();
+        services.AddHostedService<LeaveDraftAttachmentCleanup>();
         return services;
     }
 }

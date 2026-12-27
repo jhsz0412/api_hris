@@ -292,6 +292,87 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
     }
 
     [Fact]
+    public async Task DraftsValidateCalendarPortionsAndHideAttachmentsAcrossCompanies()
+    {
+        const string applications = "/api/leave/applications";
+        var (admin, otherCompany, _) = await StartAsync(linkEmployee: true);
+        using var client = admin;
+        var first = new DateOnly(2027, 1, 4);
+        var type = await ReadAsync<LeaveTypeResponse>(await client.PostAsJsonAsync(Types,
+            TypeInput("PERS", "Personal", requiresBalance: false, requiresAttachment: true)));
+        await ReadAsync<LeaveWorkweekResponse>(await client.PutAsJsonAsync(CalendarRoute + "/workweek",
+            new LeaveWorkweekInput(true, true, true, true, true, false, false, null)));
+        var period = await ReadAsync<LeavePeriodResponse>(await client.PostAsJsonAsync("/api/leave/balances/periods",
+            new LeavePeriodInput(type.Id, "January", first, first.AddDays(20), null)));
+        var form = new LeaveDraftInput(type.Id, null, first, first, [new(first, LeaveDayPortion.Morning)], "Personal reason", null);
+        var result = await ReadAsync<LeaveApplicationPreview>(await client.PostAsJsonAsync(applications + "/preview", form));
+        Assert.Equal(0.5m, result.TotalDays);
+        Assert.Equal(period.Id, result.PeriodId);
+        Assert.True(result.RequiresAttachment);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(applications + "/preview",
+            form with { EndDate = first.AddDays(21) })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(applications + "/preview",
+            form with { Days = [new(first, LeaveDayPortion.Half)] })).StatusCode);
+        var draft = await ReadAsync<LeaveApplicationDetails>(await client.PostAsJsonAsync(applications, form));
+        var id = draft.Application.Id;
+        Assert.Equal(OrganizationSeeder.DefaultEmployeeId, draft.Application.EmployeeId);
+        Assert.Equal(LeaveDayPortion.Morning, Assert.Single(draft.Days).Portion);
+        Assert.Equal("Personal reason", draft.Reason);
+        var version = new byte[] { 1, 2, 3, 4, 5, 6, 7, 8 };
+        await using (var scope = Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LeaveDbContext>();
+            var app = await db.Applications.SingleAsync();
+            db.Entry(app).Property(item => item.RowVersion).CurrentValue = version;
+            await db.SaveChangesAsync();
+        }
+        using var invalid = Upload("evidence.pdf", [1, 2, 3]);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync($"{applications}/{id}/attachments", invalid)).StatusCode);
+        var bytes = "%PDF-1.7\nTest attachment"u8.ToArray();
+        using var valid = Upload("evidence.pdf", bytes);
+        var attached = await ReadAsync<LeaveApplicationDetails>(await client.PostAsync($"{applications}/{id}/attachments", valid));
+        var file = Assert.Single(attached.Attachments);
+        var downloadPath = $"{applications}/{id}/attachments/{file.Id}";
+        var download = await client.GetAsync(downloadPath);
+        Assert.Equal(HttpStatusCode.OK, download.StatusCode);
+        Assert.True(download.Headers.CacheControl?.NoStore);
+        Assert.Equal(bytes, await download.Content.ReadAsByteArrayAsync());
+
+        Select(client, otherCompany);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"{applications}/{id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(downloadPath)).StatusCode);
+        Assert.Empty((await client.GetFromJsonAsync<LeaveApplicationSummary[]>(applications))!);
+        Select(client, Company.DefaultId);
+
+        await using (var scope = Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<LeaveDbContext>();
+            var app = await db.Applications.SingleAsync();
+            db.Entry(app).Property(item => item.Status).CurrentValue = LeaveApplicationStatus.Pending;
+            await db.SaveChangesAsync();
+        }
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(applications + "/preview", form)).StatusCode);
+        var opposite = await ReadAsync<LeaveApplicationPreview>(await client.PostAsJsonAsync(applications + "/preview",
+            form with { Days = [new(first, LeaveDayPortion.Afternoon)] }));
+        Assert.Equal(0.5m, opposite.TotalDays);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync($"{applications}/{id}", form with { RowVersion = version })).StatusCode);
+
+        await ReplaceAdministratorPermissionsAsync(LeavePermissions.ApplicationsRead, LeavePermissions.ApplicationsManage);
+        using var own = await LoginAsync();
+        Select(own, Company.DefaultId);
+        Assert.Equal(HttpStatusCode.Forbidden, (await own.PostAsJsonAsync(applications,
+            form with { EmployeeId = Guid.NewGuid() })).StatusCode);
+
+        MultipartFormDataContent Upload(string name, byte[] content)
+        {
+            var data = new MultipartFormDataContent();
+            data.Add(new ByteArrayContent(content), "file", name);
+            data.Add(new StringContent(Convert.ToBase64String(version)), "rowVersion");
+            return data;
+        }
+    }
+
+    [Fact]
     public async Task BalancesEnforcePeriodBoundariesIdempotencyAndConcurrentDebits()
     {
         const string balances = "/api/leave/balances";
@@ -365,7 +446,7 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
         await seeder.SeedAsync(password);
         await seeder.SeedGrantsAsync();
         if (linkEmployee) await seeder.LinkAdministratorEmployeeAsync(OrganizationSeeder.DefaultEmployeeId);
-        Assert.Equal(6, await identity.Permissions.CountAsync(x => x.Code.StartsWith("leave.")));
+        Assert.Equal(9, await identity.Permissions.CountAsync(x => x.Code.StartsWith("leave.")));
         await scope.ServiceProvider.GetRequiredService<LeaveDbContext>().Database.EnsureCreatedAsync();
         var client = await LoginAsync();
         Select(client, Company.DefaultId);

@@ -3,7 +3,9 @@ namespace Leave.Domain;
 public enum LeaveDayPortion
 {
     Full = 1,
-    Half = 2
+    Half = 2,
+    Morning = 3,
+    Afternoon = 4
 }
 
 public sealed record LeaveDaySelection(DateOnly Date, LeaveDayPortion Portion);
@@ -19,7 +21,7 @@ public static class LeaveCalculator
     public static decimal PortionDays(LeaveDayPortion portion) => portion switch
     {
         LeaveDayPortion.Full => 1m,
-        LeaveDayPortion.Half => 0.5m,
+        LeaveDayPortion.Half or LeaveDayPortion.Morning or LeaveDayPortion.Afternoon => 0.5m,
         _ => throw new ArgumentException("Unsupported leave day portion.")
     };
 
@@ -40,8 +42,9 @@ public static class LeaveCalculator
         var days = new List<LeaveCalculatedDay>();
         if (selected.Length == 0)
         {
-            for (var date = startDate; date <= endDate; date = date.AddDays(1))
+            for (var day = startDate.DayNumber; day <= endDate.DayNumber; day++)
             {
+                var date = DateOnly.FromDayNumber(day);
                 if (calendar.IsWorkingDay(date))
                     days.Add(new LeaveCalculatedDay(date, LeaveDayPortion.Full, PortionDays(LeaveDayPortion.Full)));
             }

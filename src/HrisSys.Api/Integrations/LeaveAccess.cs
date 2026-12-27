@@ -14,11 +14,12 @@ internal sealed class LeaveAccess(CurrentAccess current, ICompanyContext scope) 
             !(write ? scope.CanWriteCompany(companyId) : scope.CanReadCompany(companyId)) ||
             !HasPermission(permission, companyId))
             throw new UnauthorizedAccessException();
-        return new LeaveActor(companyId, current.Id, current.EmployeeId);
+        return new LeaveActor(companyId, current.Id, current.EmployeeId, current.HasGlobal(LeavePermissions.ApplyForOthers));
     }
 
     private bool HasPermission(string permission, Guid companyId) =>
-        current.HasGlobal(permission) || permission == LeavePermissions.BalancesRead &&
+        current.HasGlobal(permission) || permission is (LeavePermissions.BalancesRead or LeavePermissions.ApplicationsRead
+            or LeavePermissions.ApplicationsManage) &&
         current.Grants.Any(grant => grant.CompanyId == companyId && grant.Permission == permission &&
             grant.ScopeType == ScopeType.Own);
 }

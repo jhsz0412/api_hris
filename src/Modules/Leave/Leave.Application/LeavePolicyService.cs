@@ -152,8 +152,8 @@ public sealed class LeavePolicyService(ILeaveAccess access, ILeavePolicyReposito
         var calculation = LeaveCalculator.Calculate(calendar, input.StartDate, input.EndDate, input.Days,
             type.MaximumDaysPerRequest);
         var workingDaysInRange = 0;
-        for (var date = input.StartDate; date <= input.EndDate; date = date.AddDays(1))
-            if (calendar.IsWorkingDay(date)) workingDaysInRange++;
+        for (var day = input.StartDate.DayNumber; day <= input.EndDate.DayNumber; day++)
+            if (calendar.IsWorkingDay(DateOnly.FromDayNumber(day))) workingDaysInRange++;
         return new(type.Id, calculation.StartDate, calculation.EndDate, calculation.TotalDays, calculation.Days,
             calendar.TimeZoneId, calendar.LocalToday, calendar.LocalToday.AddDays(type.MinimumNoticeDays),
             type.MinimumNoticeDays, type.MaximumDaysPerRequest, workingDaysInRange,

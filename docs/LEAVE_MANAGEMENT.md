@@ -78,7 +78,7 @@ Both pages use the portal company selector and clear cached data when the select
 
 ## Phase 2 — Manual entitlements and ledger
 
-`AddLeaveBalances` adds `LeavePeriods`, `LeaveAccounts` and `LeaveLedgerEntries` to the `Leave` schema. Each leave period belongs to a company and balance-bearing leave type. Its start and end dates are inclusive. Periods for the same company and leave type cannot overlap. A period with balance accounts cannot be deleted.
+`AddLeaveBalances` adds `LeavePeriods`, `LeaveAccounts` and `LeaveLedgerEntries` to the `Leave` schema. Each leave period belongs to a company and leave type. Its start and end dates are inclusive. Periods for the same company and leave type cannot overlap. A period with balance accounts or applications cannot be deleted. Balance-free leave types use periods for application dates and have no balance accounts.
 
 Each account identifies one company employment, leave type and period. HR records one positive opening grant, then makes signed adjustments. Both operations require a reason and an idempotency key unique within the company. An exact retry returns the existing ledger entry and the current account balance. Reusing the key with different data conflicts.
 
@@ -95,3 +95,17 @@ To apply pending migrations and synchronize permissions and navigation on an exi
 cd /d C:\Development\HrisSys
 dotnet run --project src\HrisSys.DatabaseSetup\HrisSys.DatabaseSetup.csproj -- --reference-only
 ```
+
+## Phase 3 — Leave application drafts
+
+`AddLeaveApplicationDrafts` adds `LeaveApplications`, `LeaveApplicationDays`, `LeaveAttachments` and `LeaveAttachmentContents`. Applications belong to a company employment and one period. **Workspace → My Leave** supports create, update, delete, list, details and a server calculation preview under `/api/leave/applications`. Editing and deleting require the draft's current row version.
+
+The server checks eligibility, notice, active policy, calendar coverage and the inclusive period range. A day counts as a full day, morning or afternoon. A full day overlaps either half, while morning and afternoon can coexist. Overlap checks include submission-pending, pending and approved applications. Drafts can overlap other drafts. The preview is advisory and draft rules are checked again at submission.
+
+| Permission | Scope | Allows |
+| --- | --- | --- |
+| `leave.applications.read` | Own or Organization | View own applications and authenticated attachment downloads |
+| `leave.applications.manage` | Own or Organization | Calculate, create, edit and delete own drafts and attachments |
+| `leave.applications.apply-for-others` | Organization | In addition to the applicable permission above, select another eligible company employment and access applications the caller authored for them |
+
+Attachments are limited to three files per application and 5 MB per file. The upload uses Organization's filename, content signature and malware checks. It stores file metadata and private content in the same database transaction. Removing an attachment or deleting its draft also removes the stored binary. An hourly cleanup removes attachments from drafts inactive for 30 days. The draft survives cleanup. Downloads require application visibility and use `private, no-store`; there are no public file URLs. The portal indicates whether the policy requires supporting files.

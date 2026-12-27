@@ -26,6 +26,7 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid LeaveCalendarId = new("9f1a0a10-0210-4a01-8a01-000000000210");
     public static readonly Guid LeaveBalancesId = new("9f1a0a10-0108-4a01-8a01-000000000108");
     public static readonly Guid LeaveBalancesAdminId = new("9f1a0a10-0211-4a01-8a01-000000000211");
+    public static readonly Guid MyLeaveId = new("9f1a0a10-0109-4a01-8a01-000000000109");
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
@@ -91,6 +92,9 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         EnsureItem(LeaveBalancesId, "leave.balances", "My Balances", "Review your leave balances.",
             workspace.Id, null, "Wallet", "/leave/balances", null, MenuType.InternalLink, 80,
             true, true, true, false, false, ["leave.balances.read"]);
+        EnsureItem(MyLeaveId, "leave.applications", "My Leave", "Prepare leave applications and view their details.",
+            workspace.Id, null, "CalendarDays", "/leave/applications", null, MenuType.InternalLink, 90,
+            true, true, true, false, false, ["leave.applications.read"]);
 
         var administrationMenu = EnsureItem(AdministrationMenuId, "administration", "Administration",
             "Identity, security and navigation configuration.", administration.Id, null, "Settings2", null, null,

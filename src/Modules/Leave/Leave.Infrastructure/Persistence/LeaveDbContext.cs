@@ -15,6 +15,8 @@ public sealed class LeaveDbContext(DbContextOptions<LeaveDbContext> options, IHt
     public DbSet<LeavePeriod> LeavePeriods => Set<LeavePeriod>();
     public DbSet<LeaveAccount> LeaveAccounts => Set<LeaveAccount>();
     public DbSet<LeaveLedgerEntry> LeaveLedgerEntries => Set<LeaveLedgerEntry>();
+    public DbSet<LeaveApplication> Applications => Set<LeaveApplication>();
+    public DbSet<LeaveAttachment> Attachments => Set<LeaveAttachment>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {

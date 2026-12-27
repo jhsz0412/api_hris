@@ -4,7 +4,8 @@ using Organization.Application.Interfaces;
 namespace Leave.Application;
 
 public sealed class LeaveBalanceService(ILeaveAccess access, ILeaveBalanceRepository repository,
-    ILeavePolicyRepository policies, ILeaveOrganizationDirectory organization, ILeaveCalendarProvider calendars)
+    ILeavePolicyRepository policies, ILeaveOrganizationDirectory organization, ILeaveCalendarProvider calendars,
+    ILeaveApplicationRepository applications)
 {
     public async Task<LeaveBalanceResponse[]> MyBalancesAsync(CancellationToken ct)
     {
@@ -57,9 +58,6 @@ public sealed class LeaveBalanceService(ILeaveAccess access, ILeaveBalanceReposi
         var endDate = input.EndDate ?? throw new ArgumentException("A leave period end date is required.");
         var type = await policies.GetTypeAsync(actor.CompanyId, leaveTypeId, track: false, ct)
             ?? throw new KeyNotFoundException("Leave type not found.");
-        if (!type.RequiresBalance)
-            throw new ArgumentException("This leave type does not require a balance.");
-
         var saved = await repository.WriteAsync(actor.CompanyId, LeaveWriteResources.Balances, async () =>
         {
             LeavePeriod? existing = null;
@@ -70,6 +68,9 @@ public sealed class LeaveBalanceService(ILeaveAccess access, ILeaveBalanceReposi
                 LeavePolicyService.CheckVersion(existing.RowVersion, input.RowVersion);
                 if (existing.LeaveTypeId != leaveTypeId)
                     throw new ArgumentException("A leave period cannot be moved to another leave type.");
+                if ((existing.StartDate != startDate || existing.EndDate != endDate) &&
+                    await applications.PeriodHasApplicationsAsync(actor.CompanyId, periodId, ct))
+                    throw new InvalidOperationException("Cannot change the dates of a leave period used by an application.");
             }
             else if (input.RowVersion is { Length: > 0 })
             {
@@ -101,6 +102,8 @@ public sealed class LeaveBalanceService(ILeaveAccess access, ILeaveBalanceReposi
             LeavePolicyService.CheckVersion(period.RowVersion, rowVersion);
             if (await repository.PeriodHasAccountsAsync(actor.CompanyId, id, ct))
                 throw new InvalidOperationException("Cannot delete a leave period that has balance accounts.");
+            if (await applications.PeriodHasApplicationsAsync(actor.CompanyId, id, ct))
+                throw new InvalidOperationException("Cannot delete a leave period used by an application.");
             repository.RemovePeriod(period);
             return true;
         }, ct);

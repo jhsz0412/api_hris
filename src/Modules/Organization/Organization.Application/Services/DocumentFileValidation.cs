@@ -3,9 +3,9 @@ using System.Text;
 
 namespace Organization.Application.Services;
 
-internal sealed record ValidatedFileType(string Extension, string ContentType);
+public sealed record ValidatedFileType(string Extension, string ContentType);
 
-internal static class DocumentFileValidation
+public static class DocumentFileValidation
 {
     private const string DocxContentType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
     private const long MaxDocxUncompressedBytes = 100L * 1024 * 1024;
@@ -83,7 +83,7 @@ internal static class DocumentFileValidation
         }
     }
 
-    public static bool ContainsMalwareSignature(byte[] content, IReadOnlyCollection<byte[]> signatures)
+    internal static bool ContainsMalwareSignature(byte[] content, IReadOnlyCollection<byte[]> signatures)
     {
         if (content.Length == 0) return false;
         if (StartsWith(content, [0x4D, 0x5A]) || StartsWith(content, [0x7F, 0x45, 0x4C, 0x46]) ||
@@ -97,5 +97,5 @@ internal static class DocumentFileValidation
         return false;
     }
 
-    public static byte[] Ascii(string value) => Encoding.ASCII.GetBytes(value);
+    internal static byte[] Ascii(string value) => Encoding.ASCII.GetBytes(value);
 }
