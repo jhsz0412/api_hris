@@ -31,7 +31,8 @@ Hiring must resolve an existing person and company employment before any create,
 | 8 | `4acc361` | `cb80fae` | Complete: candidate assessments and consent-gated background verification |
 | 9 | `88d8e30` | `7fed3ae` | Complete: final selection, candidate comparison and centralized approval |
 | 10 | `eafc06b` | `3779d0b` | Complete: job offers and candidate responses |
-| 11–15 | Pending | Pending | Continue with pre-employment and employee conversion |
+| 11 | `e78c4f6` | `9ae9102` | Complete: Employee Files access during pre-employment |
+| 12–15 | Pending | Pending | Continue with external pre-employment and employee conversion |
 
 ## Phase 1 — Company settings
 
@@ -138,3 +139,11 @@ The staff workspace supports drafting, approval status and history, issue/amend/
 Verification: API build passed with zero warnings; all 58 unit tests passed; the focused Recruitment settings/offer and Careers SQL Server integration tests passed (2). Recruitment and Approvals idempotent migration scripts were generated and inspected, including the verified-email snapshot migration. Frontend production build and targeted ESLint passed.
 
 Phase 10 commits: backend `eafc06b`; frontend `3779d0b`.
+
+## Phase 11 — Employee Files in pre-employment
+
+Internal applicants can link verified, current Employee Files document versions to their application without copying document metadata or bytes. During the Pre-employment stage, authorized staff can view linked document metadata and download only the exact employee/document/version references captured by the application. Access requires both Recruitment candidate-read and Organization employee-document-read permission; Organization retains company/scope checks and records content access audit events. The source Employee Files document remains authoritative, and non-pre-employment applications cannot use this endpoint.
+
+Verification: API build passed; the focused Careers SQL Server integration test passed and covers link persistence, access only during Pre-employment, exact linked-version reads, and cross-company query isolation. Frontend production build and targeted ESLint passed.
+
+Phase 11 commits: backend `e78c4f6`; frontend `9ae9102`.
