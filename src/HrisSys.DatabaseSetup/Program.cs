@@ -8,6 +8,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Navigation.Infrastructure.Persistence;
 using Organization.Infrastructure.Persistence;
+using Organization.Infrastructure.Persistence.Repositories;
+using Timekeeping.Application;
+using Timekeeping.Infrastructure;
+using Timekeeping.Infrastructure.Persistence;
+using Timekeeping.Infrastructure.Repositories;
 
 var config = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory)
     .AddJsonFile("appsettings.json").AddEnvironmentVariables().Build();
@@ -30,7 +35,10 @@ await approvals.Database.MigrateAsync();
 await leave.Database.MigrateAsync();
 await using var scheduling = new SchedulingDbContext(new DbContextOptionsBuilder<SchedulingDbContext>().UseSqlServer(connection).Options);
 await scheduling.Database.MigrateAsync();
-await new OrganizationSeeder(organization).SeedAsync();
+await using var timekeeping = new TimekeepingDbContext(new DbContextOptionsBuilder<TimekeepingDbContext>().UseSqlServer(connection).Options);
+await timekeeping.Database.MigrateAsync();
+var organizationSeeder = new OrganizationSeeder(organization);
+await organizationSeeder.SeedAsync();
 var settings = config.GetSection("Identity").Get<IdentitySettings>() ?? new IdentitySettings();
 if (!settings.IsValid()) throw new InvalidOperationException("Invalid Identity settings.");
 var seeder = new IdentitySeeder(identity, new PasswordService(settings));
@@ -49,4 +57,20 @@ if (args.Contains("--grant-group-administrator")) await seeder.GrantGroupAdminis
 await seeder.LinkAdministratorEmployeeAsync(OrganizationSeeder.DefaultEmployeeId);
 await new NavigationSeeder(navigation).SeedAsync();
 Console.WriteLine("Navigation menus initialized.");
+var environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ??
+    Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT") ?? "Production";
+if (string.Equals(environment, "Development", StringComparison.OrdinalIgnoreCase))
+{
+    var sample = await organizationSeeder.EnsureDevelopmentSampleBiometricAsync();
+    if (sample is { } biometric)
+    {
+        var directory = new TimekeepingOrganizationDirectory(organization);
+        var repository = new RawAttendanceRepository(timekeeping);
+        var import = new RawAttendanceImportService(new LocalRawAttendanceSource(timekeeping), directory,
+            repository, TimeProvider.System);
+        var result = await new SimulationAttendanceSeeder(import)
+            .SeedAsync(biometric.CompanyId, biometric.BiometricsId);
+        Console.WriteLine($"Simulation raw attendance seeded: {result.Imported} imported, {result.Skipped} skipped.");
+    }
+}
 Console.WriteLine("Identity initialization complete.");

@@ -33,6 +33,7 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid SchedulingAdminId = new("9f1a0a10-0215-4a01-8a01-000000000215");
     public static readonly Guid MyScheduleId = new("9f1a0a10-0110-4a01-8a01-000000000110");
     public static readonly Guid ScheduleChangesId = new("9f1a0a10-0111-4a01-8a01-000000000111");
+    public static readonly Guid RawAttendanceLogsId = new("9f1a0a10-0112-4a01-8a01-000000000112");
     public static readonly Guid OrganizationGroupId = new("9f1a0a10-0301-4a01-8a01-000000000301");
     public static readonly Guid ApprovalManagementGroupId = new("9f1a0a10-0302-4a01-8a01-000000000302");
     public static readonly Guid LeaveManagementGroupId = new("9f1a0a10-0303-4a01-8a01-000000000303");
@@ -211,6 +212,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             workspace.Id, workshiftSchedulesGroup.Id, "CalendarRange", "/scheduling/changes", null,
             MenuType.InternalLink, 60, true, true, true, false, false, ["scheduling.changes.read"],
             legacyPlacement: (workspace.Id, null, 110));
+        EnsureItem(RawAttendanceLogsId, "timekeeping.attendance", "Raw Attendance Logs",
+            "Review raw biometric attendance transactions.", workspace.Id, workshiftSchedulesGroup.Id,
+            "Fingerprint", "/timekeeping/attendance", null, MenuType.InternalLink, 70, true, true, true, false,
+            false, ["timekeeping.attendance.read"]);
 
         var navigationGroup = EnsureItem(NavigationGroupId, "navigation", "Navigation",
             "Menu sections, items, permissions and ordering.", workspace.Id, null, "ListTree", null, null,

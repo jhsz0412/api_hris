@@ -1,6 +1,6 @@
 # HrisSys backend
 
-HrisSys is a human resource information system built with ASP.NET Core 10, EF Core 10 and SQL Server. A single Web API hosts the business modules. **Identity** manages accounts and permissions. **Organization** manages employees, departments and positions. **Navigation** stores database-driven menu sections, items, permissions, previews and audit history. **Approvals** manages company approval workflows and previews routing for an employee. See [Approvals Phase 2](docs/APPROVALS_PHASE_2.md). **Leave** manages company leave policies, working calendars, manual balance ledgers and applications routed through Approvals. See [Leave management](docs/LEAVE_MANAGEMENT.md).
+HrisSys is a human resource information system built with ASP.NET Core 10, EF Core 10 and SQL Server. A single Web API hosts the business modules. **Identity** manages accounts and permissions. **Organization** manages employees, departments and positions. **Navigation** stores database-driven menu sections, items, permissions, previews and audit history. **Approvals** manages company approval workflows and previews routing for an employee. See [Approvals Phase 2](docs/APPROVALS_PHASE_2.md). **Leave** manages company leave policies, working calendars, manual balance ledgers and applications routed through Approvals. See [Leave management](docs/LEAVE_MANAGEMENT.md). **Scheduling** manages company shifts, rotating patterns, assignments and working calendars. See [Scheduling](docs/SCHEDULING.md). **Timekeeping** stores immutable raw biometric attendance transactions matched to employee Biometrics IDs and exposes company-scoped read APIs. See [Biometric employee mapping and raw attendance](docs/BIOMETRIC_ATTENDANCE.md).
 
 [First-time setup](#first-time-setup) · [Configuration](#configuration) · [Verification](#verification) · [Deployment](#deployment) · [Architecture](#architecture) · [API reference](#api-reference) · [Troubleshooting](#troubleshooting)
 
@@ -64,9 +64,11 @@ set "HRIS_ADMIN_PASSWORD="
 
 Use a unique password of 12 to 128 characters. The [CMD wrapper](SetupAdministrator.cmd) runs the setup console in its own `setlocal` scope, so clear `HRIS_ADMIN_PASSWORD` in your CMD window after it exits.
 
-The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization, Identity, Navigation, Approvals, Leave and Scheduling migrations in that order. The Approvals migration seeds the application type registry. Setup seeds Organization reference data and the minimal default company `DEFAULT` (Default Company), department `ADMIN` (Administration), position `MANAGER` (Manager), and employee `ADMIN-001` (System Administrator) with initial assignment and status history. It grants the System Administrator role all registered permissions, including `identity.group.read` and `identity.group.write`, and assigns it to `ADMINISTRATOR` in the default company. The default company membership and `ADMINISTRATOR` account link to employee `ADMIN-001`. Setup seeds the Navigation `Workspace` and `Administration` sections and their 31 default menu items, grouped under Organization, Approval Management, Leave Management, Workshift & Schedules and Navigation in Workspace plus Administration under the Administration section, including the protected Dashboard, Administration group and Menu Items entries.
+The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization, Identity, Navigation, Approvals, Leave, Scheduling and Timekeeping migrations in that order. The Approvals migration seeds the application type registry. Setup seeds Organization reference data and the minimal default company `DEFAULT` (Default Company), department `ADMIN` (Administration), position `MANAGER` (Manager), and employee `ADMIN-001` (System Administrator) with initial assignment and status history. It grants the System Administrator role all registered permissions, including `identity.group.read`, `identity.group.write` and `timekeeping.attendance.read`, and assigns it to `ADMINISTRATOR` in the default company. The default company membership and `ADMINISTRATOR` account link to employee `ADMIN-001`. Setup seeds the Navigation `Workspace` and `Administration` sections and their 32 default menu items, grouped under Organization, Approval Management, Leave Management, Workshift & Schedules (including **Raw Attendance Logs**) and Navigation in Workspace plus Administration under the Administration section, including the protected Dashboard, Administration group and Menu Items entries.
 
-Rerunning setup applies pending migrations, synchronizes the System Administrator role with full access to every registered permission (including group oversight and custom permissions), restores the default administrator's membership, role and employee link, and restores missing seeded Navigation sections or items. It preserves existing passwords, permission metadata, custom permission state, menu customizations, and any additional organization records already present. An interrupted first run can leave the schema and grants ready before the account exists. Rerun setup to finish.
+During a full setup run only, when the environment is explicitly `Development` (`ASPNETCORE_ENVIRONMENT` or `DOTNET_ENVIRONMENT` set to `Development`; otherwise Production), the setup console assigns sample biometrics ID `000123` to `ADMIN-001` when the employee has none and no historical assignment owns it, then seeds two matching simulated raw attendance transactions on `2026-12-28` (`07:55:00` Check In and `17:05:00` Check Out) with `source_system = Simulation`. The seeding is idempotent, only applies to an employee with a biometrics ID, and never overwrites an existing biometrics ID. `--reference-only` runs skip this development step. See [Biometric employee mapping and raw attendance](docs/BIOMETRIC_ATTENDANCE.md).
+
+Rerunning setup applies pending migrations, synchronizes the System Administrator role with full access to every registered permission (including group oversight, timekeeping attendance and custom permissions), restores the default administrator's membership, role and employee link, and restores missing seeded Navigation sections or items. It preserves existing passwords, permission metadata, custom permission state, menu customizations, existing employee Biometrics IDs, existing biometric ID ownership history and additional organization records already present. An interrupted first run can leave the schema and grants ready before the account exists. Rerun setup to finish.
 
 | Setup mode                                                                                                                     | Windows CMD command                                                                                         |
 | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
@@ -112,7 +114,7 @@ dotnet build HrisSys.slnx -c Release
 dotnet test HrisSys.slnx -c Release --no-build --filter Category!=SqlServer
 ```
 
-Unit, architecture, in-memory API and persistence tests can run without SQL Server. SQL Server integration tests (`Category=SqlServer`) cover Identity, Organization, Navigation, Approvals, Leave and Scheduling in disposable LocalDB databases under `(localdb)\MSSQLLocalDB`.
+Unit, architecture, in-memory API and persistence tests can run without SQL Server. SQL Server integration tests (`Category=SqlServer`) cover Identity, Organization, Navigation, Approvals, Leave, Scheduling and Timekeeping in disposable LocalDB databases under `(localdb)\MSSQLLocalDB`.
 
 ```cmd
 dotnet test HrisSys.slnx -c Release --no-build
@@ -128,11 +130,12 @@ dotnet ef migrations has-pending-model-changes -c IdentityDbContext -p src\Modul
 dotnet ef migrations has-pending-model-changes -c NavigationDbContext -p src\Modules\Navigation\Navigation.Infrastructure -s src\HrisSys.Api
 dotnet ef migrations has-pending-model-changes -c ApprovalsDbContext -p src\Modules\Approvals\Approvals.Infrastructure -s src\HrisSys.Api
 dotnet ef migrations has-pending-model-changes -c LeaveDbContext -p src\Modules\Leave\Leave.Infrastructure -s src\HrisSys.Api
+dotnet ef migrations has-pending-model-changes -c TimekeepingDbContext -p src\Modules\Timekeeping\Timekeeping.Infrastructure -s src\HrisSys.Api
 ```
 
 Expected: each command reports `No changes have been made to the model since the last migration.`
 
-Keep migrations and snapshots in the owning Infrastructure project's `Persistence/Migrations` folder. Review generated SQL, data transformations and the cross-schema employee foreign key before applying changes. Navigation owns the separate `Navigation` SQL schema and has no cross-context foreign keys.
+Keep migrations and snapshots in the owning Infrastructure project's `Persistence/Migrations` folder. Review generated SQL, data transformations and the cross-schema employee foreign key before applying changes. Navigation owns the separate `Navigation` SQL schema and has no cross-context foreign keys. Timekeeping owns the separate `Timekeeping` SQL schema; its `time_in_out` table has a cross-schema company foreign key and a nullable composite employee reference to Organization.
 
 ## Deployment
 
@@ -154,7 +157,7 @@ Run `dotnet HrisSys.DatabaseSetup.dll` from the deployed setup directory after c
 
 ## Architecture
 
-Open `HrisSys.slnx` to browse the 21 modules under `src/Modules`. Organization, Identity, Navigation, Approvals, Leave and Scheduling expose APIs. The remaining 15 modules are buildable project scaffolds.
+Open `HrisSys.slnx` to browse the 21 modules under `src/Modules`. Organization, Identity, Navigation, Approvals, Leave, Scheduling and Timekeeping expose APIs. The remaining 14 modules are buildable project scaffolds.
 
 ```text
 src/
@@ -188,7 +191,7 @@ tests/
 
 Each module owns four .NET 10 projects. Domain holds business rules. Application references Domain and defines use cases and contracts. Infrastructure references Application and Domain to implement persistence and integrations. Presentation references Application for HTTP endpoints. Keep cross-module adapters in the API host.
 
-The API registers modules, controller assemblies and authentication. Organization, Identity, Navigation, Approvals, Leave and Scheduling own independent EF contexts and SQL schemas in the same database. The employee adapter supplies employment eligibility and current department data to Identity. Navigation gets actor, permission and role data through an Identity adapter. Approvals, Leave and Scheduling read company time zones and reference data through Organization application contracts. [API composition](src/HrisSys.Api/Program.cs)
+The API registers modules, controller assemblies and authentication. Organization, Identity, Navigation, Approvals, Leave, Scheduling and Timekeeping own independent EF contexts and SQL schemas in the same database. The employee adapter supplies employment eligibility and current department data to Identity. Navigation gets actor, permission and role data through an Identity adapter. Approvals, Leave, Scheduling and Timekeeping read company time zones and reference data through Organization application contracts. Timekeeping does not query Organization's `DbContext` directly; an Organization adapter resolves company time zones, employee visibility and biometric ID matches. [API composition](src/HrisSys.Api/Program.cs)
 
 Navigation owns its sections, items, permission links and append-only audit log in the `Navigation` schema. It does not query another module's `DbContext`, and no other module queries `NavigationDbContext` for business rules. Internal menu routes are validated against `NavigationRouteCatalog.Routes`; new frontend pages must be added there before they can be assigned to a menu item.
 
@@ -207,6 +210,8 @@ See the [Approvals verification and handoff](docs/APPROVALS_HANDOFF.md) for the 
 See [Leave management](docs/LEAVE_MANAGEMENT.md) for policies, calendars, manual entitlements, eligibility, attachments, approval integration, cancellation, permissions and deployment commands.
 
 See [Scheduling](docs/SCHEDULING.md) for company shifts, rotating patterns, assignments, publication, holiday ownership, Change Schedule approvals, Leave integration, and database setup.
+
+See [Biometric employee mapping and raw attendance](docs/BIOMETRIC_ATTENDANCE.md) for employee Biometrics IDs, immutable raw attendance storage, simulation seeding, access rules and future ZKBioTime integration points.
 
 ### Identity and access
 
@@ -253,16 +258,16 @@ Use Swagger for administrative operations. All paths below start with `/api/orga
 
 The default organization seed creates one department `ADMIN` (Administration) and one position `MANAGER` (Manager) linked to it under company `DEFAULT` (Default Company). The seed also provides six employment types (Permanent, Contractual, Probationary, Casual, Job Order and Contract of Service), eight employment statuses (Active, Inactive, Suspended, On Leave, Resigned, Retired, Terminated and Separated) with default allowed transitions, Main Office, three separation reasons and ten document types. A single seeded employee with number `ADMIN-001` (System Administrator) is assigned to Administration/Manager with its initial assignment and status history. No other example employees are created. Seeding is additive, so existing databases keep any additional departments or positions already present; fresh setup receives only this minimal default structure.
 
-1. Read reference IDs, then create an employee with employeeNumber, firstName, lastName, departmentId, positionId, employmentTypeId, employmentStatusId, originalHireDate and currentEmploymentStartDate. Use ISO dates. Supervisor chains cannot contain cycles.
+1. Read reference IDs, then create an employee with employeeNumber, firstName, lastName, departmentId, positionId, employmentTypeId, employmentStatusId, originalHireDate and currentEmploymentStartDate. Use ISO dates. Optional `biometricsId` accepts up to 50 characters, preserves leading zeros, and must be unique within the company. Supervisor chains cannot contain cycles.
 2. Create or update a user with that employeeId. A filtered unique index and a no-action foreign key protect the optional one-to-one link. Work email and account email are independent. An API adapter resolves employment eligibility without a module-to-module project reference.
 3. Send the latest base64 rowVersion from GET with updates, user role replacements and employee archival. Reload after a 409 conflict. PUT replaces the supplied resource. Employee updates invalidate linked sessions. Archived employees are excluded unless includeArchived=true. The employees.private permission controls birth date, nationality, sex and civil status.
 4. Linked accounts cannot sign in before the current employment start, from the separation date onward (UTC), with Separated status, or after archival. Active and On Leave permit access. The independent bootstrap account cannot be linked to an employee.
 
 ### Navigation
 
-Navigation stores menu sections and items in the `Navigation` schema and serves the portal's database-driven sidebar and breadcrumbs. The initial seed creates two sections and 31 items:
+Navigation stores menu sections and items in the `Navigation` schema and serves the portal's database-driven sidebar and breadcrumbs. The initial seed creates two sections and 32 items:
 
-- `Workspace`: Dashboard; **Organization** (Departments, Positions, Employees, Employment Classification, Companies); **Approval Management** (Approval Inbox, Approval Workflows); **Leave Management** (Leave Types, Leave Balances, Leave Administration, My Balances, My Leave); **Workshift & Schedules** (Working Calendar, Shift Definitions, Schedule Patterns, Schedule Administration, My Schedule, Change Schedule); and **Navigation** (Menu Items).
+- `Workspace`: Dashboard; **Organization** (Departments, Positions, Employees, Employment Classification, Companies); **Approval Management** (Approval Inbox, Approval Workflows); **Leave Management** (Leave Types, Leave Balances, Leave Administration, My Balances, My Leave); **Workshift & Schedules** (Working Calendar, Shift Definitions, Schedule Patterns, Schedule Administration, My Schedule, Change Schedule, Raw Attendance Logs); and **Navigation** (Menu Items).
 - `Administration`: an `Administration` group containing Users, Roles, Permission, Service Accounts and Audit Log.
 
 All endpoints start with `/api/navigation`.
@@ -288,13 +293,13 @@ Item requests carry `code`, `label`, `description`, `menuSectionId`, optional `p
 
 Rules enforced by `NavigationService`:
 
-- Internal routes must be registered in `NavigationRouteCatalog.Routes`: `/dashboard`, `/account`, `/users`, `/identity/roles`, `/identity/permissions`, `/identity/service-accounts`, `/identity/audit`, `/organization/employees`, `/organization/companies`, `/organization/departments`, `/organization/positions`, `/organization/employment-classifications`, `/navigation/menus`, `/approvals/workflows`, `/approvals/inbox`, `/leave/policies`, `/leave/calendar`, `/leave/balances`, `/leave/balances/admin`, `/leave/applications`, `/leave/administration`, `/scheduling/shifts`, `/scheduling/patterns`, `/scheduling/administration`, `/scheduling/mine`, `/scheduling/calendar` and `/scheduling/changes`.
+- Internal routes must be registered in `NavigationRouteCatalog.Routes`: `/dashboard`, `/account`, `/users`, `/identity/roles`, `/identity/permissions`, `/identity/service-accounts`, `/identity/audit`, `/organization/employees`, `/organization/companies`, `/organization/departments`, `/organization/positions`, `/organization/employment-classifications`, `/navigation/menus`, `/approvals/workflows`, `/approvals/inbox`, `/leave/policies`, `/leave/calendar`, `/leave/balances`, `/leave/balances/admin`, `/leave/applications`, `/leave/administration`, `/scheduling/shifts`, `/scheduling/patterns`, `/scheduling/administration`, `/scheduling/mine`, `/scheduling/calendar`, `/scheduling/changes` and `/timekeeping/attendance`.
 - External links must be absolute HTTPS URLs without user info or loopback hosts. Only group items may be parents; parents must be in the same section and cycles are rejected.
 - The seeded system items (`Dashboard`, the `Administration` group and `Menu Items`) cannot change code, menu type or internal route, cannot be deactivated, hidden or deleted, and must remain in an active section under an active and visible group parent. A section containing a system item cannot be deactivated. Sections and items with children cannot be deleted until their children are moved or removed.
 - Writes validate row versions and reject stale updates with `409`. Section and item creates, updates, deletes, reorders and cross-section moves append audit snapshots with the acting user and correlation ID. `NavigationDbContext` rejects edits or deletes of audit rows.
 - Navigation seeding is idempotent: rerunning setup restores missing seeded sections/items and moves untouched default items into their current groups and order, while leaving existing labels, descriptions, permissions, icon choices and other customizations unchanged.
 
-Both Organization and Identity contain AuditLogs with UTC timestamps, actor when known, action, record keys and modified field names. Identity also records authentication events. Navigation keeps its own append-only `NavigationAuditLogs` table. Audit entries exclude credential and HR field values.
+Organization, Identity and Timekeeping contain AuditLogs with UTC timestamps, actor when known, action, record keys and modified field names. Identity also records authentication events. Organization appends `EmployeeBiometricIdAssignments` when a biometrics ID is first assigned and audits change summaries without recording the biometrics ID value. Navigation keeps its own append-only `NavigationAuditLogs` table. Audit entries exclude credential and HR field values.
 
 ## Troubleshooting
 
@@ -354,7 +359,24 @@ Access rules:
 
 Employee document files are private and stored outside any public web root. Supported formats are PDF, JPEG, PNG and DOCX. The API checks file signatures and rejects executable or script content. Configure storage with `Documents:StoragePath`, `Documents:MaxFileSizeBytes` and `Documents:MaxVersionsPerDocument`. Back up the storage folder together with the database.
 
-The Organization migrations for these features are `AddEmployeeProfilePhoto`, `AddEmployeeAssignmentsAndHistory`, `AddEmployeeProfileRecords`, `AddEmployeeProfessionalBackgroundRecords`, `AddEmployeeDocumentManagement`, `AddCompanyOwnershipAndSharedPersons` and `AddCompanyLogoUrl`. Apply them with the setup console or `dotnet ef database update` before using the profile, history, document or multi-company endpoints. Employee documents and company logos use the same private storage folder configured by `Documents:StoragePath`; back up that folder with the database.
+The Organization migrations for these features are `AddEmployeeProfilePhoto`, `AddEmployeeAssignmentsAndHistory`, `AddEmployeeProfileRecords`, `AddEmployeeProfessionalBackgroundRecords`, `AddEmployeeDocumentManagement`, `AddCompanyOwnershipAndSharedPersons`, `AddCompanyLogoUrl` and `AddEmployeeBiometricIds`. Apply them with the setup console or `dotnet ef database update` before using the profile, history, document, multi-company or biometric endpoints. Employee documents and company logos use the same private storage folder configured by `Documents:StoragePath`; back up that folder with the database.
+
+## Biometric employee mapping and raw attendance
+
+Employee `BiometricsId` is a nullable, trimmed `nvarchar(50)` value whose leading zeros are preserved. It is unique within a company through a filtered index, and every new assignment appends ownership to `EmployeeBiometricIdAssignments`. A biometrics ID previously assigned to another employee in the same company cannot be reused, even after it is cleared from that employee. Changes require the existing employee write permissions (`employees.manage` and `employees.private`) and emit audit entries.
+
+Timekeeping stores raw punches in `Timekeeping.time_in_out` with a composite primary key and unique source identity `(CompanyId, SourceSystem, SourceInstance, SourceTransactionId)`. Imported rows copy the source `emp_code`, original local `punch_time` and terminal fields, and also store an explicitly converted UTC `punch_time_utc` plus the source time zone. Rows are append-only at the persistence guard and repository level; unresolved `emp_code` values stay stored with a null `employee_id` and never match another company. Matching uses exact company-scoped employee Biometrics IDs, and a previously resolved `employee_id` is not rewritten by later imports. The first source implementation reads the local temporary table through `IRawAttendanceSource`; actual ZKBioTime synchronization is not implemented yet.
+
+The attendance read API requires exactly one selected company in `X-Company-Id`, `timekeeping.attendance.read`, and the existing own, team, department or company read scopes:
+
+| Endpoint | Permission | Purpose |
+| --- | --- | --- |
+| GET `/api/timekeeping/attendance` | `timekeeping.attendance.read` | Paged read-only raw punches; optional `employeeId`, inclusive `fromDate`/`toDate` on the original local punch date, `page` and `pageSize` (max 100). |
+| GET `/api/timekeeping/attendance/options` | `timekeeping.attendance.read` | Visible employee filter options with biometrics IDs and the company source time zone. |
+
+Global readers see all company rows including unmatched punches. Scoped readers see only rows for employees in their scope; requesting an out-of-scope employee returns an empty page. Rows from `source_system = Simulation` include `isSimulated: true`.
+
+Apply the additive `AddEmployeeBiometricIds` Organization migration and `InitialTimekeeping` Timekeeping migration using the [database setup guide](docs/FRESH_MIGRATION_AND_DATABASE_SETUP.md). Development simulation seeding is described in [Biometric employee mapping and raw attendance](docs/BIOMETRIC_ATTENDANCE.md). DTR calculations, attendance corrections, overtime, lateness, undertime, payroll and live ZKBioTime synchronization are intentionally not part of this foundation.
 
 ## Multi-company foundation
 

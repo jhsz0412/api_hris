@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../Timekeeping.Domain/Timekeeping.Domain.csproj" />
+    <ProjectReference Include="../../Organization/Organization.Application/Organization.Application.csproj" />
   </ItemGroup>
 </Project>

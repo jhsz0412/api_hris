@@ -13,6 +13,7 @@ public sealed partial class OrganizationDbContext(DbContextOptions<OrganizationD
     public DbSet<Person> Persons => Set<Person>();
     public DbSet<Employee> Employees => Set<Employee>();
     public DbSet<EmployeeAssignment> EmployeeAssignments => Set<EmployeeAssignment>();
+    public DbSet<EmployeeBiometricIdAssignment> EmployeeBiometricIdAssignments => Set<EmployeeBiometricIdAssignment>();
     public DbSet<EmployeeEmploymentHistory> EmployeeEmploymentHistories => Set<EmployeeEmploymentHistory>();
     public DbSet<EmployeePersonalInformation> EmployeePersonalInformations => Set<EmployeePersonalInformation>();
     public DbSet<EmployeeContactInformation> EmployeeContactInformations => Set<EmployeeContactInformation>();

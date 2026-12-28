@@ -23,6 +23,8 @@ public sealed class EmployeeConfiguration : IEntityTypeConfiguration<Employee>
         builder.Property(x => x.ProfilePhoto).HasMaxLength(500);
         builder.Property(x => x.NormalizedEmployeeNumber).HasMaxLength(50);
         builder.HasIndex(x => x.NormalizedEmployeeNumber).IsUnique();
+        builder.Property(x => x.BiometricsId).HasMaxLength(50);
+        builder.HasIndex(x => x.BiometricsId).IsUnique().HasFilter("[BiometricsId] IS NOT NULL");
         builder.Property(x => x.IsArchived).HasDefaultValue(false);
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.HasOne<Department>().WithMany().HasForeignKey(x => x.DepartmentId).OnDelete(DeleteBehavior.NoAction);

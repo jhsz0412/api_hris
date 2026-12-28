@@ -85,6 +85,13 @@ public sealed partial class OrganizationDbContext
     private bool CanWrite(Guid id) => IsSetup || context is not null && context.CanWriteCompany(id) &&
         (context.CompanyId == id || transferCompanies.Contains(id));
 
+    internal Guid ResolveWriteCompanyId()
+    {
+        if (context?.CompanyId is Guid selected && (IsSetup || context.CanWriteCompany(selected))) return selected;
+        if (IsSetup) return Company.DefaultId;
+        throw new UnauthorizedAccessException("A validated company is required.");
+    }
+
     private async Task ValidateCompanyWrites(CancellationToken ct)
     {
         ChangeTracker.DetectChanges();
@@ -162,6 +169,10 @@ public sealed partial class OrganizationDbContext
         }
         if (!IsSetup && changes.Any(e => e.Entity is AuditEntry && e.State != EntityState.Added))
             throw new UnauthorizedAccessException("Audit records are append-only.");
+        if (changes.Any(e => e.Entity is EmployeeBiometricIdAssignment && e.State != EntityState.Added))
+            throw new InvalidOperationException("Employee biometric ID history is append-only.");
+        foreach (var entry in changes.Where(e => e.Entity is EmployeeBiometricIdAssignment && e.State == EntityState.Added))
+            ((EmployeeBiometricIdAssignment)entry.Entity).Validate();
         foreach (var entry in changes.Where(e => e.Entity is AuditEntry && e.State == EntityState.Added))
             entry.Property(nameof(AuditEntry.CompanyId)).CurrentValue = context?.CompanyId ?? (IsSetup ? Company.DefaultId : null);
         await ValidateAssignmentPeriods(changes, ct);

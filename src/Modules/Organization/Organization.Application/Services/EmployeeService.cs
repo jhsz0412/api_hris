@@ -80,6 +80,7 @@ public sealed class EmployeeService(
         {
             var employee = id.HasValue ? await repository.GetAsync(id.Value, ct) : new Employee();
             if (id.HasValue) await EnsurePrivateScopeAsync(id.Value, ct);
+            var companyId = id.HasValue ? employee.CompanyId : repository.ResolveWriteCompanyId();
             Guid? originalDepartmentId = null;
             Guid? originalPositionId = null;
             Guid? originalEmploymentTypeId = null;
@@ -106,6 +107,7 @@ public sealed class EmployeeService(
                 // tracked employee entity partially mutated.
                 var candidate = CloneForValidation(employee);
                 request.Apply(candidate);
+                await ValidateBiometricsIdAsync(companyId, candidate.Id, candidate.BiometricsId, ct);
                 assignmentChanged = originalDepartmentId != candidate.DepartmentId ||
                     originalPositionId != candidate.PositionId ||
                     originalSupervisorId != candidate.ReportsToEmployeeId ||
@@ -137,7 +139,9 @@ public sealed class EmployeeService(
             }
             else
             {
+                employee.CompanyId = companyId;
                 request.Apply(employee);
+                await ValidateBiometricsIdAsync(companyId, employee.Id, employee.BiometricsId, ct);
                 await repository.ValidateReferencesAsync(employee, originalDepartmentId, originalPositionId,
                     originalEmploymentTypeId, originalEmploymentStatusId, ct);
                 await ValidateSupervisorChainAsync(employee.Id, employee.ReportsToEmployeeId, ct);
@@ -177,6 +181,20 @@ public sealed class EmployeeService(
                         employee.EmploymentStatusId, effectiveDate, UpdatedRecordReason, actor, null));
                 }
                 employee.InvalidateAccess();
+            }
+            if (employee.BiometricsId is not null &&
+                !await repository.BiometricIdAssignedToEmployeeAsync(companyId, employee.BiometricsId, employee.Id, ct))
+            {
+                var assignment = new EmployeeBiometricIdAssignment
+                {
+                    CompanyId = companyId,
+                    EmployeeId = employee.Id,
+                    BiometricsId = employee.BiometricsId,
+                    AssignedAtUtc = DateTime.UtcNow,
+                    AssignedByUserId = actor
+                };
+                assignment.Validate();
+                repository.AddEmployeeBiometricIdAssignment(assignment);
             }
             return employee;
         }, ct);
@@ -282,6 +300,17 @@ public sealed class EmployeeService(
             return employee;
         }, ct);
 
+    private async Task ValidateBiometricsIdAsync(Guid companyId, Guid employeeId, string? biometricsId,
+        CancellationToken ct)
+    {
+        if (biometricsId is null) return;
+        if (await repository.EmployeeBiometricsIdExistsAsync(companyId, biometricsId, employeeId, ct))
+            throw new InvalidOperationException("An employee with this biometrics ID already exists.");
+        if (await repository.BiometricIdAssignedToOtherEmployeeAsync(companyId, biometricsId, employeeId, ct))
+            throw new InvalidOperationException(
+                "This biometrics ID was previously assigned to another employee and cannot be reused.");
+    }
+
     private async Task EnsurePrivateScopeAsync(Guid employeeId, CancellationToken ct)
     {
         if (!await repository.IsInScopeAsync(employeeId, ReadScope("employees.private"), ct))
@@ -341,6 +370,8 @@ public sealed class EmployeeService(
     private static Employee CloneForValidation(Employee employee) => new()
     {
         Id = employee.Id,
+        CompanyId = employee.CompanyId,
+        BiometricsId = employee.BiometricsId,
         EmployeeNumber = employee.EmployeeNumber,
         FirstName = employee.FirstName,
         MiddleName = employee.MiddleName,

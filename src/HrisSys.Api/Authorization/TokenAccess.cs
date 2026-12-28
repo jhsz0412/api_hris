@@ -3,6 +3,7 @@ using Approvals.Application;
 using Identity.Application.Interfaces;
 using Identity.Application.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Timekeeping.Application;
 
 namespace HrisSys.Api.Authorization;
 
@@ -68,7 +69,8 @@ internal static class TokenAccess
         foreach (var code in access.Grants.Where(g =>
                          g.Permission is "identity.users.read" or "employees.read" or "employees.private" or
                              "employees.history.read" or "employees.documents.read" or "employees.identifiers.read" or
-                             ApprovalPermissions.InboxRead or ApprovalPermissions.Decide
+                             ApprovalPermissions.InboxRead or ApprovalPermissions.Decide or
+                             TimekeepingPermissions.AttendanceRead
                              ? access.HasPermissionForEverySelectedCompany(g.Permission)
                              : access.HasGlobal(g.Permission))
                      .Select(g => g.Permission).Distinct())

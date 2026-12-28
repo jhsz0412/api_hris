@@ -52,7 +52,8 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
                 (e.MiddleName != null && e.MiddleName.ToLower().Contains(lower)) ||
                 e.LastName.ToLower().Contains(lower) ||
                 (e.NameSuffix != null && e.NameSuffix.ToLower().Contains(lower)) ||
-                (e.PreferredName != null && e.PreferredName.ToLower().Contains(lower)));
+                (e.PreferredName != null && e.PreferredName.ToLower().Contains(lower)) ||
+                (e.BiometricsId != null && e.BiometricsId.ToLower().Contains(lower)));
         }
 
         var total = await employees.CountAsync(ct);
@@ -149,9 +150,29 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
 
     public void AddEmployeeEmploymentHistory(EmployeeEmploymentHistory history) => db.EmployeeEmploymentHistories.Add(history);
 
+    public Guid ResolveWriteCompanyId() => db.ResolveWriteCompanyId();
+
     public Task<bool> EmployeeNumberExistsAsync(string normalizedEmployeeNumber, Guid? exceptId, CancellationToken ct) =>
         db.Employees.AnyAsync(e => e.NormalizedEmployeeNumber == normalizedEmployeeNumber &&
             (exceptId == null || e.Id != exceptId), ct);
+
+    public Task<bool> EmployeeBiometricsIdExistsAsync(Guid companyId, string biometricsId, Guid? exceptEmployeeId,
+        CancellationToken ct) =>
+        db.Employees.IgnoreQueryFilters().AnyAsync(e => e.CompanyId == companyId &&
+            e.BiometricsId == biometricsId && (exceptEmployeeId == null || e.Id != exceptEmployeeId), ct);
+
+    public Task<bool> BiometricIdAssignedToOtherEmployeeAsync(Guid companyId, string biometricsId, Guid employeeId,
+        CancellationToken ct) =>
+        db.EmployeeBiometricIdAssignments.IgnoreQueryFilters().AnyAsync(a => a.CompanyId == companyId &&
+            a.BiometricsId == biometricsId && a.EmployeeId != employeeId, ct);
+
+    public Task<bool> BiometricIdAssignedToEmployeeAsync(Guid companyId, string biometricsId, Guid employeeId,
+        CancellationToken ct) =>
+        db.EmployeeBiometricIdAssignments.IgnoreQueryFilters().AnyAsync(a => a.CompanyId == companyId &&
+            a.BiometricsId == biometricsId && a.EmployeeId == employeeId, ct);
+
+    public void AddEmployeeBiometricIdAssignment(EmployeeBiometricIdAssignment assignment) =>
+        db.EmployeeBiometricIdAssignments.Add(assignment);
 
     public async Task<Employee> GetAsync(Guid id, CancellationToken ct) =>
         await db.Employees.SingleOrDefaultAsync(e => e.Id == id, ct) ?? throw new KeyNotFoundException();
@@ -653,7 +674,7 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
             ?? throw new KeyNotFoundException();
     }
 
-    private static IQueryable<Employee> ApplyEmployeeReadScope(IQueryable<Employee> query, EmployeeReadScope scope)
+    internal static IQueryable<Employee> ApplyEmployeeReadScope(IQueryable<Employee> query, EmployeeReadScope scope)
     {
         if (scope.HasGlobalAccess) return query;
         var ownEmployeeIds = scope.OwnEmployeeIds.ToArray();

@@ -2,5 +2,9 @@
   <ItemGroup>
     <ProjectReference Include="../Timekeeping.Application/Timekeeping.Application.csproj" />
     <ProjectReference Include="../Timekeeping.Domain/Timekeeping.Domain.csproj" />
+    <ProjectReference Include="../../Organization/Organization.Application/Organization.Application.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/BuildingBlocks.Infrastructure/BuildingBlocks.Infrastructure.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
   </ItemGroup>
 </Project>

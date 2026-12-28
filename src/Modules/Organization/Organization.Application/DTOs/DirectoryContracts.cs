@@ -22,6 +22,7 @@ public sealed class EmployeeRequest
     [MaxLength(30)] public string? WorkPhone { get; init; }
     [MaxLength(10)] public string? WorkPhoneExtension { get; init; }
     [MaxLength(500)] public string? ProfilePhoto { get; init; }
+    [MaxLength(50)] public string? BiometricsId { get; init; }
     public Guid DepartmentId { get; init; }
     public Guid PositionId { get; init; }
     public Guid? ReportsToEmployeeId { get; init; }
@@ -51,6 +52,7 @@ public sealed class EmployeeRequest
         employee.WorkPhone = WorkPhone?.Trim();
         employee.WorkPhoneExtension = WorkPhoneExtension?.Trim();
         employee.ProfilePhoto = ProfilePhoto?.Trim();
+        employee.BiometricsId = BiometricsId?.Trim();
         employee.DepartmentId = DepartmentId;
         employee.PositionId = PositionId;
         employee.ReportsToEmployeeId = ReportsToEmployeeId;
@@ -129,7 +131,7 @@ public sealed record EmployeeResponse(Guid Id,
     DateTime? ArchivedAtUtc = null,
     Guid? CreatedByUserId = null,
     Guid? UpdatedByUserId = null,
-    Guid? ArchivedByUserId = null, Guid CompanyId = default, Guid PersonId = default)
+    Guid? ArchivedByUserId = null, Guid CompanyId = default, Guid PersonId = default, string? BiometricsId = null)
 {
     public static EmployeeResponse From(Employee e, bool privateAccess,
         string? employmentTypeName = null, string? employmentStatusName = null) =>
@@ -178,5 +180,5 @@ public sealed record EmployeeResponse(Guid Id,
         e.ArchivedAtUtc,
         e.CreatedByUserId,
         e.UpdatedByUserId,
-        e.ArchivedByUserId, e.CompanyId, e.PersonId);
+        e.ArchivedByUserId, e.CompanyId, e.PersonId, e.BiometricsId);
 }

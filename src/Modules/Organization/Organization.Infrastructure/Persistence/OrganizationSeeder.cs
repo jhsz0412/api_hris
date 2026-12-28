@@ -6,6 +6,8 @@ namespace Organization.Infrastructure.Persistence;
 public sealed class OrganizationSeeder(OrganizationDbContext db)
 {
     public static readonly Guid DefaultEmployeeId = new("566f4400-022d-407a-b907-000000000100");
+    public static readonly Guid DefaultCompanyId = Company.DefaultId;
+    public const string SampleBiometricsId = "000123";
     public static readonly Guid HrDepartmentId = new("566f4400-022d-407a-b907-000000000000");
     public static readonly Guid AdminDepartmentId = new("566f4400-022d-407a-b907-000000000001");
     public static readonly Guid HrOfficerPositionId = new("566f4400-022d-407a-b907-000000000010");
@@ -164,6 +166,41 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
             db.EmployeeEmploymentHistories.Add(initialHistory);
         }
         await db.SaveChangesAsync(ct);
+    }
+
+    // Development/demo helper: assign the sample biometrics ID to ADMIN-001 only when the
+    // employee has no ID yet and the sample is not owned by another employee or in history.
+    // Existing biometrics IDs are never overwritten.
+    public async Task<(Guid CompanyId, string BiometricsId)?> EnsureDevelopmentSampleBiometricAsync(
+        CancellationToken ct = default)
+    {
+        using var setup = db.BeginSetupScope();
+        var employee = await db.Employees.IgnoreQueryFilters()
+            .SingleOrDefaultAsync(e => e.Id == DefaultEmployeeId, ct);
+        if (employee is null) return null;
+        if (!string.IsNullOrWhiteSpace(employee.BiometricsId))
+            return (employee.CompanyId, employee.BiometricsId);
+        var companyId = employee.CompanyId;
+        if (await db.Employees.IgnoreQueryFilters().AnyAsync(e => e.CompanyId == companyId &&
+                e.Id != employee.Id && e.BiometricsId == SampleBiometricsId, ct))
+            return null;
+        if (await db.EmployeeBiometricIdAssignments.IgnoreQueryFilters().AnyAsync(a => a.CompanyId == companyId &&
+                a.BiometricsId == SampleBiometricsId && a.EmployeeId != employee.Id, ct))
+            return null;
+        employee.BiometricsId = SampleBiometricsId;
+        employee.Validate();
+        if (!await db.EmployeeBiometricIdAssignments.IgnoreQueryFilters().AnyAsync(a => a.CompanyId == companyId &&
+                a.BiometricsId == SampleBiometricsId && a.EmployeeId == employee.Id, ct))
+            db.EmployeeBiometricIdAssignments.Add(new EmployeeBiometricIdAssignment
+            {
+                CompanyId = companyId,
+                EmployeeId = employee.Id,
+                BiometricsId = SampleBiometricsId,
+                AssignedAtUtc = DateTime.UtcNow,
+                AssignedByUserId = null
+            });
+        await db.SaveChangesAsync(ct);
+        return (companyId, SampleBiometricsId);
     }
 
     private async Task EnsureTransitionsAsync(CancellationToken ct)

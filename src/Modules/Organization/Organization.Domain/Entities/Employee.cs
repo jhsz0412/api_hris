@@ -31,6 +31,7 @@ public sealed class Employee : ICompanyOwned
     public DateOnly? SeparationDate { get; set; }
     public Guid? SeparationReasonId { get; set; }
     public string NormalizedEmployeeNumber { get; private set; } = string.Empty;
+    public string? BiometricsId { get; set; }
     public bool IsArchived { get; private set; }
     public DateTime? ArchivedAtUtc { get; private set; }
     public Guid? ArchivedByUserId { get; private set; }
@@ -59,6 +60,7 @@ public sealed class Employee : ICompanyOwned
         WorkPhone = NormalizeOptional(WorkPhone, 30, "Work phone");
         WorkPhoneExtension = NormalizeOptional(WorkPhoneExtension, 10, "Work phone extension");
         ProfilePhoto = NormalizeOptional(ProfilePhoto, 500, "Profile photo");
+        BiometricsId = NormalizeOptional(BiometricsId, 50, "Biometrics ID");
         if (ReportsToEmployeeId == Id) throw new ArgumentException("An employee cannot supervise themselves.");
         if (OriginalHireDate == default || CurrentEmploymentStartDate < OriginalHireDate ||
             SeparationDate < CurrentEmploymentStartDate || RegularizationDate < CurrentEmploymentStartDate)

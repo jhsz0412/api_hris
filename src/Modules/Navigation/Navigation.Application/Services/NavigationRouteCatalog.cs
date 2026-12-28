@@ -30,7 +30,8 @@ public static class NavigationRouteCatalog
         "/scheduling/administration",
         "/scheduling/mine",
         "/scheduling/calendar",
-        "/scheduling/changes"
+        "/scheduling/changes",
+        "/timekeeping/attendance"
     ];
 
     public static bool IsRegistered(string route) => Routes.Contains(route, StringComparer.Ordinal);

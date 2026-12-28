@@ -22,7 +22,15 @@ public interface IOrganizationRepository
     Task<DateOnly?> LatestEmploymentStatusEffectiveDateAsync(Guid employeeId, CancellationToken ct);
     void AddEmployeeAssignment(EmployeeAssignment assignment);
     void AddEmployeeEmploymentHistory(EmployeeEmploymentHistory history);
+    Guid ResolveWriteCompanyId();
     Task<bool> EmployeeNumberExistsAsync(string normalizedEmployeeNumber, Guid? exceptId, CancellationToken ct);
+    Task<bool> EmployeeBiometricsIdExistsAsync(Guid companyId, string biometricsId, Guid? exceptEmployeeId,
+        CancellationToken ct);
+    Task<bool> BiometricIdAssignedToOtherEmployeeAsync(Guid companyId, string biometricsId, Guid employeeId,
+        CancellationToken ct);
+    Task<bool> BiometricIdAssignedToEmployeeAsync(Guid companyId, string biometricsId, Guid employeeId,
+        CancellationToken ct);
+    void AddEmployeeBiometricIdAssignment(EmployeeBiometricIdAssignment assignment);
     Task<Employee> GetAsync(Guid id, CancellationToken ct);
     Task<Employee> GetScopedAsync(Guid id, EmployeeReadScope scope, CancellationToken ct);
     Task<Guid?> SupervisorAsync(Guid id, CancellationToken ct);

@@ -294,6 +294,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ArchivedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("BiometricsId")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
                     b.Property<string>("CivilStatusCode")
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
@@ -423,6 +427,10 @@ namespace Organization.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PersonId");
+
+                    b.HasIndex("CompanyId", "BiometricsId")
+                        .IsUnique()
+                        .HasFilter("[BiometricsId] IS NOT NULL");
 
                     b.HasIndex("CompanyId", "DepartmentId");
 
@@ -626,6 +634,42 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_EmployeeAssignments_Supervisor", "[SupervisorEmployeeId] IS NULL OR [SupervisorEmployeeId] <> [EmployeeId]");
                         });
+                });
+
+            modelBuilder.Entity("Organization.Domain.Entities.EmployeeBiometricIdAssignment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("AssignedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("AssignedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("BiometricsId")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "BiometricsId")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "EmployeeId");
+
+                    b.HasIndex("EmployeeId", "AssignedAtUtc");
+
+                    b.ToTable("EmployeeBiometricIdAssignments", "Organization");
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeContactInformation", b =>
@@ -2151,6 +2195,22 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CompanyId", "SupervisorEmployeeId")
                         .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Organization.Domain.Entities.EmployeeBiometricIdAssignment", b =>
+                {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Organization.Domain.Entities.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeContactInformation", b =>
