@@ -57,7 +57,8 @@ public sealed class ApprovalWorkflowApiTests : WebApplicationFactory<Program>
         Assert.NotNull(options);
         Assert.Equal(Today, options.BusinessDate);
         Assert.Contains(options.Employees, x => x.Id == ApplicantId);
-        Assert.Equal("LEAVE", Assert.Single(options.ApplicationTypes, x => x.IsConsumerAvailable).Code);
+        Assert.Equal(new[] { "CHANGE_SCHEDULE", "LEAVE" },
+            options.ApplicationTypes.Where(x => x.IsConsumerAvailable).Select(x => x.Code).Order().ToArray());
 
         var all = await CreateAsync(client, Input("ALL", ApprovalCoverageMode.AllEmployees, [], Today));
         var departments = await CreateAsync(client, Input("DEPT", ApprovalCoverageMode.Departments,

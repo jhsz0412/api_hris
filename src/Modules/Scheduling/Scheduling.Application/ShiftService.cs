@@ -13,9 +13,15 @@ public static class SchedulingPermissions
     public const string SchedulesRead = "scheduling.schedules.read";
     public const string SchedulesManage = "scheduling.schedules.manage";
     public const string MyScheduleRead = "scheduling.mine.read";
+    public const string ChangesRead = "scheduling.changes.read";
+    public const string ChangesManage = "scheduling.changes.manage";
+    public const string ChangesCancel = "scheduling.changes.cancel";
+    public const string ChangesForOthers = "scheduling.changes.apply-for-others";
+    public const string OverridesManage = "scheduling.overrides.manage";
 }
 
-public sealed record SchedulingActor(Guid CompanyId, Guid UserId, Guid? EmployeeId);
+public sealed record SchedulingActor(Guid CompanyId, Guid UserId, Guid? EmployeeId,
+    bool CanApplyForOthers = false, bool CanOverride = false);
 public interface ISchedulingAccess
 {
     SchedulingActor Require(string permission, bool write);

@@ -1,6 +1,7 @@
 using Approvals.Application;
 using Leave.Application;
 using Leave.Infrastructure.Persistence;
+using Scheduling.Application;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,6 +20,7 @@ public static class DependencyInjection
         services.AddScoped<ILeaveCalendarProvider, LeaveCalendarProvider>();
         services.AddScoped<LeavePolicyService>();
         services.AddScoped<LeaveCalendarService>();
+        services.AddScoped<IScheduleChangeLeaveCheck, ScheduleChangeLeaveCheck>();
         services.AddScoped<LeaveBalanceService>();
         services.AddScoped<LeaveApplicationService>();
         services.AddHostedService<LeaveDraftAttachmentCleanup>();

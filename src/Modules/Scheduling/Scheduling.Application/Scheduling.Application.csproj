@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../Scheduling.Domain/Scheduling.Domain.csproj" />
+    <ProjectReference Include="../../Approvals/Approvals.Application/Approvals.Application.csproj" />
     <ProjectReference Include="../../Organization/Organization.Application/Organization.Application.csproj" />
   </ItemGroup>
 </Project>

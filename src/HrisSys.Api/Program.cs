@@ -45,6 +45,7 @@ if (organizationEnabled)
     services.AddApprovalsInfrastructure(config);
     services.AddLeaveInfrastructure(config);
     services.AddSchedulingInfrastructure(config);
+    services.AddScheduleChangeIntegration<SchedulingBackgroundCompany>();
     services.AddScoped<ISchedulingAccess, SchedulingAccess>();
     services.AddLeaveApprovalIntegration<LeaveRecoveryCompany>();
     services.AddScoped<ApprovalAccess>();

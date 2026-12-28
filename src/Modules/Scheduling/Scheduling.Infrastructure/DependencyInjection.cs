@@ -1,3 +1,4 @@
+using Approvals.Application;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -16,6 +17,21 @@ public static class DependencyInjection
         services.AddScoped<EmployeeScheduleService>();
         services.AddScoped<IEmployeeScheduleCalendar, EmployeeScheduleCalendar>();
         services.AddScoped<ICompanyCalendarConfiguration, CompanyCalendarService>();
+        return services;
+    }
+
+    public static IServiceCollection AddScheduleChangeIntegration<TCompany>(this IServiceCollection services)
+        where TCompany : class, IScheduleChangeBackgroundCompany
+    {
+        services.AddScoped<IScheduleChangeBackgroundCompany, TCompany>();
+        services.AddScoped<ScheduleChangePlanner>();
+        services.AddScoped<ScheduleChangeService>();
+        services.AddScoped<ScheduleChangeProcessor>();
+        services.AddScoped<ScheduleChangeAttempt>();
+        services.AddScoped<IApprovalSubmissionSource, ScheduleChangeApproval>();
+        services.AddScoped<IApprovalOutcomeHandler, ScheduleChangeOutcomeHandler>();
+        services.AddSingleton<IApprovalConsumerRegistration, ScheduleChangeConsumerRegistration>();
+        services.AddHostedService<ScheduleChangeRecovery>();
         return services;
     }
 }

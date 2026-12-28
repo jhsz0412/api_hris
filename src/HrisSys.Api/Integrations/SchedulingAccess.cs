@@ -13,10 +13,12 @@ internal sealed class SchedulingAccess(CurrentAccess current, ICompanyContext sc
         if (scope.CompanyId is not Guid company || current.SessionId is null || current.MustChangePassword ||
             !(write ? scope.CanWriteCompany(company) : scope.CanReadCompany(company)) || !HasPermission(company, permission))
             throw new UnauthorizedAccessException();
-        return new(company, current.Id, current.EmployeeId);
+        return new(company, current.Id, current.EmployeeId, current.HasGlobal(SchedulingPermissions.ChangesForOthers),
+            current.HasGlobal(SchedulingPermissions.OverridesManage));
     }
 
     private bool HasPermission(Guid company, string permission) => current.HasGlobal(permission) ||
-        permission == SchedulingPermissions.MyScheduleRead && current.Grants.Any(grant =>
+        permission is (SchedulingPermissions.MyScheduleRead or SchedulingPermissions.ChangesRead or
+            SchedulingPermissions.ChangesManage or SchedulingPermissions.ChangesCancel) && current.Grants.Any(grant =>
             grant.CompanyId == company && grant.Permission == permission && grant.ScopeType == ScopeType.Own);
 }

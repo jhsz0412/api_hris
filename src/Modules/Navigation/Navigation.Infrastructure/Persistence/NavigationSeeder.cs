@@ -32,6 +32,7 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid SchedulingPatternsId = new("9f1a0a10-0214-4a01-8a01-000000000214");
     public static readonly Guid SchedulingAdminId = new("9f1a0a10-0215-4a01-8a01-000000000215");
     public static readonly Guid MyScheduleId = new("9f1a0a10-0110-4a01-8a01-000000000110");
+    public static readonly Guid ScheduleChangesId = new("9f1a0a10-0111-4a01-8a01-000000000111");
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
@@ -103,6 +104,9 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         EnsureItem(MyScheduleId, "scheduling.mine", "My Schedule", "View your published work and rest days.",
             workspace.Id, null, "CalendarDays", "/scheduling/mine", null, MenuType.InternalLink,
             100, true, true, true, false, false, ["scheduling.mine.read"]);
+        EnsureItem(ScheduleChangesId, "scheduling.changes", "Change Schedule", "Request future schedule changes.",
+            workspace.Id, null, "CalendarRange", "/scheduling/changes", null, MenuType.InternalLink,
+            110, true, true, true, false, false, ["scheduling.changes.read"]);
 
         var administrationMenu = EnsureItem(AdministrationMenuId, "administration", "Administration",
             "Identity, security and navigation configuration.", administration.Id, null, "Settings2", null, null,

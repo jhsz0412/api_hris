@@ -1,6 +1,6 @@
 # Approvals consumer integration
 
-Application modules use the internal `IApprovalConsumerService`. The consumer owns its source record, eligibility rules, and application of the terminal result. Approvals owns workflow selection, snapshots, tasks and decisions. Leave registers `LEAVE` with an authorized source adapter, outcome handler and recovery worker together. The other application types remain configuration-only. [Leave management](LEAVE_MANAGEMENT.md)
+Application modules use the internal `IApprovalConsumerService`. The consumer owns its source record, eligibility rules, and application of the terminal result. Approvals owns workflow selection, snapshots, tasks and decisions. Leave registers `LEAVE` and Scheduling registers `CHANGE_SCHEDULE` with an authorized source adapter, outcome handler and recovery worker. Overtime and Official Business are available for workflow configuration. [Leave management](LEAVE_MANAGEMENT.md) · [Scheduling](SCHEDULING.md)
 
 | Operation | Consumer contract |
 | --- | --- |

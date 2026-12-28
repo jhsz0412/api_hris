@@ -30,6 +30,20 @@ The additive migration copies workweeks and company holidays from Leave, preserv
 
 Company holidays override published work unless a work exception explicitly authorizes it. Before an employment's first scheduling effective date, the legacy workweek can supply day-only coverage. Starting on that date, unpublished days report missing coverage. Published days always take precedence over the legacy workweek. The effective calendar contract provides working intervals excluding unpaid breaks, time zone, expected minutes, and source revision where available. Legacy workweeks have no shift intervals or expected minutes. Holiday status carries no payroll treatment.
 
+## Change Schedule
+
+**Workspace → Change Schedule** lets employees draft and preview a shift or rest replacement for a future published work date. Activate a `CHANGE_SCHEDULE` workflow before submitting. Scheduling saves the intent and stable cycle key before calling Approvals. A hosted worker retries unacknowledged submissions with the same key. The inbox owns decisions and cancellation races. Scheduling tracks its application result separately.
+
+An approved change checks the original revision, current employment, adjacent shift intervals, and pending or approved Leave. Scheduling and Leave writes share a company transaction lock. A valid replacement appends a published revision. If validation fails, the original published data stays available and HR can dismiss the conflict with a reason or submit a separate direct override against the current revision.
+
+| Permission | Scope | Use |
+| --- | --- | --- |
+| `scheduling.changes.read`, `scheduling.changes.manage`, `scheduling.changes.cancel` | Own or Organization | Read and prepare own applications, submit and cancel pending approvals as the applicant |
+| `scheduling.changes.apply-for-others` | Organization | Prepare applications for selected company employments with the applicable read or manage grant |
+| `scheduling.overrides.manage` | Organization | View company applications with the read grant, apply direct overrides, authorize holiday work, and dismiss conflicts with a reason |
+
+Replacement is limited to an entire future work date. Shift swaps and retroactive corrections are deferred.
+
 DatabaseSetup applies the additive Scheduling migrations after Leave. Use Windows CMD from the backend checkout for model verification and setup against your intended target.
 
 ```cmd

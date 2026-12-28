@@ -53,4 +53,5 @@ public sealed class EmployeeScheduleDay
     public Guid? CreatedByUserId { get; private set; }
 
     public ScheduleDayStatus Status => StartsAt.HasValue ? ScheduleDayStatus.Working : ScheduleDayStatus.Rest;
+    public void Retire() => IsCurrent = false;
 }

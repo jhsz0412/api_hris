@@ -25,6 +25,8 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
          "scheduling.shifts.read", "scheduling.shifts.manage",
          "scheduling.patterns.read", "scheduling.patterns.manage",
          "scheduling.schedules.read", "scheduling.schedules.manage", "scheduling.mine.read",
+         "scheduling.changes.read", "scheduling.changes.manage", "scheduling.changes.cancel",
+         "scheduling.changes.apply-for-others", "scheduling.overrides.manage",
          "employment.read", "employment.manage", "companies.read", "companies.manage",
          "navigation.menus.read", "navigation.menus.manage", "navigation.sections.manage",
          "navigation.preview.read", "navigation.audit.read", "identity.group.read", "identity.group.write"];

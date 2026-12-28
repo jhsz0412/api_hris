@@ -1,5 +1,7 @@
 using System.Collections.Concurrent;
 using System.Data;
+using BuildingBlocks.Infrastructure;
+using Leave.Application;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 
@@ -17,7 +19,8 @@ internal sealed class LeaveWriteTransaction(LeaveDbContext db)
         {
             // The in-memory provider has no transactions or SQL application locks. Serialize the
             // same company/resource writes in-process so tests exercise the same invariants.
-            var gate = LocalLocks.GetOrAdd(Resource(resource, companyId), _ => new SemaphoreSlim(1, 1));
+            var gate = resource == LeaveWriteResources.Balances ? CompanyScheduleWriteLock.InMemoryGate(companyId)
+                : LocalLocks.GetOrAdd(Resource(resource, companyId), _ => new SemaphoreSlim(1, 1));
             await gate.WaitAsync(ct);
             try
             {
@@ -35,7 +38,7 @@ internal sealed class LeaveWriteTransaction(LeaveDbContext db)
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
         try
         {
-            var lockResource = Resource(resource, companyId);
+            var lockResource = resource == LeaveWriteResources.Balances ? CompanyScheduleWriteLock.Resource(companyId) : Resource(resource, companyId);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 DECLARE @result int;
                 EXEC @result = sys.sp_getapplock @Resource = {lockResource}, @LockMode = 'Exclusive',

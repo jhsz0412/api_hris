@@ -1,4 +1,9 @@
 using Microsoft.EntityFrameworkCore;
+using Approvals.Application;
+using Approvals.Domain;
+using Approvals.Infrastructure;
+using Approvals.Infrastructure.Persistence;
+using Leave.Infrastructure;
 using Leave.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -22,12 +27,18 @@ public sealed class SchedulingShiftSqlServerTests
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             { ["ConnectionStrings:HrisSys"] = connection }).Build();
         var services = new ServiceCollection();
+        services.AddLogging();
         services.AddOrganizationInfrastructure(config);
         services.AddSchedulingInfrastructure(config);
-        services.AddSingleton(TimeProvider.System);
+        services.AddLeaveInfrastructure(config);
+        services.AddApprovalsInfrastructure(config);
+        services.AddScheduleChangeIntegration<TestScope>();
+        services.AddSingleton<TimeProvider>(new SchedulingClock());
         services.AddScoped<TestScope>();
         services.AddScoped<ICompanyContext>(sp => sp.GetRequiredService<TestScope>());
         services.AddScoped<ISchedulingAccess>(sp => sp.GetRequiredService<TestScope>());
+        services.AddScoped<IApprovalAccess>(sp => sp.GetRequiredService<TestScope>());
+        services.AddScoped<IApprovalExecutionAccess>(sp => sp.GetRequiredService<TestScope>());
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var sp = scope.ServiceProvider;
@@ -46,6 +57,8 @@ public sealed class SchedulingShiftSqlServerTests
                 await organization.SaveChangesAsync();
             }
             await legacy.Database.MigrateAsync();
+            var approvals = sp.GetRequiredService<ApprovalsDbContext>();
+            await approvals.Database.MigrateAsync();
             legacy.CompanyWorkweeks.Add(Leave.Domain.CompanyWorkweek.Default(Company.DefaultId));
             var oldHoliday = new Leave.Domain.LeaveHoliday { CompanyId = Company.DefaultId, Date = new(2027, 3, 1), Name = "Legacy holiday" };
             legacy.LeaveHolidays.Add(oldHoliday);
@@ -112,9 +125,70 @@ public sealed class SchedulingShiftSqlServerTests
             Assert.Empty(holiday.WorkingIntervals!);
             Assert.NotNull((await database.PublishedDays.SingleAsync(day => day.Id == days[0].RevisionId)).StartsAt);
 
+            var workflowService = sp.GetRequiredService<ApprovalWorkflowService>();
+            var workflow = await workflowService.SaveAsync(null, new("CHANGE_SCHEDULE", "CHANGE", "Review change", ApprovalMode.Sequential, 1,
+                ApprovalCoverageMode.AllEmployees, anchor.AddDays(-30), null,
+                [new(1, "Supervisor", ApprovalCompletionRule.AnyOne, [employee], true)], [], null), default);
+            await workflowService.SetStatusAsync(workflow.Workflow.Id, new(true, workflow.RowVersion), default);
+            var changes = sp.GetRequiredService<ScheduleChangeService>();
+            var day = anchor.AddDays(1);
+            var changeInput = new ScheduleChangeInput(employee, day, days[1].RevisionId!.Value, updated.RevisionId, false, "Coverage", null);
+            await Assert.ThrowsAsync<ScheduleChangeConflictException>(() => changes.PreviewAsync(changeInput, false, default));
+            changeInput = changeInput with { ShiftRevisionId = created.RevisionId };
+            await Assert.ThrowsAsync<ScheduleChangeConflictException>(() => changes.PreviewAsync(changeInput, false, default));
+            changeInput = changeInput with { ShiftRevisionId = latest.RevisionId };
+            var draft = await changes.SaveAsync(null, changeInput, false, default);
+            var submitted = await changes.SubmitAsync(draft.Id, new(draft.RowVersion), default);
+            Assert.Equal("Pending", submitted.ApprovalStatus);
+            var request = await approvals.Requests.AsNoTracking().Include(row => row.Levels).ThenInclude(level => level.Tasks)
+                .SingleAsync(row => row.Id == submitted.ApprovalRequestId);
+            var decision = sp.GetRequiredService<ApprovalTaskService>();
+            var decisionTask = request.Levels[0].Tasks[0].Id;
+            await decision.DecideAsync(request.Id, decisionTask, ApprovalDecision.Approve, null, default);
+            Assert.Equal(1, await sp.GetRequiredService<ApprovalOutcomeDispatcher>().DispatchAsync(default));
+            var applied = (await changes.DetailsAsync(draft.Id, default)).Application;
+            Assert.Equal("Approved", applied.ApprovalStatus);
+            Assert.Equal("Applied", applied.ApplicationStatus);
+            Assert.Equal(2, await database.PublishedDays.CountAsync(item => item.WorkDate == day));
+
+            var originalDay = applied.AppliedRevisionId!.Value;
+            var rest = changeInput with { OriginalRevisionId = originalDay, ShiftRevisionId = null, IsRest = true };
+            var stale = await changes.SaveAsync(null, rest, false, default);
+            var queued = await changes.SubmitAsync(stale.Id, new(stale.RowVersion), default);
+            var direct = await changes.SaveAsync(null, rest with { Reason = "HR coverage change" }, true, default);
+            var staleRequest = await approvals.Requests.AsNoTracking().Include(row => row.Levels).ThenInclude(level => level.Tasks)
+                .SingleAsync(row => row.Id == queued.ApprovalRequestId);
+            await decision.DecideAsync(staleRequest.Id, staleRequest.Levels[0].Tasks[0].Id, ApprovalDecision.Approve, null, default);
+            Assert.Equal(1, await sp.GetRequiredService<ApprovalOutcomeDispatcher>().DispatchAsync(default));
+            var conflicted = (await changes.DetailsAsync(stale.Id, default)).Application;
+            Assert.Equal("Approved", conflicted.ApprovalStatus);
+            Assert.Equal("Conflict", conflicted.ApplicationStatus);
+            Assert.Equal(direct.AppliedRevisionId, Assert.Single(await calendar.ReadPublishedAsync(Company.DefaultId, employee, day, day, default)).RevisionId);
+            var racing = await changes.SaveAsync(null, changeInput with { OriginalRevisionId = direct.AppliedRevisionId!.Value }, false, default);
+            var pendingChange = await changes.SubmitAsync(racing.Id, new(racing.RowVersion), default);
+            var competingRequest = await approvals.Requests.AsNoTracking().Include(row => row.Levels).ThenInclude(level => level.Tasks)
+                .SingleAsync(row => row.Id == pendingChange.ApprovalRequestId);
+            async Task<bool> ActAsync(bool cancel)
+            {
+                await using var action = provider.CreateAsyncScope();
+                try
+                {
+                    if (cancel) await action.ServiceProvider.GetRequiredService<ScheduleChangeService>().CancelAsync(racing.Id, default);
+                    else await action.ServiceProvider.GetRequiredService<ApprovalTaskService>().DecideAsync(competingRequest.Id,
+                        competingRequest.Levels[0].Tasks[0].Id, ApprovalDecision.Approve, null, default);
+                    return true;
+                }
+                catch (InvalidOperationException) { return false; }
+            }
+            var outcomes = await Task.WhenAll(ActAsync(true), ActAsync(false));
+            Assert.Single(outcomes, result => result);
+            Assert.Equal(1, await sp.GetRequiredService<ApprovalOutcomeDispatcher>().DispatchAsync(default));
+            Assert.Equal(outcomes[0] ? "Cancelled" : "Approved", (await changes.DetailsAsync(racing.Id, default)).Application.ApprovalStatus);
+
             sp.GetRequiredService<TestScope>().Selected = second.Id;
             Assert.Empty(await service.ListAsync(default));
             Assert.Empty(await patterns.ListAsync(default));
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => changes.DetailsAsync(draft.Id, default));
             Assert.All(await calendar.ReadAsync(second.Id, employee, anchor, anchor.AddDays(1), default),
                 day => Assert.Equal(ScheduleDayStatus.Missing, day.Status));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => calendar.ReadAsync(Company.DefaultId, employee, anchor, anchor, default));
@@ -125,12 +199,21 @@ public sealed class SchedulingShiftSqlServerTests
         finally { await database.Database.EnsureDeletedAsync(); }
     }
 
-    private sealed class TestScope : ISchedulingAccess, ICompanyContext
+    private sealed class TestScope : ISchedulingAccess, ICompanyContext, IApprovalAccess, IApprovalExecutionAccess, IScheduleChangeBackgroundCompany
     {
         public Guid Selected { get; set; } = Company.DefaultId;
         public Guid? CompanyId => Selected;
         public bool CanReadCompany(Guid id) => id == Selected;
         public bool CanWriteCompany(Guid id) => id == Selected;
-        public SchedulingActor Require(string permission, bool write) => new(Selected, Guid.Empty, null);
+        public SchedulingActor Require(string permission, bool write) => new(Selected, Guid.Empty, OrganizationSeeder.DefaultEmployeeId, true, true);
+        public ApprovalActor RequireCompany(bool management) => new(Selected, Guid.Empty, OrganizationSeeder.DefaultEmployeeId, Guid.NewGuid());
+        ApprovalExecutionActor IApprovalExecutionAccess.RequireCompany(bool write) => new(RequireCompany(write), true, true, true);
+        public IDisposable Enter(Guid companyId) => new EmptyScope();
+        private sealed class EmptyScope : IDisposable { public void Dispose() { } }
+    }
+
+    private sealed class SchedulingClock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => new(2027, 1, 1, 6, 0, 0, TimeSpan.Zero);
     }
 }

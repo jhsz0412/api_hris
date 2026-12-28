@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using BuildingBlocks.Infrastructure;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Scheduling.Application;
@@ -8,13 +8,11 @@ namespace Scheduling.Infrastructure;
 
 internal sealed partial class SchedulingStore(SchedulingDbContext db) : ISchedulingStore
 {
-    private static readonly ConcurrentDictionary<Guid, SemaphoreSlim> TestLocks = new();
-
     public async Task<T> WriteAsync<T>(Guid companyId, Func<Task<T>> work, CancellationToken ct)
     {
         if (!db.Database.IsRelational())
         {
-            var gate = TestLocks.GetOrAdd(companyId, _ => new SemaphoreSlim(1));
+            var gate = CompanyScheduleWriteLock.InMemoryGate(companyId);
             await gate.WaitAsync(ct);
             try { return await SaveAsync(); }
             finally { db.ChangeTracker.Clear(); gate.Release(); }
@@ -23,7 +21,7 @@ internal sealed partial class SchedulingStore(SchedulingDbContext db) : ISchedul
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         try
         {
-            var resource = $"Scheduling.Company:{companyId:D}";
+            var resource = CompanyScheduleWriteLock.Resource(companyId);
             await db.Database.ExecuteSqlInterpolatedAsync($"""
                 DECLARE @result int;
                 EXEC @result = sys.sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive',
