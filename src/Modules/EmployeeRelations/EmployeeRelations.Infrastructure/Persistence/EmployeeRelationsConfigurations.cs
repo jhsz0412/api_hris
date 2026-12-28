@@ -137,3 +137,77 @@ internal sealed class PolicyOffenseConfiguration : IEntityTypeConfiguration<Poli
         b.HasIndex(x => new { x.CompanyId, x.ViolationCategoryId, x.IsActive, x.EffectiveFrom });
     }
 }
+
+internal sealed class IncidentReportConfiguration : IEntityTypeConfiguration<IncidentReport>
+{
+    public void Configure(EntityTypeBuilder<IncidentReport> b)
+    {
+        b.ToTable("IncidentReports", t =>
+        {
+            t.HasCheckConstraint("CK_IncidentReports_Number", "LEN([ReportNumber]) > 0");
+            t.HasCheckConstraint("CK_IncidentReports_LocationDescription", "LEN([Location]) > 0 AND LEN([Description]) > 0");
+        });
+        b.HasKey(x => x.Id);
+        b.HasAlternateKey(x => new { x.CompanyId, x.Id });
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.ReportNumber).HasMaxLength(50);
+        b.Property(x => x.NormalizedReportNumber).HasMaxLength(50);
+        b.Property(x => x.Location).HasMaxLength(300);
+        b.Property(x => x.Description).HasMaxLength(10000);
+        b.Property(x => x.AllegedViolations).HasMaxLength(2000);
+        b.Property(x => x.EvidenceRemarks).HasMaxLength(4000);
+        b.Property(x => x.Remarks).HasMaxLength(4000);
+        b.Property(x => x.AssessmentRemarks).HasMaxLength(4000);
+        b.Property(x => x.DismissalReason).HasMaxLength(1000);
+        b.Property(x => x.Status).HasConversion<int>();
+        b.Property(x => x.RowVersion).IsRowVersion();
+        b.HasIndex(x => new { x.CompanyId, x.NormalizedReportNumber }).IsUnique();
+        b.HasIndex(x => new { x.CompanyId, x.Status, x.IncidentAtUtc });
+    }
+}
+
+internal sealed class IncidentParticipantConfiguration : IEntityTypeConfiguration<IncidentParticipant>
+{
+    public void Configure(EntityTypeBuilder<IncidentParticipant> b)
+    {
+        b.ToTable("IncidentParticipants");
+        b.HasKey(x => x.Id);
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<IncidentReport>().WithMany(x => x.Participants).HasForeignKey(x => new { x.CompanyId, x.IncidentReportId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.Role).HasConversion<int>();
+        b.Property(x => x.Remarks).HasMaxLength(1000);
+        b.HasIndex(x => new { x.CompanyId, x.IncidentReportId, x.EmployeeId, x.Role }).IsUnique();
+    }
+}
+
+internal sealed class IncidentWitnessConfiguration : IEntityTypeConfiguration<IncidentWitness>
+{
+    public void Configure(EntityTypeBuilder<IncidentWitness> b)
+    {
+        b.ToTable("IncidentWitnesses");
+        b.HasKey(x => x.Id);
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<IncidentReport>().WithMany(x => x.Witnesses).HasForeignKey(x => new { x.CompanyId, x.IncidentReportId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.Name).HasMaxLength(200);
+        b.Property(x => x.ContactDetails).HasMaxLength(500);
+        b.Property(x => x.Remarks).HasMaxLength(1000);
+    }
+}
+
+internal sealed class IncidentAttachmentConfiguration : IEntityTypeConfiguration<IncidentAttachment>
+{
+    public void Configure(EntityTypeBuilder<IncidentAttachment> b)
+    {
+        b.ToTable("IncidentAttachments");
+        b.HasKey(x => x.Id);
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<IncidentReport>().WithMany(x => x.Attachments).HasForeignKey(x => new { x.CompanyId, x.IncidentReportId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.FileName).HasMaxLength(260);
+        b.Property(x => x.ContentType).HasMaxLength(200);
+        b.Property(x => x.StorageKey).HasMaxLength(500);
+        b.HasIndex(x => new { x.CompanyId, x.IncidentReportId, x.IsRemoved });
+    }
+}

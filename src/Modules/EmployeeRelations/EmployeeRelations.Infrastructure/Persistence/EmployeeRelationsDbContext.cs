@@ -23,6 +23,10 @@ public sealed class EmployeeRelationsDbContext(
     public DbSet<ConductPolicyVersion> ConductPolicyVersions => Set<ConductPolicyVersion>();
     public DbSet<ViolationCategory> ViolationCategories => Set<ViolationCategory>();
     public DbSet<PolicyOffense> PolicyOffenses => Set<PolicyOffense>();
+    public DbSet<IncidentReport> IncidentReports => Set<IncidentReport>();
+    public DbSet<IncidentParticipant> IncidentParticipants => Set<IncidentParticipant>();
+    public DbSet<IncidentWitness> IncidentWitnesses => Set<IncidentWitness>();
+    public DbSet<IncidentAttachment> IncidentAttachments => Set<IncidentAttachment>();
 
     public override async Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
@@ -46,6 +50,12 @@ public sealed class EmployeeRelationsDbContext(
             entry.Entity.Validate();
         }
         foreach (var entry in ChangeTracker.Entries<PolicyOffense>().Where(x => x.State is EntityState.Added or EntityState.Modified))
+        {
+            if (entry.State == EntityState.Modified && entry.Property(x => x.CompanyId).IsModified)
+                throw new InvalidOperationException("Company ownership is immutable.");
+            entry.Entity.Validate();
+        }
+        foreach (var entry in ChangeTracker.Entries<IncidentReport>().Where(x => x.State is EntityState.Added or EntityState.Modified))
         {
             if (entry.State == EntityState.Modified && entry.Property(x => x.CompanyId).IsModified)
                 throw new InvalidOperationException("Company ownership is immutable.");

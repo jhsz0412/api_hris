@@ -35,6 +35,16 @@ Create/update body: `{ code, name, description, isActive, rowVersion }`. `rowVer
 
 `AddCodeOfConduct` is additive and adds policy, policy-version, violation-category, and policy-offense tables to the same `EmployeeRelations` schema.
 
+## Phase 3 — Incident Reports
+
+Phase 3 adds incident reports, participants, witnesses and confidential attachment metadata.
+
+- Reports use Draft, Submitted, UnderReview, Accepted, Dismissed and ConvertedToCase lifecycle states.
+- Only draft reports can be edited; submission and assessment require their respective granular permissions.
+- Confidential PDF, JPEG, PNG and DOCX attachments are limited to 10 MB and stored outside public web roots.
+- Incident evidence is private; listing/downloading requires incident read permission and company scope.
+- Dismissal requires a reason. Missing evidence or unverified allegations do not establish guilt.
+
 ## Phase 2 — Code of Conduct
 
 Phase 2 adds `ConductPolicy`, `ConductPolicyVersion`, `ViolationCategory`, and `PolicyOffense`.

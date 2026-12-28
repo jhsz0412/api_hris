@@ -39,7 +39,8 @@ public static class NavigationRouteCatalog
         "/personnel/contract-types",
         "/personnel/movement-types",
         "/employee-relations/reference-data",
-        "/employee-relations/code-of-conduct"
+        "/employee-relations/code-of-conduct",
+        "/employee-relations/incidents"
     ];
 
     public static bool IsRegistered(string route) => Routes.Contains(route, StringComparer.Ordinal);
