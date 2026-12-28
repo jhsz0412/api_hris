@@ -214,6 +214,7 @@ internal sealed class EmployeeMovementConfiguration : IEntityTypeConfiguration<E
         b.Property(x => x.NormalizedMovementNumber).HasMaxLength(50);
         b.Property(x => x.Reason).HasMaxLength(500);
         b.Property(x => x.Remarks).HasMaxLength(2000);
+        b.Property(x => x.DestinationSetupNotes).HasMaxLength(1000);
         b.Property(x => x.FailureReason).HasMaxLength(1000);
         b.Property(x => x.Status).HasConversion<int>();
         b.Property(x => x.CreatedAtUtc).IsUtc();
@@ -266,5 +267,17 @@ internal sealed class EmployeeMovementAttachmentConfiguration : IEntityTypeConfi
         b.Property(x => x.FileName).HasMaxLength(255);
         b.Property(x => x.ContentType).HasMaxLength(150);
         b.Property(x => x.UploadedAtUtc).IsUtc();
+    }
+}
+
+internal sealed class MovementApprovalReceiptConfiguration : IEntityTypeConfiguration<MovementApprovalReceipt>
+{
+    public void Configure(EntityTypeBuilder<MovementApprovalReceipt> b)
+    {
+        b.ToTable("MovementApprovalReceipts");
+        b.HasKey(x => x.Id);
+        b.HasIndex(x => new { x.CompanyId, x.EventId }).IsUnique();
+        b.HasIndex(x => new { x.CompanyId, x.MovementId });
+        b.Property(x => x.AppliedAtUtc).IsUtc();
     }
 }

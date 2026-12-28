@@ -7,7 +7,10 @@ public sealed class EmployeeMovementService(
     IEmployeeMovementRepository movements,
     IPersonnelReferenceRepository references,
     IPersonnelMovementDirectory directory,
-    IContractFileStorage files)
+    IContractFileStorage files,
+    MovementSubmissionProcessor submissions,
+    Approvals.Application.IApprovalConsumerService approvals,
+    IPersonnelMovementExecutor executor)
 {
     public async Task<EmployeeMovementOptions> OptionsAsync(Guid? targetCompanyId, CancellationToken ct)
     {
@@ -171,11 +174,136 @@ public sealed class EmployeeMovementService(
         {
             var item = await movements.GetAsync(actor.CompanyId, id, track: true, ct)
                 ?? throw new KeyNotFoundException("Employee movement not found.");
-            item.EnsureDraft();
             PersonnelReferenceValidation.CheckVersion(item.RowVersion, rowVersion);
             item.Cancel();
             return true;
         }, ct);
+    }
+
+    public async Task<EmployeeMovementResponse> SubmitAsync(Guid id, byte[]? rowVersion, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(PersonnelManagementPermissions.MovementsManage, write: true);
+        var row = await movements.WriteAsync(actor.CompanyId, PersonnelWriteResources.Movements, async () =>
+        {
+            var current = await movements.GetAsync(actor.CompanyId, id, track: true, ct)
+                ?? throw new KeyNotFoundException("Employee movement not found.");
+            current.EnsureDraft();
+            PersonnelReferenceValidation.CheckVersion(current.RowVersion, rowVersion);
+            if (current.IsCrossCompany)
+                access.RequireTargetCompany(current.TargetCompanyId, PersonnelManagementPermissions.MovementsManage, write: true);
+
+            var employee = await directory.FindMovementEmployeeAsync(actor.CompanyId, current.EmployeeId, ct);
+            if (employee is null || employee.IsArchived)
+                throw new InvalidOperationException("Employee is no longer active in the source company.");
+
+            var movementType = await references.GetMovementTypeAsync(actor.CompanyId, current.MovementTypeId, track: false, ct)
+                ?? throw new InvalidOperationException("Movement type no longer exists.");
+            var companyMovements = await movements.ListAsync(actor.CompanyId, ct);
+            var concurrentTypeId = (await references.ListMovementTypesAsync(actor.CompanyId, ct))
+                .FirstOrDefault(t => t.Code.Equals("CONCURRENT-ASSIGNMENT", StringComparison.OrdinalIgnoreCase))?.Id;
+            if (HasConflictingMovement(companyMovements, current, movementType.Code, concurrentTypeId))
+                throw new InvalidOperationException("An active or pending employee movement conflicts with this effective period.");
+
+            current.Submit(Guid.NewGuid(), actor.UserId);
+            return current;
+        }, ct);
+
+        try { await submissions.ProcessAsync(actor.CompanyId, row.Id, ct); }
+        catch (Approvals.Application.ApprovalSubmissionRejectedException) { throw; }
+        catch (Exception) when (!ct.IsCancellationRequested) { /* Durable intent is retried by recovery. */ }
+        return await GetAsync(id, ct);
+    }
+
+    public async Task<Approvals.Application.ApprovalConsumerStatus?> ApprovalAsync(Guid id, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(PersonnelManagementPermissions.MovementsRead, write: false);
+        var row = await movements.GetAsync(actor.CompanyId, id, track: false, ct)
+            ?? throw new KeyNotFoundException("Employee movement not found.");
+        if (row.SubmissionKey is not Guid key) return null;
+        return await approvals.GetStatusAsync(new(actor.CompanyId, MovementApprovalSource.Code, id, row.EmployeeId, key, key), ct);
+    }
+
+    public async Task<EmployeeMovementResponse> RetryExecutionAsync(Guid id, byte[]? rowVersion, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(PersonnelManagementPermissions.MovementsManage, write: true);
+        await movements.WriteAsync(actor.CompanyId, PersonnelWriteResources.Movements, async () =>
+        {
+            var current = await movements.GetAsync(actor.CompanyId, id, track: true, ct)
+                ?? throw new KeyNotFoundException("Employee movement not found.");
+            PersonnelReferenceValidation.CheckVersion(current.RowVersion, rowVersion);
+            if (current.IsCrossCompany)
+                access.RequireTargetCompany(current.TargetCompanyId, PersonnelManagementPermissions.MovementsManage, write: true);
+            current.RetryExecution();
+            return true;
+        }, ct);
+        await ExecuteMovementAsync(actor.CompanyId, id, ct);
+        return await GetAsync(id, ct);
+    }
+
+    public async Task ExecuteDueMovementsAsync(Guid companyId, CancellationToken ct)
+    {
+        var today = await movements.TodayAsync(companyId, ct);
+        var rows = await movements.ListAsync(companyId, ct);
+        foreach (var row in rows
+            .Where(x => x.Status is EmployeeMovementStatus.Approved or EmployeeMovementStatus.Scheduled && x.EffectiveDate <= today)
+            .OrderBy(x => x.EffectiveDate)
+            .ThenBy(x => x.CreatedAtUtc))
+        {
+            await ExecuteMovementAsync(companyId, row.Id, ct);
+        }
+    }
+
+    public async Task ExecuteMovementAsync(Guid companyId, Guid movementId, CancellationToken ct)
+    {
+        var today = await movements.TodayAsync(companyId, ct);
+        var acquired = await movements.WriteAsync(companyId, PersonnelWriteResources.Movements, async () =>
+        {
+            var current = await movements.GetAsync(companyId, movementId, track: true, ct);
+            if (current is null || current.Status is not (EmployeeMovementStatus.Approved or EmployeeMovementStatus.Scheduled))
+                return (Ready: false, TypeCode: string.Empty, ActorUserId: (Guid?)null, Movement: (EmployeeMovement?)null);
+            if (current.EffectiveDate > today)
+            {
+                if (current.Status == EmployeeMovementStatus.Approved)
+                {
+                    // Already validated for future execution; ensure status reflects Scheduled.
+                }
+                return (Ready: false, TypeCode: string.Empty, ActorUserId: (Guid?)null, Movement: (EmployeeMovement?)null);
+            }
+
+            var type = await references.GetMovementTypeAsync(companyId, current.MovementTypeId, track: false, ct);
+            if (type is null)
+            {
+                current.BeginExecution();
+                current.FailExecution("Movement type not found.");
+                return (Ready: false, TypeCode: string.Empty, ActorUserId: (Guid?)null, Movement: (EmployeeMovement?)null);
+            }
+            current.BeginExecution();
+            return (Ready: true, TypeCode: type.Code, ActorUserId: current.SubmittedByUserId, Movement: (EmployeeMovement?)current);
+        }, ct);
+
+        if (!acquired.Ready || acquired.Movement is null) return;
+
+        try
+        {
+            var result = await executor.ExecuteAsync(acquired.Movement, acquired.TypeCode, acquired.ActorUserId, ct);
+            await movements.WriteAsync(companyId, PersonnelWriteResources.Movements, async () =>
+            {
+                var current = await movements.GetAsync(companyId, movementId, track: true, ct);
+                if (current?.Status == EmployeeMovementStatus.Executing)
+                    current.CompleteExecution(today, result.DestinationEmployeeId, result.DestinationSetupRequired, result.DestinationSetupNotes);
+                return true;
+            }, ct);
+        }
+        catch (Exception ex) when (!ct.IsCancellationRequested)
+        {
+            await movements.WriteAsync(companyId, PersonnelWriteResources.Movements, async () =>
+            {
+                var current = await movements.GetAsync(companyId, movementId, track: true, ct);
+                if (current?.Status == EmployeeMovementStatus.Executing)
+                    current.FailExecution(ex.Message);
+                return true;
+            }, ct);
+        }
     }
 
     public async Task<MovementAttachmentResponse[]> AttachmentsAsync(Guid id, CancellationToken ct)
@@ -471,6 +599,8 @@ public sealed class EmployeeMovementService(
             movement.ExecutedDate,
             movement.ExecutedAtUtc,
             movement.DestinationEmployeeId,
+            movement.DestinationSetupRequired,
+            movement.DestinationSetupNotes,
             movement.FailureReason,
             movement.CreatedAtUtc,
             movement.UpdatedAtUtc,

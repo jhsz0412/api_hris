@@ -169,6 +169,13 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("DestinationEmployeeId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("DestinationSetupNotes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<bool>("DestinationSetupRequired")
+                        .HasColumnType("bit");
+
                     b.Property<DateOnly>("EffectiveDate")
                         .HasColumnType("date");
 
@@ -317,7 +324,6 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("PersonnelManagement.Domain.EmployeeMovementChange", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("AttributeCode")
@@ -653,6 +659,40 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("EmploymentContractVersions", "PersonnelManagement");
+                });
+
+            modelBuilder.Entity("PersonnelManagement.Domain.MovementApprovalReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("AppliedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EventId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("MovementId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SubmissionKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "EventId")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "MovementId");
+
+                    b.ToTable("MovementApprovalReceipts", "PersonnelManagement");
                 });
 
             modelBuilder.Entity("PersonnelManagement.Infrastructure.Persistence.PersonnelCompanyReference", b =>

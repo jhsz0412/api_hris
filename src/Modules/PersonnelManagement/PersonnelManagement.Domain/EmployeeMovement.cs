@@ -43,6 +43,8 @@ public sealed class EmployeeMovement
     public DateOnly? ExecutedDate { get; private set; }
     public DateTime? ExecutedAtUtc { get; private set; }
     public Guid? DestinationEmployeeId { get; private set; }
+    public bool DestinationSetupRequired { get; private set; }
+    public string? DestinationSetupNotes { get; private set; }
     public string? FailureReason { get; private set; }
 
     public DateTime CreatedAtUtc { get; set; }
@@ -101,8 +103,100 @@ public sealed class EmployeeMovement
 
     public void Cancel()
     {
-        EnsureDraft();
+        if (Status is not (EmployeeMovementStatus.Draft or EmployeeMovementStatus.PendingApproval
+            or EmployeeMovementStatus.Approved or EmployeeMovementStatus.Scheduled
+            or EmployeeMovementStatus.ExecutionFailed))
+            throw new InvalidOperationException("Only unexecuted employee movements can be cancelled.");
         Status = EmployeeMovementStatus.Cancelled;
+        Version++;
+    }
+
+    public void Submit(Guid submissionKey, Guid userId)
+    {
+        EnsureDraft();
+        SubmissionKey = submissionKey;
+        SubmittedByUserId = userId;
+        SubmittedAtUtc = DateTime.UtcNow;
+        ApprovalRequestId = null;
+        FailureReason = null;
+        Status = EmployeeMovementStatus.PendingApproval;
+        Version++;
+    }
+
+    public void RoutingFailed(Guid submissionKey)
+    {
+        if (Status != EmployeeMovementStatus.PendingApproval || SubmissionKey != submissionKey) return;
+        SubmissionKey = null;
+        SubmittedByUserId = null;
+        SubmittedAtUtc = null;
+        Status = EmployeeMovementStatus.Draft;
+        Version++;
+    }
+
+    public void RecordRequest(Guid requestId)
+    {
+        if (requestId == Guid.Empty) return;
+        ApprovalRequestId ??= requestId;
+    }
+
+    public void ApplyApproval(EmployeeMovementStatus status, DateOnly today)
+    {
+        if (Status != EmployeeMovementStatus.PendingApproval)
+            throw new InvalidOperationException("Movement approval has already been decided.");
+        if (status == EmployeeMovementStatus.Approved)
+        {
+            ApprovedAtUtc = DateTime.UtcNow;
+            Status = EffectiveDate > today ? EmployeeMovementStatus.Scheduled : EmployeeMovementStatus.Approved;
+        }
+        else if (status is EmployeeMovementStatus.Rejected or EmployeeMovementStatus.Cancelled)
+        {
+            Status = status;
+        }
+        else
+        {
+            throw new ArgumentException("Invalid movement approval outcome.");
+        }
+        Version++;
+    }
+
+    public void BeginExecution()
+    {
+        if (Status is not (EmployeeMovementStatus.Approved or EmployeeMovementStatus.Scheduled))
+            throw new InvalidOperationException("Movement is not ready for execution.");
+        Status = EmployeeMovementStatus.Executing;
+        FailureReason = null;
+        Version++;
+    }
+
+    public void CompleteExecution(DateOnly executedDate, Guid? destinationEmployeeId, bool destinationSetupRequired, string? destinationSetupNotes)
+    {
+        if (Status != EmployeeMovementStatus.Executing)
+            throw new InvalidOperationException("Movement must be executing to complete.");
+        ExecutedDate = executedDate;
+        ExecutedAtUtc = DateTime.UtcNow;
+        DestinationEmployeeId = destinationEmployeeId;
+        DestinationSetupRequired = destinationSetupRequired;
+        DestinationSetupNotes = destinationSetupNotes;
+        FailureReason = null;
+        Status = EmployeeMovementStatus.Completed;
+        Version++;
+    }
+
+    public void FailExecution(string reason)
+    {
+        if (Status != EmployeeMovementStatus.Executing)
+            throw new InvalidOperationException("Movement must be executing to record failure.");
+        FailureReason = NormalizeOptional(reason, 1000, "Failure reason") ?? "Execution failed.";
+        Status = EmployeeMovementStatus.ExecutionFailed;
+        Version++;
+    }
+
+    public void RetryExecution()
+    {
+        if (Status != EmployeeMovementStatus.ExecutionFailed)
+            throw new InvalidOperationException("Only failed movements can be retried.");
+        FailureReason = null;
+        Status = EmployeeMovementStatus.Scheduled;
         Version++;
     }
 
@@ -142,4 +236,15 @@ public sealed class EmployeeMovementAttachment
     public Guid UploadedByUserId { get; set; }
     public DateTime UploadedAtUtc { get; set; } = DateTime.UtcNow;
     public bool IsRemoved { get; set; }
+}
+
+public sealed class MovementApprovalReceipt
+{
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public Guid CompanyId { get; set; }
+    public Guid EventId { get; set; }
+    public Guid MovementId { get; set; }
+    public Guid SubmissionKey { get; set; }
+    public Guid RequestId { get; set; }
+    public DateTime AppliedAtUtc { get; set; } = DateTime.UtcNow;
 }

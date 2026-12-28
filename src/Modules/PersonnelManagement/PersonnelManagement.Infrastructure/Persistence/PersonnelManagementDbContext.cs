@@ -20,6 +20,7 @@ public sealed class PersonnelManagementDbContext(
     public DbSet<EmployeeMovement> EmployeeMovements => Set<EmployeeMovement>();
     public DbSet<EmployeeMovementChange> EmployeeMovementChanges => Set<EmployeeMovementChange>();
     public DbSet<EmployeeMovementAttachment> EmployeeMovementAttachments => Set<EmployeeMovementAttachment>();
+    public DbSet<MovementApprovalReceipt> MovementApprovalReceipts => Set<MovementApprovalReceipt>();
 
     private bool saving;
 
@@ -122,6 +123,7 @@ public sealed class PersonnelManagementDbContext(
                     nameof(EmployeeMovement.SubmittedAtUtc), nameof(EmployeeMovement.ApprovalRequestId),
                     nameof(EmployeeMovement.ApprovedAtUtc), nameof(EmployeeMovement.ExecutedDate),
                     nameof(EmployeeMovement.ExecutedAtUtc), nameof(EmployeeMovement.DestinationEmployeeId),
+                    nameof(EmployeeMovement.DestinationSetupRequired), nameof(EmployeeMovement.DestinationSetupNotes),
                     nameof(EmployeeMovement.FailureReason)
                 };
                 if (entry.Properties.Any(x => x.IsModified && !allowed.Contains(x.Metadata.Name)))

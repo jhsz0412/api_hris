@@ -103,6 +103,15 @@ namespace Approvals.Infrastructure.Persistence.Migrations
                             IsEnabled = true,
                             Name = "Employment Contract",
                             OwningModule = "PersonnelManagement"
+                        },
+                        new
+                        {
+                            Id = new Guid("a6300077-3285-49aa-a524-1d7c34273206"),
+                            Code = "EMPLOYEE_MOVEMENT",
+                            IsConsumerAvailable = false,
+                            IsEnabled = true,
+                            Name = "Employee Movement",
+                            OwningModule = "PersonnelManagement"
                         });
                 });
 

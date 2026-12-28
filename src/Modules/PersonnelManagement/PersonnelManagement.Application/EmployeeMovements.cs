@@ -93,6 +93,8 @@ public sealed record EmployeeMovementResponse(
     DateOnly? ExecutedDate,
     DateTime? ExecutedAtUtc,
     Guid? DestinationEmployeeId,
+    bool DestinationSetupRequired,
+    string? DestinationSetupNotes,
     string? FailureReason,
     DateTime CreatedAtUtc,
     DateTime? UpdatedAtUtc,
@@ -138,6 +140,13 @@ public interface IPersonnelMovementDirectory
         Guid? employmentTypeId, Guid? employmentStatusId, Guid? reportsToEmployeeId, Guid? workLocationId, CancellationToken ct);
 }
 
+public sealed record MovementExecutionResult(Guid? DestinationEmployeeId, bool DestinationSetupRequired, string? DestinationSetupNotes);
+
+public interface IPersonnelMovementExecutor
+{
+    Task<MovementExecutionResult> ExecuteAsync(EmployeeMovement movement, string movementTypeCode, Guid? actorUserId, CancellationToken ct);
+}
+
 public interface IEmployeeMovementRepository
 {
     Task<T> WriteAsync<T>(Guid companyId, string resource, Func<Task<T>> change, CancellationToken ct);
@@ -149,4 +158,8 @@ public interface IEmployeeMovementRepository
     Task<EmployeeMovementAttachment[]> AttachmentsAsync(Guid companyId, Guid id, CancellationToken ct);
     Task<EmployeeMovementAttachment?> AttachmentAsync(Guid companyId, Guid id, Guid attachmentId, bool track, CancellationToken ct);
     void AddAttachment(EmployeeMovementAttachment attachment);
+    Task<DateOnly> TodayAsync(Guid companyId, CancellationToken ct);
+    Task<EmployeeMovement[]> DueAsync(CancellationToken ct);
+    Task<MovementApprovalReceipt?> ReceiptAsync(Guid companyId, Guid eventId, CancellationToken ct);
+    void AddReceipt(MovementApprovalReceipt receipt);
 }

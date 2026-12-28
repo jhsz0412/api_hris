@@ -1,6 +1,6 @@
 # Personnel management
 
-Personnel Management owns company-scoped employment contracts, employee movements and the resulting employment history. It is delivered in sequential phases. This document describes **Phase 1: module foundation and reference data**, **Phase 2: employment contract management**, **Phase 3: contract lifecycle and approvals**, and **Phase 4: employee movement management**; movement execution, personnel overview/history and final verification are delivered in later phases.
+Personnel Management owns company-scoped employment contracts, employee movements and the resulting employment history. It is delivered in sequential phases. This document describes **Phase 1: module foundation and reference data**, **Phase 2: employment contract management**, **Phase 3: contract lifecycle and approvals**, **Phase 4: employee movement management**, and **Phase 5: movement approvals and effective-date execution**; personnel overview/history and final verification are delivered in Phases 6–7.
 
 The module follows the existing four-project structure under `src/Modules/PersonnelManagement` (`Domain`, `Application`, `Infrastructure`, `Presentation`) and owns its own EF Core context and SQL schema, `PersonnelManagement`. The API composition root registers the module in [Program.cs](../src/HrisSys.Api/Program.cs), and the host supplies authorization through [PersonnelAccess.cs](../src/HrisSys.Api/Integrations/PersonnelAccess.cs). The existing `PersonnelActions` scaffold is unchanged.
 
@@ -39,6 +39,15 @@ No employment contract records or employee movement transactions are created in 
 - Movement-specific validation, effective-date conflict detection (allowing concurrent assignments), and explicit dual-company authorization for cross-company transfers (`personnel.movements.read` and `personnel.movements.manage` on both source and destination companies).
 - Draft creation never mutates Organization master data; Organization changes are deferred to Phase 5 execution.
 - Additive `AddEmployeeMovements` migration, navigation item `/personnel/movements`, and frontend Employee Movements page.
+
+## Phase 5 scope
+
+- Centralized Approvals integration (`EMPLOYEE_MOVEMENT` application type) for employee movements with durable submission recovery (`ContractRecoveryWorker`), idempotent outcome handling (`MovementApprovalReceipt`), and lifecycle states (`Draft`, `PendingApproval`, `Approved`, `Scheduled`, `Executing`, `Completed`, `ExecutionFailed`, `Rejected`, `Cancelled`).
+- Effective-date execution (`ExecuteDueMovementsAsync` / `ExecuteMovementAsync`) using the company time zone: future-dated approved movements remain `Scheduled` until their effective date is reached.
+- Revalidation of employee active state, expected previous values, target references, and conflicts before execution; failed executions transition to `ExecutionFailed` with `FailureReason` and support manual recovery (`POST /api/personnel/movements/{id}/retry-execution`).
+- Organization updates applied strictly through `IPersonnelMovementExecutor` (`EmployeeService` and `ICompanyEmploymentService`), recording immutable `EmployeeAssignment` and `EmployeeEmploymentHistory` rows with `PersonnelActionId`.
+- Cross-company transfers preserve `PersonId`, separate source employment, deactivate source `CompanyMembership` and invalidate stale access, establish destination employment without transferring balances/permissions/contracts/schedules, and flag `DestinationSetupRequired` / `DestinationSetupNotes` for HR review.
+- Additive `RegisterEmployeeMovementApprovalType` (Approvals) and `AddMovementLifecycle` (PersonnelManagement) migrations.
 
 ## Default reference data
 

@@ -46,6 +46,37 @@ internal sealed class ContractRecoveryWorker(IServiceScopeFactory scopes, ILogge
                         logger.LogWarning("Contract effectivity for company {CompanyId} failed with {ErrorType}.", companyId, error.GetType().Name);
                     }
                 }
+
+                await using var moveScan = scopes.CreateAsyncScope();
+                var dueMovements = await moveScan.ServiceProvider.GetRequiredService<IEmployeeMovementRepository>().DueAsync(ct);
+                foreach (var row in dueMovements.Where(x => x.Status == EmployeeMovementStatus.PendingApproval))
+                {
+                    try
+                    {
+                        await using var run = scopes.CreateAsyncScope();
+                        using var company = run.ServiceProvider.GetRequiredService<IContractBackgroundCompany>().Enter(row.CompanyId);
+                        await run.ServiceProvider.GetRequiredService<MovementSubmissionProcessor>()
+                            .ProcessAsync(row.CompanyId, row.Id, ct);
+                    }
+                    catch (Exception error) when (!ct.IsCancellationRequested)
+                    {
+                        logger.LogWarning("Movement {MovementId} recovery failed with {ErrorType}.", row.Id, error.GetType().Name);
+                    }
+                }
+                foreach (var companyId in dueMovements.Where(x => x.Status is EmployeeMovementStatus.Approved or EmployeeMovementStatus.Scheduled)
+                             .Select(x => x.CompanyId).Distinct())
+                {
+                    try
+                    {
+                        await using var run = scopes.CreateAsyncScope();
+                        await run.ServiceProvider.GetRequiredService<EmployeeMovementService>()
+                            .ExecuteDueMovementsAsync(companyId, ct);
+                    }
+                    catch (Exception error) when (!ct.IsCancellationRequested)
+                    {
+                        logger.LogWarning("Movement execution for company {CompanyId} failed with {ErrorType}.", companyId, error.GetType().Name);
+                    }
+                }
             }
             catch (Exception error) when (!ct.IsCancellationRequested)
             {

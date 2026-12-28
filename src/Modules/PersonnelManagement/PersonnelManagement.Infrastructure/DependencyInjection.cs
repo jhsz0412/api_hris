@@ -27,6 +27,11 @@ public static class DependencyInjection
         services.AddScoped<IApprovalSubmissionSource, ContractApprovalSource>();
         services.AddScoped<IApprovalOutcomeHandler, ContractApprovalOutcomeHandler>();
         services.AddSingleton<IApprovalConsumerRegistration, ContractApprovalRegistration>();
+        services.AddScoped<MovementApprovalAttempt>();
+        services.AddScoped<MovementSubmissionProcessor>();
+        services.AddScoped<IApprovalSubmissionSource, MovementApprovalSource>();
+        services.AddScoped<IApprovalOutcomeHandler, MovementApprovalOutcomeHandler>();
+        services.AddSingleton<IApprovalConsumerRegistration, MovementApprovalRegistration>();
         services.AddHostedService<ContractRecoveryWorker>();
         services.AddScoped<PersonnelReferenceSeeder>();
         return services;

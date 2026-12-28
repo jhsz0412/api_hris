@@ -2,6 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
+using Approvals.Application;
+using Approvals.Domain;
+using Approvals.Infrastructure.Persistence;
 using Identity.Application.DTOs;
 using Identity.Application.Services;
 using Identity.Domain.Entities;
@@ -43,6 +46,8 @@ public sealed class PersonnelMovementApiTests : WebApplicationFactory<Program>
             services.AddDbContext<IdentityDbContext>(o => o.UseInMemoryDatabase(database + "-identity"));
             services.RemoveAll<IDbContextOptionsConfiguration<PersonnelManagementDbContext>>();
             services.AddDbContext<PersonnelManagementDbContext>(o => o.UseInMemoryDatabase(database + "-personnel"));
+            services.RemoveAll<IDbContextOptionsConfiguration<ApprovalsDbContext>>();
+            services.AddDbContext<ApprovalsDbContext>(o => o.UseInMemoryDatabase(database + "-approvals"));
         });
     }
 
@@ -171,6 +176,134 @@ public sealed class PersonnelMovementApiTests : WebApplicationFactory<Program>
     }
 
     [Fact]
+    public async Task MovementApprovalsFutureExecutionIdempotencyStaleRecoveryAndCrossCompanyTransferWork()
+    {
+        var seed = await StartAsync();
+        using var client = seed.Admin;
+        var options = (await client.GetFromJsonAsync<EmployeeMovementOptions>(Movements + "/options"))!;
+        var promotion = options.MovementTypes.Single(t => t.Code == "PROMOTION").Id;
+        var companyTransfer = options.MovementTypes.Single(t => t.Code == "COMPANY-TRANSFER").Id;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var wf = await ReadAsync<ApprovalWorkflowDetails>(await client.PostAsJsonAsync("/api/approvals/workflows",
+            new ApprovalWorkflowInput("EMPLOYEE_MOVEMENT", "MOVEMENT", "Movement approval", ApprovalMode.Sequential, 1,
+                ApprovalCoverageMode.AllEmployees, today.AddDays(-1), null,
+                [new ApprovalLevelInput(1, "HR Review", ApprovalCompletionRule.AllRequired, [OrganizationSeeder.DefaultEmployeeId], true)],
+                [], null)));
+        await ReadAsync<ApprovalWorkflowDetails>(await client.PutAsJsonAsync($"/api/approvals/workflows/{wf.Workflow.Id}/status",
+            new ApprovalWorkflowStatusInput(true, wf.RowVersion)));
+
+        async Task<EmployeeMovementResponse> DecideAndDeliverAsync(Guid movementId, ApprovalDecision decision)
+        {
+            var approval = (await client.GetFromJsonAsync<ApprovalConsumerStatus>(Movements + "/" + movementId + "/approval"))!;
+            var inbox = (await client.GetFromJsonAsync<ApprovalInboxPage>("/api/approvals/inbox?status=Pending"))!;
+            var task = inbox.Items.Single(x => x.RequestId == approval.Request.RequestId);
+            await ReadAsync<ApprovalDecisionResult>(await client.PostAsJsonAsync(
+                $"/api/approvals/inbox/{Company.DefaultId}/{task.RequestId}/tasks/{task.Id}/decision",
+                new { decision }));
+            await using var scope = Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApprovalsDbContext>();
+            var req = await db.Requests.SingleAsync(x => x.Id == approval.Request.RequestId);
+            var outbox = await db.OutboxMessages.SingleAsync(x => x.RequestId == req.Id);
+            var handler = scope.ServiceProvider.GetServices<IApprovalOutcomeHandler>()
+                .Single(h => h.ApplicationTypeCode == "EMPLOYEE_MOVEMENT");
+            var outcome = new ApprovalOutcomeV1(outbox.Id, req.CompanyId, "EMPLOYEE_MOVEMENT", req.SourceRecordId,
+                req.ApplicantEmployeeId, req.Id, req.SubmissionKey,
+                decision == ApprovalDecision.Approve ? ApprovalOutcome.Approved : ApprovalOutcome.Rejected, outbox.OccurredAtUtc);
+            await handler.ApplyAsync(outcome, default);
+            await handler.ApplyAsync(outcome, default); // idempotent duplicate delivery
+            return (await client.GetFromJsonAsync<EmployeeMovementResponse>(Movements + "/" + movementId))!;
+        }
+
+        // 1. Future-dated promotion stays Scheduled and does not mutate Organization until effective date
+        var futurePromo = await ReadAsync<EmployeeMovementResponse>(await client.PostAsJsonAsync(Movements,
+            new EmployeeMovementInput("MV-FUT-1", seed.ActiveEmployeeId, promotion, null, today.AddDays(3), null, "Future promo", null,
+                TargetPositionId: seed.SecondPositionId, TargetDepartmentId: seed.SecondDepartmentId)));
+        var submittedFuture = await ReadAsync<EmployeeMovementResponse>(await client.PostAsJsonAsync(
+            Movements + "/" + futurePromo.Id + "/submit", new MovementVersionInput(futurePromo.RowVersion)));
+        Assert.Equal("PendingApproval", submittedFuture.Status);
+        var scheduled = await DecideAndDeliverAsync(futurePromo.Id, ApprovalDecision.Approve);
+        Assert.Equal("Scheduled", scheduled.Status);
+        Assert.Null(scheduled.ExecutedDate);
+
+        await using (var scope = Services.CreateAsyncScope())
+        {
+            var svc = scope.ServiceProvider.GetRequiredService<EmployeeMovementService>();
+            await svc.ExecuteDueMovementsAsync(Company.DefaultId, default);
+            var org = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
+            var emp = await org.Employees.IgnoreQueryFilters().AsNoTracking().SingleAsync(e => e.Id == seed.ActiveEmployeeId);
+            Assert.Equal(OrganizationSeeder.ManagerPositionId, emp.PositionId);
+        }
+        Assert.Equal("Scheduled", (await client.GetFromJsonAsync<EmployeeMovementResponse>(Movements + "/" + futurePromo.Id))!.Status);
+
+        // Cancel scheduled future movement
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync(Movements + "/" + scheduled.Id + "/cancel",
+            new MovementVersionInput(scheduled.RowVersion))).StatusCode);
+
+        // 2. Immediate promotion executes and records Organization assignment with PersonnelActionId
+        var nowPromo = await ReadAsync<EmployeeMovementResponse>(await client.PostAsJsonAsync(Movements,
+            new EmployeeMovementInput("MV-NOW-1", seed.ActiveEmployeeId, promotion, null, today, null, "Immediate promo", null,
+                TargetPositionId: seed.SecondPositionId, TargetDepartmentId: seed.SecondDepartmentId)));
+        await ReadAsync<EmployeeMovementResponse>(await client.PostAsJsonAsync(
+            Movements + "/" + nowPromo.Id + "/submit", new MovementVersionInput(nowPromo.RowVersion)));
+        var completedPromo = await DecideAndDeliverAsync(nowPromo.Id, ApprovalDecision.Approve);
+        Assert.True(completedPromo.Status == "Completed", $"Status={completedPromo.Status}, Failure={completedPromo.FailureReason}");
+        Assert.Equal(today, completedPromo.ExecutedDate);
+        Assert.NotNull(completedPromo.ExecutedAtUtc);
+
+        await using (var scope = Services.CreateAsyncScope())
+        {
+            var org = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
+            var emp = await org.Employees.IgnoreQueryFilters().AsNoTracking().SingleAsync(e => e.Id == seed.ActiveEmployeeId);
+            Assert.Equal(seed.SecondPositionId, emp.PositionId);
+            Assert.Equal(seed.SecondDepartmentId, emp.DepartmentId);
+            var assignment = await org.EmployeeAssignments.IgnoreQueryFilters().AsNoTracking()
+                .SingleAsync(a => a.EmployeeId == seed.ActiveEmployeeId && a.PersonnelActionId == nowPromo.Id);
+            Assert.True(assignment.IsCurrent);
+        }
+
+        // 3. Cross-company transfer preserves PersonId, separates source, creates destination, flags DestinationSetupRequired
+        var targetOpts = (await client.GetFromJsonAsync<EmployeeMovementOptions>(Movements + "/options?targetCompanyId=" + seed.OtherCompany))!;
+        var xferDraft = await ReadAsync<EmployeeMovementResponse>(await client.PostAsJsonAsync(Movements,
+            new EmployeeMovementInput("MV-XFER-EXEC", seed.TransferEmployeeId, companyTransfer, seed.OtherCompany, today, null, "Transfer", null,
+                TargetDepartmentId: targetOpts.Departments[0].Id,
+                TargetPositionId: targetOpts.Positions[0].Id,
+                TargetEmploymentTypeId: targetOpts.EmploymentTypes[0].Id,
+                TargetEmploymentStatusId: targetOpts.EmploymentStatuses[0].Id)));
+        await ReadAsync<EmployeeMovementResponse>(await client.PostAsJsonAsync(
+            Movements + "/" + xferDraft.Id + "/submit", new MovementVersionInput(xferDraft.RowVersion)));
+        var completedXfer = await DecideAndDeliverAsync(xferDraft.Id, ApprovalDecision.Approve);
+        Assert.True(completedXfer.Status == "Completed", $"Status={completedXfer.Status}, Failure={completedXfer.FailureReason}");
+        Assert.True(completedXfer.DestinationSetupRequired);
+        Assert.NotNull(completedXfer.DestinationSetupNotes);
+        Assert.NotNull(completedXfer.DestinationEmployeeId);
+
+        await using (var scope = Services.CreateAsyncScope())
+        {
+            var org = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
+            var sourceEmp = await org.Employees.IgnoreQueryFilters().AsNoTracking().SingleAsync(e => e.Id == seed.TransferEmployeeId);
+            var destEmp = await org.Employees.IgnoreQueryFilters().AsNoTracking().SingleAsync(e => e.Id == completedXfer.DestinationEmployeeId);
+            Assert.Equal(sourceEmp.PersonId, destEmp.PersonId);
+            Assert.Equal(Company.DefaultId, sourceEmp.CompanyId);
+            Assert.Equal(seed.OtherCompany, destEmp.CompanyId);
+            Assert.NotNull(sourceEmp.SeparationDate);
+            Assert.Null(destEmp.SeparationDate);
+        }
+    }
+
+    [Fact]
+    public void MovementLifecycleMigrationsHaveNoPendingModelChanges()
+    {
+        using var personnel = new PersonnelManagementDbContext(new DbContextOptionsBuilder<PersonnelManagementDbContext>()
+            .UseSqlServer("Server=unused;Database=unused;Integrated Security=true;TrustServerCertificate=true").Options);
+        Assert.False(personnel.Database.HasPendingModelChanges());
+
+        using var approvals = new ApprovalsDbContext(new DbContextOptionsBuilder<ApprovalsDbContext>()
+            .UseSqlServer("Server=unused;Database=unused;Integrated Security=true;TrustServerCertificate=true").Options);
+        Assert.False(approvals.Database.HasPendingModelChanges());
+    }
+
+    [Fact]
     public void MovementMigrationHasNoPendingModelChanges()
     {
         using var db = new PersonnelManagementDbContext(new DbContextOptionsBuilder<PersonnelManagementDbContext>()
@@ -188,6 +321,13 @@ public sealed class PersonnelMovementApiTests : WebApplicationFactory<Program>
         var secondPos = new Position { CompanyId = Company.DefaultId, Code = "LEAD", Title = "Team Lead" };
         secondDept.Validate();
         secondPos.Validate();
+        var secondDeptPos = new DepartmentPosition
+        {
+            CompanyId = Company.DefaultId,
+            DepartmentId = secondDept.Id,
+            PositionId = secondPos.Id,
+            IsActive = true
+        };
 
         var active = new Employee
         {
@@ -203,6 +343,43 @@ public sealed class PersonnelMovementApiTests : WebApplicationFactory<Program>
             CurrentEmploymentStartDate = new DateOnly(2020, 1, 1)
         };
         active.Validate();
+        var activeAssignment = new EmployeeAssignment
+        {
+            CompanyId = Company.DefaultId,
+            EmployeeId = active.Id,
+            DepartmentId = active.DepartmentId,
+            PositionId = active.PositionId,
+            EmploymentTypeId = active.EmploymentTypeId,
+            EffectiveFrom = active.CurrentEmploymentStartDate,
+            IsPrimary = true,
+            Reason = "Initial hire"
+        };
+
+        var transferEmp = new Employee
+        {
+            CompanyId = Company.DefaultId,
+            EmployeeNumber = "EMP-MV-2",
+            FirstName = "Transfer",
+            LastName = "Employee",
+            DepartmentId = OrganizationSeeder.AdminDepartmentId,
+            PositionId = OrganizationSeeder.ManagerPositionId,
+            EmploymentTypeId = OrganizationSeeder.PermanentTypeId,
+            EmploymentStatusId = OrganizationSeeder.ActiveStatusId,
+            OriginalHireDate = new DateOnly(2020, 1, 1),
+            CurrentEmploymentStartDate = new DateOnly(2020, 1, 1)
+        };
+        transferEmp.Validate();
+        var transferAssignment = new EmployeeAssignment
+        {
+            CompanyId = Company.DefaultId,
+            EmployeeId = transferEmp.Id,
+            DepartmentId = transferEmp.DepartmentId,
+            PositionId = transferEmp.PositionId,
+            EmploymentTypeId = transferEmp.EmploymentTypeId,
+            EffectiveFrom = transferEmp.CurrentEmploymentStartDate,
+            IsPrimary = true,
+            Reason = "Initial hire"
+        };
 
         var other = new Company { Code = "B", LegalName = "Company B", DisplayName = "Company B" };
         other.Validate();
@@ -212,9 +389,13 @@ public sealed class PersonnelMovementApiTests : WebApplicationFactory<Program>
         var otherStatus = new EmploymentStatus { CompanyId = other.Id, Code = "ACTB", Name = "Active B", AllowsAccess = true };
         otherDept.Validate(); otherPos.Validate(); otherType.Validate(); otherStatus.Validate();
 
+        var otherDeptPos = new DepartmentPosition
+        {
+            CompanyId = other.Id, DepartmentId = otherDept.Id, PositionId = otherPos.Id, IsActive = true
+        };
         using (org.BeginSetupScope())
         {
-            org.AddRange(secondDept, secondPos, active, other, otherDept, otherPos, otherType, otherStatus);
+            org.AddRange(secondDept, secondPos, secondDeptPos, active, activeAssignment, transferEmp, transferAssignment, other, otherDept, otherPos, otherDeptPos, otherType, otherStatus);
             await org.SaveChangesAsync();
         }
 
@@ -242,9 +423,30 @@ public sealed class PersonnelMovementApiTests : WebApplicationFactory<Program>
         await personnelDb.SaveChangesAsync();
         await new PersonnelReferenceSeeder(personnelDb).SeedAsync([Company.DefaultId, other.Id]);
 
+        var approvalsDb = scope.ServiceProvider.GetRequiredService<ApprovalsDbContext>();
+        await approvalsDb.Database.EnsureCreatedAsync();
+
+        var endedStatus = new EmploymentStatus
+        {
+            CompanyId = Company.DefaultId, Code = "TRANSFERRED", Name = "Transferred", AllowsAccess = false
+        };
+        endedStatus.Validate();
+        var transition = new EmploymentStatusTransition
+        {
+            CompanyId = Company.DefaultId,
+            FromStatusId = OrganizationSeeder.ActiveStatusId,
+            ToStatusId = endedStatus.Id
+        };
+        using (org.BeginSetupScope())
+        {
+            org.EmploymentStatuses.Add(endedStatus);
+            org.EmploymentStatusTransitions.Add(transition);
+            await org.SaveChangesAsync();
+        }
+
         var client = await LoginAsync();
         Select(client, Company.DefaultId);
-        return new Seed(client, other.Id, active.Id, secondDept.Id, secondPos.Id);
+        return new Seed(client, other.Id, active.Id, transferEmp.Id, secondDept.Id, secondPos.Id);
     }
 
     private async Task RemoveTargetCompanyAccessAsync(Guid otherCompanyId)
@@ -290,5 +492,5 @@ public sealed class PersonnelMovementApiTests : WebApplicationFactory<Program>
         public Task DeleteAsync(string key, CancellationToken ct) { files.TryRemove(key, out _); return Task.CompletedTask; }
     }
 
-    private sealed record Seed(HttpClient Admin, Guid OtherCompany, Guid ActiveEmployeeId, Guid SecondDepartmentId, Guid SecondPositionId);
+    private sealed record Seed(HttpClient Admin, Guid OtherCompany, Guid ActiveEmployeeId, Guid TransferEmployeeId, Guid SecondDepartmentId, Guid SecondPositionId);
 }

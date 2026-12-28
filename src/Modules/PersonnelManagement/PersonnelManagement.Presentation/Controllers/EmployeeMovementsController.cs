@@ -1,3 +1,4 @@
+using Approvals.Application;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PersonnelManagement.Application;
@@ -34,6 +35,18 @@ public sealed class EmployeeMovementsController(EmployeeMovementService service)
         await service.CancelAsync(id, input.RowVersion, ct);
         return NoContent();
     }
+
+    [HttpGet("{id:guid}/approval"), Authorize(Policy = "permission:" + PersonnelManagementPermissions.MovementsRead)]
+    public Task<ApprovalConsumerStatus?> Approval(Guid id, CancellationToken ct) =>
+        service.ApprovalAsync(id, ct);
+
+    [HttpPost("{id:guid}/submit"), Authorize(Policy = "permission:" + PersonnelManagementPermissions.MovementsManage)]
+    public Task<EmployeeMovementResponse> Submit(Guid id, MovementVersionInput input, CancellationToken ct) =>
+        service.SubmitAsync(id, input.RowVersion, ct);
+
+    [HttpPost("{id:guid}/retry-execution"), Authorize(Policy = "permission:" + PersonnelManagementPermissions.MovementsManage)]
+    public Task<EmployeeMovementResponse> RetryExecution(Guid id, MovementVersionInput input, CancellationToken ct) =>
+        service.RetryExecutionAsync(id, input.RowVersion, ct);
 
     [HttpGet("{id:guid}/attachments"), Authorize(Policy = "permission:" + PersonnelManagementPermissions.MovementsRead)]
     public Task<MovementAttachmentResponse[]> Attachments(Guid id, CancellationToken ct) =>
