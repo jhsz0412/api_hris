@@ -87,6 +87,17 @@ Phase 8 adds authorized overview counters and chronological case history.
 - No confidential details are exposed in summary cards.
 - History queries filter by respondent employee when supplied and return append-only case timeline entries.
 
+## Phase 9 — Final Integration and Verification
+
+Phase 9 reconciles the complete Employee Relations module for final delivery.
+
+- Backend solution build and full unit, integration, API and architecture test suites completed.
+- Frontend lint and production build completed; the serial frontend suite passed except for one employee-directory test that passed in isolation.
+- Employee Relations EF migration model has no pending model changes.
+- Navigation, permissions and company context are registered for overview, history and all operational routes.
+- My Notices is restricted to the authenticated company's linked employee employment ID.
+- Live disciplinary action integration with Personnel and Organization mutation is not applied by this implementation; action execution remains explicit, auditable and separated from final personnel changes.
+
 ## Phase 2 — Code of Conduct
 
 Phase 2 adds `ConductPolicy`, `ConductPolicyVersion`, `ViolationCategory`, and `PolicyOffense`.

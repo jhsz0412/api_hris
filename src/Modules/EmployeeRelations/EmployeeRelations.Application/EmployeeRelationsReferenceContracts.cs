@@ -9,7 +9,7 @@ public static class EmployeeRelationsPermissions
     public const string ReferencesManage = "employee-relations.references.manage";
 }
 
-public sealed record EmployeeRelationsActor(Guid CompanyId, Guid UserId);
+public sealed record EmployeeRelationsActor(Guid CompanyId, Guid UserId, Guid? EmployeeId);
 
 public interface IEmployeeRelationsAccess
 {

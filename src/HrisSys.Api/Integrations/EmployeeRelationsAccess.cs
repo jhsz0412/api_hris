@@ -16,6 +16,9 @@ internal sealed class EmployeeRelationsAccess(CurrentAccess current, CompanyAcce
             !current.Grants.Any(grant => grant.CompanyId == companyId && grant.Permission == permission &&
                 grant.ScopeType == ScopeType.Organization))
             throw new UnauthorizedAccessException();
-        return new EmployeeRelationsActor(companyId, current.Id);
+        var employeeId = current.EmployeeByCompany.TryGetValue(companyId, out var employmentId)
+            ? employmentId
+            : current.EmployeeId;
+        return new EmployeeRelationsActor(companyId, current.Id, employeeId);
     }
 }

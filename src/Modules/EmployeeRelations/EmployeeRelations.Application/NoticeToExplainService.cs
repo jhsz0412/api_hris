@@ -11,7 +11,9 @@ public sealed class NoticeToExplainService(IEmployeeRelationsAccess access, INot
         else
             access.RequireCompany(EmployeeRelationsNoticePermissions.NoticesRead, false);
         var actor = access.RequireCompany(mine ? EmployeeRelationsNoticePermissions.MyNoticesRead : EmployeeRelationsNoticePermissions.NoticesRead, false);
-        Guid? employeeId = mine ? actor.UserId : null;
+        Guid? employeeId = mine ? actor.EmployeeId : null;
+        if (mine && !employeeId.HasValue)
+            throw new UnauthorizedAccessException("Your account is not linked to a company employee.");
         var notMine = employeeId is null;
         var employeeOnly = await repository.ListAsync(actor.CompanyId, notMine ? null : employeeId, ct);
         return employeeOnly.Select(Describe).ToArray();
@@ -110,7 +112,7 @@ public sealed class NoticeToExplainService(IEmployeeRelationsAccess access, INot
             var notice = await repository.GetAsync(actor.CompanyId, id, true, ct)
                 ?? throw new KeyNotFoundException("Notice to Explain not found.");
             CheckVersion(notice.RowVersion, input.RowVersion);
-            if (notice.RespondentEmployeeId != actor.UserId)
+            if (!actor.EmployeeId.HasValue || notice.RespondentEmployeeId != actor.EmployeeId)
                 throw new UnauthorizedAccessException("Only the respondent employee can submit this explanation.");
             if (notice.Status is NoticeToExplainStatus.Cancelled or NoticeToExplainStatus.Responded)
                 throw new InvalidOperationException("The notice cannot accept another explanation.");
