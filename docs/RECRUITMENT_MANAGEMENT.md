@@ -34,7 +34,7 @@ Hiring must resolve an existing person and company employment before any create,
 | 11 | `e78c4f6` | `9ae9102` | Complete: Employee Files access during pre-employment |
 | 12 | `2ae5142` | `b6cbfa9` | Complete: external pre-employment document intake |
 | 13 | `76cc091` | `fb34212` | Complete: explicit HRIS employment link and reserved headcount transfer |
-| 14 | In progress | In progress | Complete: authorized Employee Files source references without content duplication |
+| 14 | `eeac0d6` | `5f5f081` | Complete: authorized Employee Files source references without content duplication |
 | 15 | Pending | Pending | Connected Personnel contract/onboarding workflow |
 
 ## Phase 1 — Company settings
