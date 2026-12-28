@@ -14,6 +14,8 @@ The enhancement reuses the existing Organization employee workspace and `Organiz
 
 The existing Employee Profile route remains the Employee 201 workspace. Its Documents and Requirements tabs use Organization-owned document and completeness APIs. Contracts, Movements and Relations tabs query their owning modules using employee and company filters; source records and binaries are not copied. Contracts and Movements also show authorized attachment metadata from their existing source APIs in the same tabs, with navigation back to the owning management view. Source modules retain edits and lifecycle, and each tab is visible only with its source read permission; every attachment metadata request also uses the source API's read authorization and company scope. Source queries require a single selected company; with multiple or no companies selected, the view requests an explicit single-company selection instead of combining scopes.
 
+The Employee 201 Overview also summarizes configured document requirements into needs-action, pending-verification, expiring and expired counts, with a direct link to Requirements. The summary is shown only when the caller has document access and the scoped completeness projection grants document access; it reuses the existing requirements projection and creates no duplicate compliance records.
+
 ## Reused and enhanced behavior
 
 - Existing employee and document identifiers, permissions, company scoping, audit hooks, row-version checks, upload validation, private storage, preview/download, archive/restore and document version history are retained.
