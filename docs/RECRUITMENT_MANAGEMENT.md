@@ -32,7 +32,8 @@ Hiring must resolve an existing person and company employment before any create,
 | 9 | `88d8e30` | `7fed3ae` | Complete: final selection, candidate comparison and centralized approval |
 | 10 | `eafc06b` | `3779d0b` | Complete: job offers and candidate responses |
 | 11 | `e78c4f6` | `9ae9102` | Complete: Employee Files access during pre-employment |
-| 12–15 | Pending | Pending | Continue with external pre-employment and employee conversion |
+| 12 | `2ae5142` | `b6cbfa9` | Complete: external pre-employment document intake |
+| 13–15 | Pending | Pending | Continue with HRIS employee conversion and onboarding |
 
 ## Phase 1 — Company settings
 
@@ -147,3 +148,11 @@ Internal applicants can link verified, current Employee Files document versions 
 Verification: API build passed; the focused Careers SQL Server integration test passed and covers link persistence, access only during Pre-employment, exact linked-version reads, and cross-company query isolation. Frontend production build and targeted ESLint passed.
 
 Phase 11 commits: backend `e78c4f6`; frontend `9ae9102`.
+
+## Phase 12 — External pre-employment document intake
+
+After an external applicant accepts an offer, they can upload scanned, size-limited supporting documents through the existing anonymous careers surface. The request uses the opaque access code in a multipart POST body; only a valid, non-revoked grant for the active application in Pre-employment is accepted, and the candidate's recruitment consent must remain active. Uploads use the shared private storage and malware scan integration, remain Recruitment candidate files, and are not copied into Employee Files. Accepted offers extend the grant by 30 days so applicants can return to onboarding; revoked grants are never reopened. Recruiters review these files through the existing company-scoped candidate workspace.
+
+Verification: API build passed; all 58 unit tests passed; the focused Careers SQL Server integration test passed, covering pre-employment gating, attachment persistence, and normal application access. Frontend production build and targeted ESLint passed.
+
+Phase 12 commits: backend `2ae5142`; frontend `b6cbfa9`.
