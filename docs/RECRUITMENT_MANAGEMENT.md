@@ -28,7 +28,7 @@ Hiring must resolve an existing person and company employment before any create,
 | 5 | Commit introducing careers | `abdefa7` | Public careers, verified external applications, internal opportunities and scoped tracking |
 | 6 | `28ea0f5` | `b5849a6` | Complete: pipeline transitions, screening snapshots, activity history, recruiter assignment and reapplication policy |
 | 7 | `1f79073` | `335e696` | Complete: interview scheduling, participant access, scorecard templates and independent evaluations |
-| 8 | In progress | In progress | Candidate assessments and authorized background verification |
+| 8 | `4acc361` | `cb80fae` | Complete: candidate assessments and consent-gated background verification |
 | 9–15 | Pending | Pending | Continue in sequence after Phase 8 |
 
 ## Phase 1 — Company settings
@@ -104,3 +104,13 @@ Reuse Recruitment application/candidate ownership and the Scheduling module's pu
 Verification: API build passed with no warnings; all six Recruitment unit tests passed; SQL Server migration/repository and navigation integration tests passed (3 total). The SQL Server repository test exercises the interview list, scorecard template, and conflict queries, including an EF translation regression found and fixed during validation. An idempotent migration script was generated and inspected. Frontend production build and targeted ESLint passed.
 
 Phase 7 commits: backend `1f79073`; frontend `335e696`.
+
+## Phase 8 — Assessments and background verification
+
+Assessment assignments are limited to active, consented applications in the `ASSESSMENT` stage. Verification assignments require the `BACKGROUND_VERIFICATION` stage. Both resolve employees and reference types inside the selected company. Configured assessment thresholds determine pass/fail results. Evaluation scores, remarks, verification findings, consent evidence and attachment metadata require separate sensitive grants; attachment downloads are audited. Verification cannot start or complete without recorded candidate consent evidence. Closed records cannot be reopened, and edits use row versions.
+
+Assessment and verification files use the existing private candidate storage adapter while Recruitment owns the metadata and company-scoped access records. The migration adds assessment, verification, attachment, status, score and consent constraints; verification types are seeded idempotently. Dedicated navigation entries and read/manage/sensitive permissions are registered.
+
+Verification: API build passed with no warnings; all three assessment unit tests and three Recruitment/Navigation SQL Server integration tests passed. SQL tests applied the migrations, saved completed outcomes and attachments, and verified company isolation. The idempotent migration SQL was generated and inspected. Frontend production build and targeted ESLint passed.
+
+Phase 8 commits: backend `4acc361`; frontend `cb80fae`.
