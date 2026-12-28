@@ -2,7 +2,9 @@ using EmployeeRelations.Domain;
 
 namespace EmployeeRelations.Application;
 
-public sealed class DisciplinaryActionService(IEmployeeRelationsAccess access, IDisciplinaryActionRepository repository)
+public sealed class DisciplinaryActionService(IEmployeeRelationsAccess access, IDisciplinaryActionRepository repository,
+    IDisciplinaryActionPersonnelExecutor? personnelExecutor = null,
+    IInvestigationRepository? decisions = null)
 {
     public async Task<DisciplinaryActionResponse[]> ListAsync(Guid? employeeId, CancellationToken ct)
     {
@@ -62,6 +64,16 @@ public sealed class DisciplinaryActionService(IEmployeeRelationsAccess access, I
             CheckVersion(item.RowVersion, input.RowVersion);
             if (item.Status is DisciplinaryActionStatus.Executed or DisciplinaryActionStatus.Cancelled)
                 throw new InvalidOperationException("Executed or cancelled actions cannot be executed again.");
+            if (decisions is not null)
+            {
+                var decision = await decisions.GetDecisionAsync(actor.CompanyId, item.DecisionId, false, ct);
+                if (decision is null || decision.Status != NoticeOfDecisionStatus.Issued)
+                    throw new InvalidOperationException("The Notice of Decision must be issued before disciplinary action execution.");
+                if (decision.ServiceDate is null)
+                    throw new InvalidOperationException("The Notice of Decision must be verified as served.");
+            }
+            if (item.EffectiveDate > DateOnly.FromDateTime(DateTime.UtcNow))
+                throw new InvalidOperationException("Disciplinary action cannot be executed before its effective date.");
             if (input.Status == DisciplinaryActionStatus.Scheduled)
             {
                 item.Status = DisciplinaryActionStatus.Scheduled;
@@ -69,9 +81,22 @@ public sealed class DisciplinaryActionService(IEmployeeRelationsAccess access, I
             }
             else if (input.Status == DisciplinaryActionStatus.Executed)
             {
-                item.Status = DisciplinaryActionStatus.Executed;
-                item.ExecutionNotes = input.ExecutionNotes;
-                item.ExecutedAtUtc = DateTime.UtcNow;
+                var code = await repository.ActionTypeCodeAsync(actor.CompanyId, item.ActionTypeId, ct);
+                if (personnelExecutor is null)
+                {
+                    item.Status = DisciplinaryActionStatus.PendingExecution;
+                    item.ExecutionNotes = "Personnel integration unavailable; requires authorized manual processing.";
+                }
+                else
+                {
+                    var result = await personnelExecutor.ExecuteAsync(actor.CompanyId, item,
+                        code ?? "UNKNOWN", ct);
+                    item.Status = result.Executed
+                        ? DisciplinaryActionStatus.Executed
+                        : DisciplinaryActionStatus.PendingExecution;
+                    item.ExecutionNotes = result.Message ?? input.ExecutionNotes;
+                    if (result.Executed) item.ExecutedAtUtc = DateTime.UtcNow;
+                }
             }
             else if (input.Status == DisciplinaryActionStatus.Failed)
             {

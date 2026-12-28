@@ -1105,6 +1105,9 @@ namespace EmployeeRelations.Infrastructure.Migrations
                     b.Property<DateOnly?>("IssuanceDate")
                         .HasColumnType("date");
 
+                    b.Property<DateTime?>("NextSubmissionAttemptUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("NormalizedDecisionNumber")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -1128,6 +1131,15 @@ namespace EmployeeRelations.Infrastructure.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
+
+                    b.Property<int>("SubmissionAttemptCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SubmissionFailure")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("SubmissionKey")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
@@ -1224,6 +1236,9 @@ namespace EmployeeRelations.Infrastructure.Migrations
                     b.Property<DateTime?>("IssuedAtUtc")
                         .HasColumnType("datetime2");
 
+                    b.Property<DateTime?>("NextSubmissionAttemptUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("NormalizedNoticeNumber")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -1251,6 +1266,15 @@ namespace EmployeeRelations.Infrastructure.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
+
+                    b.Property<int>("SubmissionAttemptCount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("SubmissionFailure")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("SubmissionKey")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("datetime2");

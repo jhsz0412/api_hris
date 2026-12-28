@@ -1,8 +1,10 @@
 using EmployeeRelations.Domain;
+using Approvals.Application;
 
 namespace EmployeeRelations.Application;
 
-public sealed class NoticeToExplainService(IEmployeeRelationsAccess access, INoticeToExplainRepository repository)
+public sealed class NoticeToExplainService(IEmployeeRelationsAccess access, INoticeToExplainRepository repository,
+    IApprovalConsumerService? approvals = null)
 {
     public async Task<NoticeToExplainResponse[]> ListAsync(bool mine, CancellationToken ct)
     {
@@ -60,6 +62,50 @@ public sealed class NoticeToExplainService(IEmployeeRelationsAccess access, INot
         return Describe(saved);
     }
 
+    public async Task<NoticeToExplainResponse> SubmitForApprovalAsync(Guid id, byte[] rowVersion, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(EmployeeRelationsNoticePermissions.NoticesManage, true);
+        if (approvals is null) throw new InvalidOperationException("Approval integration is unavailable.");
+        var submitted = await repository.WriteAsync(actor.CompanyId, "NTE.Approval", async () =>
+        {
+            var notice = await repository.GetAsync(actor.CompanyId, id, true, ct)
+                ?? throw new KeyNotFoundException("Notice to Explain not found.");
+            CheckVersion(notice.RowVersion, rowVersion);
+            if (notice.Status != NoticeToExplainStatus.Draft)
+                throw new InvalidOperationException("Only draft notices can be submitted for approval.");
+            var key = notice.SubmissionKey ??= Guid.NewGuid();
+            notice.Status = NoticeToExplainStatus.PendingAuthorization;
+            notice.SubmissionAttemptCount++;
+            notice.NextSubmissionAttemptUtc = null;
+            return (notice, key);
+        }, ct);
+        try
+        {
+            var result = await approvals.SubmitAsync(new(actor.CompanyId, NoticeToExplainApprovalSource.Code,
+                submitted.notice.Id, submitted.notice.RespondentEmployeeId, submitted.key, submitted.key), ct);
+            return await repository.WriteAsync(actor.CompanyId, "NTE.Approval", async () =>
+            {
+                var notice = await repository.GetAsync(actor.CompanyId, id, true, ct);
+                if (notice is not null) notice.ApprovalRequestId = result.Request.RequestId;
+                return Describe(notice!);
+            }, ct);
+        }
+        catch (ApprovalSubmissionRejectedException error)
+        {
+            await repository.WriteAsync(actor.CompanyId, "NTE.Approval", async () =>
+            {
+                var notice = await repository.GetAsync(actor.CompanyId, id, true, ct);
+                if (notice is not null)
+                {
+                    notice.Status = NoticeToExplainStatus.Draft;
+                    notice.SubmissionFailure = error.Message[..Math.Min(error.Message.Length, 500)];
+                }
+                return true;
+            }, ct);
+            throw;
+        }
+    }
+
     public async Task<NoticeToExplainResponse> IssueAsync(Guid id, NoticeStatusInput input, CancellationToken ct)
     {
         var actor = access.RequireCompany(EmployeeRelationsNoticePermissions.NoticesIssue, true);
@@ -68,8 +114,8 @@ public sealed class NoticeToExplainService(IEmployeeRelationsAccess access, INot
             var notice = await repository.GetAsync(actor.CompanyId, id, true, ct)
                 ?? throw new KeyNotFoundException("Notice to Explain not found.");
             CheckVersion(notice.RowVersion, input.RowVersion);
-            if (notice.Status is not (NoticeToExplainStatus.Draft or NoticeToExplainStatus.Authorized))
-                throw new InvalidOperationException("Only draft or authorized notices can be issued.");
+            if (notice.Status != NoticeToExplainStatus.Authorized)
+                throw new InvalidOperationException("The notice must be approved before issuance.");
             notice.Status = NoticeToExplainStatus.Issued;
             notice.IssuedAtUtc = DateTime.UtcNow;
             return notice;
@@ -141,7 +187,8 @@ public sealed class NoticeToExplainService(IEmployeeRelationsAccess access, INot
                 new NoticeServiceResponse(x.Id, x.ServiceDate, x.ServiceMethod, x.ServedToName, x.RecordedAtUtc)).ToArray(),
             notice.Explanations.OrderByDescending(x => x.SubmittedAtUtc).Select(x =>
                 new EmployeeExplanationResponse(x.Id, x.RespondentEmployeeId, x.ExplanationText,
-                    x.SubmittedAtUtc, x.RowVersion)).ToArray());
+                    x.SubmittedAtUtc, x.RowVersion)).ToArray(),
+            notice.SubmissionKey, notice.SubmissionFailure);
 
     private static void CheckVersion(byte[] current, byte[]? supplied)
     {

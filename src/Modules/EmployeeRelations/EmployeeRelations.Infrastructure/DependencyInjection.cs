@@ -3,6 +3,7 @@ using EmployeeRelations.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Approvals.Application;
 
 namespace EmployeeRelations.Infrastructure;
 
@@ -29,6 +30,16 @@ public static class DependencyInjection
         services.AddScoped<InvestigationService>();
         services.AddScoped<IDisciplinaryActionRepository, DisciplinaryActionRepository>();
         services.AddScoped<DisciplinaryActionService>();
+        services.AddScoped<EmployeeRelationsApprovalAttempt>();
+        services.AddScoped<IApprovalSubmissionSource, NoticeToExplainApprovalSource>();
+        services.AddScoped<IApprovalSubmissionSource, NoticeOfDecisionApprovalSource>();
+        services.AddScoped<IApprovalOutcomeHandler, NoticeToExplainApprovalOutcomeHandler>();
+        services.AddScoped<IApprovalOutcomeHandler, NoticeOfDecisionApprovalOutcomeHandler>();
+        services.AddSingleton<IApprovalConsumerRegistration, NoticeToExplainApprovalRegistration>();
+        services.AddSingleton<IApprovalConsumerRegistration, NoticeOfDecisionApprovalRegistration>();
+        services.AddScoped<NoticeToExplainSubmissionProcessor>();
+        services.AddScoped<NoticeOfDecisionSubmissionProcessor>();
+        services.AddHostedService<EmployeeRelationsApprovalRecoveryWorker>();
         services.AddScoped<EmployeeRelationsOverviewService>();
         return services;
     }

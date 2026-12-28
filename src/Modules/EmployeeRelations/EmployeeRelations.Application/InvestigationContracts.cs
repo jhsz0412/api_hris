@@ -32,10 +32,12 @@ public sealed record NoticeOfDecisionInput([Required] string DecisionNumber, [Re
     string? OutcomeRemarks, byte[]? RowVersion);
 public sealed record NoticeOfDecisionStatusInput([Required] NoticeOfDecisionStatus Status,
     DateOnly? IssuanceDate, DateOnly? ServiceDate, [Required] byte[] RowVersion);
+public sealed record DecisionSubmissionInput([Required] byte[] RowVersion);
 public sealed record NoticeOfDecisionResponse(Guid Id, string DecisionNumber, Guid CaseId,
     Guid RespondentEmployeeId, Guid? InvestigationId, string DecisionText, string? OutcomeRemarks,
     NoticeOfDecisionStatus Status, Guid? ApprovalRequestId, DateOnly? IssuanceDate, DateOnly? ServiceDate,
-    DateTime CreatedAtUtc, DateTime? UpdatedAtUtc, byte[] RowVersion);
+    DateTime CreatedAtUtc, DateTime? UpdatedAtUtc, byte[] RowVersion,
+    Guid? SubmissionKey, string? SubmissionFailure);
 
 public interface IInvestigationRepository
 {

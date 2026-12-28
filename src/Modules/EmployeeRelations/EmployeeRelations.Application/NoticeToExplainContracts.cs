@@ -20,6 +20,7 @@ public sealed record NoticeServiceInput([Required] DateOnly ServiceDate, [Requir
 
 public sealed record EmployeeExplanationInput([Required] string ExplanationText, [Required] byte[] RowVersion);
 public sealed record NoticeStatusInput([Required] NoticeToExplainStatus Status, [Required] byte[] RowVersion);
+public sealed record NoticeSubmissionInput([Required] byte[] RowVersion);
 
 public sealed record NoticeServiceResponse(Guid Id, DateOnly ServiceDate, string ServiceMethod,
     string? ServedToName, DateTime RecordedAtUtc);
@@ -29,7 +30,8 @@ public sealed record NoticeToExplainResponse(Guid Id, string NoticeNumber, Guid 
     string Allegations, string Instructions, DateOnly IssuanceDate, DateOnly? ServiceDate,
     DateOnly ResponseDeadline, NoticeToExplainStatus Status, Guid? ApprovalRequestId, DateTime? IssuedAtUtc,
     DateTime? CancelledAtUtc, DateTime CreatedAtUtc, DateTime? UpdatedAtUtc, byte[] RowVersion,
-    NoticeServiceResponse[] ServiceRecords, EmployeeExplanationResponse[] Explanations);
+    NoticeServiceResponse[] ServiceRecords, EmployeeExplanationResponse[] Explanations,
+    Guid? SubmissionKey, string? SubmissionFailure);
 
 public interface INoticeToExplainRepository
 {

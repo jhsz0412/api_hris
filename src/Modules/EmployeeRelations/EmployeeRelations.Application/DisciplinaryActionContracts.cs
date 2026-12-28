@@ -32,4 +32,14 @@ public interface IDisciplinaryActionRepository
     Task<bool> ActionNumberExistsAsync(Guid companyId, string actionNumber, Guid? exceptId, CancellationToken ct);
     void Add(DisciplinaryAction item);
     void AddHistory(DisciplinaryActionHistory history);
+    Task<string?> ActionTypeCodeAsync(Guid companyId, Guid actionTypeId, CancellationToken ct);
 }
+
+public interface IDisciplinaryActionPersonnelExecutor
+{
+    Task<DisciplinaryPersonnelExecutionResult> ExecuteAsync(Guid companyId, DisciplinaryAction action,
+        string actionTypeCode, CancellationToken ct);
+}
+
+public sealed record DisciplinaryPersonnelExecutionResult(bool Executed, bool RequiresManualProcessing,
+    string? PersonnelActionReference, string? Message);

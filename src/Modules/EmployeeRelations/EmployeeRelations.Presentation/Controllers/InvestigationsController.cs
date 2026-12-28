@@ -38,4 +38,8 @@ public sealed class InvestigationsController(InvestigationService service) : Con
     [HttpPost("/api/employee-relations/decisions/{id:guid}/status"), Authorize(Policy = "permission:" + EmployeeRelationsInvestigationPermissions.DecisionsIssue)]
     public Task<NoticeOfDecisionResponse> DecisionStatus(Guid id, NoticeOfDecisionStatusInput input, CancellationToken ct) =>
         service.StatusDecisionAsync(id, input, ct);
+
+    [HttpPost("/api/employee-relations/decisions/{id:guid}/submit"), Authorize(Policy = "permission:" + EmployeeRelationsInvestigationPermissions.DecisionsManage)]
+    public Task<NoticeOfDecisionResponse> SubmitDecision(Guid id, [FromBody] DecisionSubmissionInput input, CancellationToken ct) =>
+        service.SubmitDecisionForApprovalAsync(id, input.RowVersion, ct);
 }

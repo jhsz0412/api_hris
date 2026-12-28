@@ -6,6 +6,7 @@
     <ProjectReference Include="../EmployeeRelations.Application/EmployeeRelations.Application.csproj" />
     <ProjectReference Include="../EmployeeRelations.Domain/EmployeeRelations.Domain.csproj" />
     <ProjectReference Include="../../../BuildingBlocks/BuildingBlocks.Infrastructure/BuildingBlocks.Infrastructure.csproj" />
+    <ProjectReference Include="../../Approvals/Approvals.Application/Approvals.Application.csproj" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
   </ItemGroup>

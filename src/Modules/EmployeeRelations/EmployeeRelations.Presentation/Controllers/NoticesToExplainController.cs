@@ -28,6 +28,9 @@ public sealed class NoticesToExplainController(NoticeToExplainService service) :
     [HttpPost("{id:guid}/issue"), Authorize(Policy = "permission:" + EmployeeRelationsNoticePermissions.NoticesIssue)]
     public Task<NoticeToExplainResponse> Issue(Guid id, NoticeStatusInput input, CancellationToken ct) =>
         service.IssueAsync(id, input, ct);
+    [HttpPost("{id:guid}/submit"), Authorize(Policy = "permission:" + EmployeeRelationsNoticePermissions.NoticesManage)]
+    public Task<NoticeToExplainResponse> Submit(Guid id, [FromBody] NoticeSubmissionInput input, CancellationToken ct) =>
+        service.SubmitForApprovalAsync(id, input.RowVersion, ct);
 
     [HttpPost("{id:guid}/service"), Authorize(Policy = "permission:" + EmployeeRelationsNoticePermissions.NoticesIssue)]
     public Task<NoticeToExplainResponse> Service(Guid id, NoticeServiceInput input, CancellationToken ct) =>

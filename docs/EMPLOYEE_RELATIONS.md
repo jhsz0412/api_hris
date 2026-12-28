@@ -98,6 +98,14 @@ Phase 9 reconciles the complete Employee Relations module for final delivery.
 - My Notices is restricted to the authenticated company's linked employee employment ID.
 - Live disciplinary action integration with Personnel and Organization mutation is not applied by this implementation; action execution remains explicit, auditable and separated from final personnel changes.
 
+## Phase 10 — Integration Completion
+
+- Notice to Explain and Notice of Decision are registered as centralized Approvals application types. Draft records can submit for approval, approval outcomes update issued/authorized state, and issuance remains blocked until approval.
+- Approval recovery and duplicate processing use submission keys and approval status/outcome guards.
+- Disciplinary actions use an explicit personnel integration boundary. Warning/reprimand records are completed without salary, attendance or organization mutation. Suspension and dismissal recommendations remain pending manual processing and are never auto-executed.
+- Action execution requires an issued, served Notice of Decision and an effective date no later than the company-local current date.
+- My Notices is restricted to the authenticated company's linked employee employment ID.
+
 ## Phase 2 — Code of Conduct
 
 Phase 2 adds `ConductPolicy`, `ConductPolicyVersion`, `ViolationCategory`, and `PolicyOffense`.

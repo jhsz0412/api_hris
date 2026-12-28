@@ -112,6 +112,24 @@ namespace Approvals.Infrastructure.Persistence.Migrations
                             IsEnabled = true,
                             Name = "Employee Movement",
                             OwningModule = "PersonnelManagement"
+                        },
+                        new
+                        {
+                            Id = new Guid("a6300077-3285-49aa-a524-1d7c34273207"),
+                            Code = "NOTICE_TO_EXPLAIN",
+                            IsConsumerAvailable = false,
+                            IsEnabled = true,
+                            Name = "Notice to Explain",
+                            OwningModule = "EmployeeRelations"
+                        },
+                        new
+                        {
+                            Id = new Guid("a6300077-3285-49aa-a524-1d7c34273208"),
+                            Code = "NOTICE_OF_DECISION",
+                            IsConsumerAvailable = false,
+                            IsEnabled = true,
+                            Name = "Notice of Decision",
+                            OwningModule = "EmployeeRelations"
                         });
                 });
 

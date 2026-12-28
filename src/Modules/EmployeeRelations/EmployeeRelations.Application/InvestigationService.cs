@@ -1,8 +1,10 @@
 using EmployeeRelations.Domain;
+using Approvals.Application;
 
 namespace EmployeeRelations.Application;
 
-public sealed class InvestigationService(IEmployeeRelationsAccess access, IInvestigationRepository repository)
+public sealed class InvestigationService(IEmployeeRelationsAccess access, IInvestigationRepository repository,
+    IApprovalConsumerService? approvals = null)
 {
     public async Task<InvestigationResponse[]> ListAsync(Guid? caseId, CancellationToken ct)
     {
@@ -113,6 +115,8 @@ public sealed class InvestigationService(IEmployeeRelationsAccess access, IInves
             var decision = await repository.GetDecisionAsync(actor.CompanyId, id, true, ct)
                 ?? throw new KeyNotFoundException("Notice of Decision not found.");
             CheckVersion(decision.RowVersion, input.RowVersion);
+            if (input.Status == NoticeOfDecisionStatus.Issued && decision.Status != NoticeOfDecisionStatus.Approved)
+                throw new InvalidOperationException("The Notice of Decision must be approved before issuance.");
             if (decision.Status is NoticeOfDecisionStatus.Issued or NoticeOfDecisionStatus.Cancelled)
                 throw new InvalidOperationException("Issued or cancelled decisions cannot change status.");
             decision.Status = input.Status;
@@ -121,6 +125,50 @@ public sealed class InvestigationService(IEmployeeRelationsAccess access, IInves
             return decision;
         }, ct);
         return DecisionDescribe(saved);
+    }
+
+    public async Task<NoticeOfDecisionResponse> SubmitDecisionForApprovalAsync(Guid id, byte[] rowVersion, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(EmployeeRelationsInvestigationPermissions.DecisionsManage, true);
+        if (approvals is null) throw new InvalidOperationException("Approval integration is unavailable.");
+        var submitted = await repository.WriteAsync(actor.CompanyId, "NOD.Approval", async () =>
+        {
+            var decision = await repository.GetDecisionAsync(actor.CompanyId, id, true, ct)
+                ?? throw new KeyNotFoundException("Notice of Decision not found.");
+            CheckVersion(decision.RowVersion, rowVersion);
+            if (decision.Status != NoticeOfDecisionStatus.Draft)
+                throw new InvalidOperationException("Only draft decisions can be submitted for approval.");
+            var key = decision.SubmissionKey ??= Guid.NewGuid();
+            decision.Status = NoticeOfDecisionStatus.PendingApproval;
+            decision.SubmissionAttemptCount++;
+            decision.NextSubmissionAttemptUtc = null;
+            return (decision, key);
+        }, ct);
+        try
+        {
+            var result = await approvals.SubmitAsync(new(actor.CompanyId, NoticeOfDecisionApprovalSource.Code,
+                submitted.decision.Id, submitted.decision.RespondentEmployeeId, submitted.key, submitted.key), ct);
+            return await repository.WriteAsync(actor.CompanyId, "NOD.Approval", async () =>
+            {
+                var decision = await repository.GetDecisionAsync(actor.CompanyId, id, true, ct);
+                if (decision is not null) decision.ApprovalRequestId = result.Request.RequestId;
+                return DecisionDescribe(decision!);
+            }, ct);
+        }
+        catch (ApprovalSubmissionRejectedException error)
+        {
+            await repository.WriteAsync(actor.CompanyId, "NOD.Approval", async () =>
+            {
+                var decision = await repository.GetDecisionAsync(actor.CompanyId, id, true, ct);
+                if (decision is not null)
+                {
+                    decision.Status = NoticeOfDecisionStatus.Draft;
+                    decision.SubmissionFailure = error.Message[..Math.Min(error.Message.Length, 500)];
+                }
+                return true;
+            }, ct);
+            throw;
+        }
     }
 
     private static InvestigationResponse Describe(InvestigationRecord item) =>
@@ -133,7 +181,8 @@ public sealed class InvestigationService(IEmployeeRelationsAccess access, IInves
     private static NoticeOfDecisionResponse DecisionDescribe(NoticeOfDecision item) =>
         new(item.Id, item.DecisionNumber, item.CaseId, item.RespondentEmployeeId, item.InvestigationId,
             item.DecisionText, item.OutcomeRemarks, item.Status, item.ApprovalRequestId, item.IssuanceDate,
-            item.ServiceDate, item.CreatedAtUtc, item.UpdatedAtUtc, item.RowVersion);
+            item.ServiceDate, item.CreatedAtUtc, item.UpdatedAtUtc, item.RowVersion,
+            item.SubmissionKey, item.SubmissionFailure);
 
     private static void CheckVersion(byte[] current, byte[]? supplied)
     {

@@ -29,6 +29,10 @@ public sealed class NoticeToExplain
     public DateOnly ResponseDeadline { get; set; }
     public NoticeToExplainStatus Status { get; set; } = NoticeToExplainStatus.Draft;
     public Guid? ApprovalRequestId { get; set; }
+    public Guid? SubmissionKey { get; set; }
+    public DateTime? NextSubmissionAttemptUtc { get; set; }
+    public int SubmissionAttemptCount { get; set; }
+    public string? SubmissionFailure { get; set; }
     public DateTime? IssuedAtUtc { get; set; }
     public DateTime? CancelledAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; private set; }

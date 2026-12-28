@@ -86,6 +86,10 @@ public sealed class NoticeOfDecision
     public string? OutcomeRemarks { get; set; }
     public NoticeOfDecisionStatus Status { get; set; } = NoticeOfDecisionStatus.Draft;
     public Guid? ApprovalRequestId { get; set; }
+    public Guid? SubmissionKey { get; set; }
+    public DateTime? NextSubmissionAttemptUtc { get; set; }
+    public int SubmissionAttemptCount { get; set; }
+    public string? SubmissionFailure { get; set; }
     public DateOnly? IssuanceDate { get; set; }
     public DateOnly? ServiceDate { get; set; }
     public DateTime CreatedAtUtc { get; private set; }

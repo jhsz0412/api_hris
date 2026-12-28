@@ -25,4 +25,8 @@ internal sealed class DisciplinaryActionRepository(
             (exceptId == null || x.Id != exceptId));
     public void Add(DisciplinaryAction item) => db.DisciplinaryActions.Add(item);
     public void AddHistory(DisciplinaryActionHistory history) => db.DisciplinaryActionHistories.Add(history);
+    public Task<string?> ActionTypeCodeAsync(Guid companyId, Guid actionTypeId, CancellationToken ct) =>
+        db.DisciplinaryActionTypes.AsNoTracking()
+            .Where(x => x.CompanyId == companyId && x.Id == actionTypeId && x.IsActive)
+            .Select(x => x.Code).SingleOrDefaultAsync(ct);
 }
