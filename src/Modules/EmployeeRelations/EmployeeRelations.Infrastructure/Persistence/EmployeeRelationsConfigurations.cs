@@ -398,3 +398,40 @@ internal sealed class NoticeOfDecisionConfiguration : IEntityTypeConfiguration<N
         b.HasIndex(x => new { x.CompanyId, x.CaseId, x.Status });
     }
 }
+
+internal sealed class DisciplinaryActionConfiguration : IEntityTypeConfiguration<DisciplinaryAction>
+{
+    public void Configure(EntityTypeBuilder<DisciplinaryAction> b)
+    {
+        b.ToTable("DisciplinaryActions", t =>
+        {
+            t.HasCheckConstraint("CK_DisciplinaryActions_Number", "LEN([ActionNumber]) > 0");
+            t.HasCheckConstraint("CK_DisciplinaryActions_Reason", "LEN([Reason]) > 0");
+        });
+        b.HasKey(x => x.Id);
+        b.HasAlternateKey(x => new { x.CompanyId, x.Id });
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.ActionNumber).HasMaxLength(50);
+        b.Property(x => x.Reason).HasMaxLength(4000);
+        b.Property(x => x.ExecutionNotes).HasMaxLength(4000);
+        b.Property(x => x.Status).HasConversion<int>();
+        b.Property(x => x.RowVersion).IsRowVersion();
+        b.HasIndex(x => new { x.CompanyId, x.ActionNumber }).IsUnique();
+        b.HasIndex(x => new { x.CompanyId, x.EmployeeId, x.Status, x.EffectiveDate });
+    }
+}
+
+internal sealed class DisciplinaryActionHistoryConfiguration : IEntityTypeConfiguration<DisciplinaryActionHistory>
+{
+    public void Configure(EntityTypeBuilder<DisciplinaryActionHistory> b)
+    {
+        b.ToTable("DisciplinaryActionHistories");
+        b.HasKey(x => x.Id);
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<DisciplinaryAction>().WithMany(x => x.History).HasForeignKey(x => new { x.CompanyId, x.ActionId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.EventType).HasMaxLength(100);
+        b.Property(x => x.Details).HasMaxLength(4000);
+        b.HasIndex(x => new { x.CompanyId, x.ActionId, x.OccurredAtUtc });
+    }
+}

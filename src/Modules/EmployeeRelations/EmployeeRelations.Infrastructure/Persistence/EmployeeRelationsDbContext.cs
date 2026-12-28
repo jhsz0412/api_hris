@@ -38,6 +38,8 @@ public sealed class EmployeeRelationsDbContext(
     public DbSet<InvestigationFinding> InvestigationFindings => Set<InvestigationFinding>();
     public DbSet<InvestigationEvidence> InvestigationEvidence => Set<InvestigationEvidence>();
     public DbSet<NoticeOfDecision> NoticesOfDecision => Set<NoticeOfDecision>();
+    public DbSet<DisciplinaryAction> DisciplinaryActions => Set<DisciplinaryAction>();
+    public DbSet<DisciplinaryActionHistory> DisciplinaryActionHistories => Set<DisciplinaryActionHistory>();
 
     public override async Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
@@ -85,6 +87,8 @@ public sealed class EmployeeRelationsDbContext(
         foreach (var entry in ChangeTracker.Entries<InvestigationRecord>().Where(x => x.State is EntityState.Added or EntityState.Modified))
             entry.Entity.Validate();
         foreach (var entry in ChangeTracker.Entries<NoticeOfDecision>().Where(x => x.State is EntityState.Added or EntityState.Modified))
+            entry.Entity.Validate();
+        foreach (var entry in ChangeTracker.Entries<DisciplinaryAction>().Where(x => x.State is EntityState.Added or EntityState.Modified))
             entry.Entity.Validate();
         foreach (var entry in ChangeTracker.Entries<EmployeeRelationsReferenceRecord>()
             .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))

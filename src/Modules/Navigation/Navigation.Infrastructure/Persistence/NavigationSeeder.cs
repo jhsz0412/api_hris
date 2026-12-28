@@ -48,6 +48,7 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid EmployeeRelationsMyNoticesId = new("9f1a0a10-0227-4a01-8a01-000000000227");
     public static readonly Guid EmployeeRelationsInvestigationsId = new("9f1a0a10-0228-4a01-8a01-000000000228");
     public static readonly Guid EmployeeRelationsDecisionsId = new("9f1a0a10-0229-4a01-8a01-000000000229");
+    public static readonly Guid EmployeeRelationsActionsId = new("9f1a0a10-0230-4a01-8a01-000000000230");
     public static readonly Guid OrganizationGroupId = new("9f1a0a10-0301-4a01-8a01-000000000301");
     public static readonly Guid ApprovalManagementGroupId = new("9f1a0a10-0302-4a01-8a01-000000000302");
     public static readonly Guid LeaveManagementGroupId = new("9f1a0a10-0303-4a01-8a01-000000000303");
@@ -231,6 +232,11 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             workspace.Id, employeeRelationsGroup.Id, "Scale", "/employee-relations/decisions", null,
             MenuType.InternalLink, 35, true, true, true, false, false,
             ["employee-relations.decisions.read"]);
+        EnsureItem(EmployeeRelationsActionsId, "employee-relations.actions", "Disciplinary Actions",
+            "Manage approved disciplinary actions and execution tracking.",
+            workspace.Id, employeeRelationsGroup.Id, "BadgeAlert", "/employee-relations/actions", null,
+            MenuType.InternalLink, 40, true, true, true, false, false,
+            ["employee-relations.actions.read"]);
 
         var approvalManagementGroup = EnsureItem(ApprovalManagementGroupId, "approvals", "Approval Management",
             "Approval inbox and workflow configuration.", workspace.Id, null, "ListTree", null, null,

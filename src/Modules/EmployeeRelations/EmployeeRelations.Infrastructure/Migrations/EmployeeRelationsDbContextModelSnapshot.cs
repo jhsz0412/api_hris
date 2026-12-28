@@ -358,6 +358,118 @@ namespace EmployeeRelations.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EmployeeRelations.Domain.DisciplinaryAction", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ActionNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<Guid>("ActionTypeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DecisionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("EffectiveDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("EndDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("ExecutedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ExecutionNotes")
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "ActionNumber")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "EmployeeId", "Status", "EffectiveDate");
+
+                    b.ToTable("DisciplinaryActions", "EmployeeRelations", t =>
+                        {
+                            t.HasCheckConstraint("CK_DisciplinaryActions_Number", "LEN([ActionNumber]) > 0");
+
+                            t.HasCheckConstraint("CK_DisciplinaryActions_Reason", "LEN([Reason]) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("EmployeeRelations.Domain.DisciplinaryActionHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ActionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Details")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "ActionId", "OccurredAtUtc");
+
+                    b.ToTable("DisciplinaryActionHistories", "EmployeeRelations");
+                });
+
             modelBuilder.Entity("EmployeeRelations.Domain.DisciplinaryActionType", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1525,6 +1637,31 @@ namespace EmployeeRelations.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("EmployeeRelations.Domain.DisciplinaryAction", b =>
+                {
+                    b.HasOne("EmployeeRelations.Infrastructure.Persistence.EmployeeRelationsCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EmployeeRelations.Domain.DisciplinaryActionHistory", b =>
+                {
+                    b.HasOne("EmployeeRelations.Infrastructure.Persistence.EmployeeRelationsCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("EmployeeRelations.Domain.DisciplinaryAction", null)
+                        .WithMany("History")
+                        .HasForeignKey("CompanyId", "ActionId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("EmployeeRelations.Domain.DisciplinaryActionType", b =>
                 {
                     b.HasOne("EmployeeRelations.Infrastructure.Persistence.EmployeeRelationsCompanyReference", null)
@@ -1746,6 +1883,11 @@ namespace EmployeeRelations.Infrastructure.Migrations
             modelBuilder.Entity("EmployeeRelations.Domain.ConductPolicy", b =>
                 {
                     b.Navigation("Versions");
+                });
+
+            modelBuilder.Entity("EmployeeRelations.Domain.DisciplinaryAction", b =>
+                {
+                    b.Navigation("History");
                 });
 
             modelBuilder.Entity("EmployeeRelations.Domain.DisciplinaryCase", b =>

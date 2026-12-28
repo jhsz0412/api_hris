@@ -71,6 +71,14 @@ Phase 6 adds investigation records, separate findings and evidence, and Notices 
 - Decision drafts are immutable once issued or cancelled.
 - Decision issuance and service remain separate authorized operations.
 
+## Phase 7 — Disciplinary Actions
+
+Phase 7 adds disciplinary action records, effective dates, execution state and immutable history.
+
+- Execution is separate from decision approval.
+- Action execution does not directly mutate Personnel or Organization records in this foundation phase.
+- Scheduled, executed, failed and cancelled outcomes are idempotent and audited by action history.
+
 ## Phase 2 — Code of Conduct
 
 Phase 2 adds `ConductPolicy`, `ConductPolicyVersion`, `ViolationCategory`, and `PolicyOffense`.
