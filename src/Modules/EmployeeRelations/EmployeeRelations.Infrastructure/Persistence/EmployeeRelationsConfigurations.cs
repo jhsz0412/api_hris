@@ -278,3 +278,54 @@ internal sealed class CaseHistoryConfiguration : IEntityTypeConfiguration<CaseHi
         b.HasIndex(x => new { x.CompanyId, x.CaseId, x.OccurredAtUtc });
     }
 }
+
+internal sealed class NoticeToExplainConfiguration : IEntityTypeConfiguration<NoticeToExplain>
+{
+    public void Configure(EntityTypeBuilder<NoticeToExplain> b)
+    {
+        b.ToTable("NoticeToExplains", t =>
+        {
+            t.HasCheckConstraint("CK_NTE_Number", "LEN([NoticeNumber]) > 0");
+            t.HasCheckConstraint("CK_NTE_Text", "LEN([Allegations]) > 0 AND LEN([Instructions]) > 0");
+        });
+        b.HasKey(x => x.Id);
+        b.HasAlternateKey(x => new { x.CompanyId, x.Id });
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.NoticeNumber).HasMaxLength(50);
+        b.Property(x => x.NormalizedNoticeNumber).HasMaxLength(50);
+        b.Property(x => x.Allegations).HasMaxLength(10000);
+        b.Property(x => x.Instructions).HasMaxLength(10000);
+        b.Property(x => x.Status).HasConversion<int>();
+        b.Property(x => x.RowVersion).IsRowVersion();
+        b.HasIndex(x => new { x.CompanyId, x.NormalizedNoticeNumber }).IsUnique();
+        b.HasIndex(x => new { x.CompanyId, x.RespondentEmployeeId, x.Status, x.ResponseDeadline });
+    }
+}
+
+internal sealed class NoticeServiceRecordConfiguration : IEntityTypeConfiguration<NoticeServiceRecord>
+{
+    public void Configure(EntityTypeBuilder<NoticeServiceRecord> b)
+    {
+        b.ToTable("NoticeServiceRecords");
+        b.HasKey(x => x.Id);
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<NoticeToExplain>().WithMany(x => x.ServiceRecords).HasForeignKey(x => new { x.CompanyId, x.NoticeId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.ServiceMethod).HasMaxLength(100);
+        b.Property(x => x.ServedToName).HasMaxLength(200);
+    }
+}
+
+internal sealed class EmployeeExplanationConfiguration : IEntityTypeConfiguration<EmployeeExplanation>
+{
+    public void Configure(EntityTypeBuilder<EmployeeExplanation> b)
+    {
+        b.ToTable("EmployeeExplanations");
+        b.HasKey(x => x.Id);
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<NoticeToExplain>().WithMany(x => x.Explanations).HasForeignKey(x => new { x.CompanyId, x.NoticeId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.ExplanationText).HasMaxLength(20000);
+        b.Property(x => x.RowVersion).IsRowVersion();
+    }
+}

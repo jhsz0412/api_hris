@@ -509,6 +509,42 @@ namespace EmployeeRelations.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EmployeeRelations.Domain.EmployeeExplanation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ExplanationText")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("NoticeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RespondentEmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime>("SubmittedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "NoticeId");
+
+                    b.ToTable("EmployeeExplanations", "EmployeeRelations");
+                });
+
             modelBuilder.Entity("EmployeeRelations.Domain.IncidentAttachment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -786,6 +822,129 @@ namespace EmployeeRelations.Infrastructure.Migrations
                     b.HasIndex("CompanyId", "IncidentReportId");
 
                     b.ToTable("IncidentWitnesses", "EmployeeRelations");
+                });
+
+            modelBuilder.Entity("EmployeeRelations.Domain.NoticeServiceRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("NoticeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("RecordedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("ServedToName")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateOnly>("ServiceDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("ServiceMethod")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "NoticeId");
+
+                    b.ToTable("NoticeServiceRecords", "EmployeeRelations");
+                });
+
+            modelBuilder.Entity("EmployeeRelations.Domain.NoticeToExplain", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Allegations")
+                        .IsRequired()
+                        .HasMaxLength(10000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid?>("ApprovalRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Instructions")
+                        .IsRequired()
+                        .HasMaxLength(10000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateOnly>("IssuanceDate")
+                        .HasColumnType("date");
+
+                    b.Property<DateTime?>("IssuedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("NormalizedNoticeNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<string>("NoticeNumber")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<Guid>("RespondentEmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("ResponseDeadline")
+                        .HasColumnType("date");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateOnly?>("ServiceDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "NormalizedNoticeNumber")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "RespondentEmployeeId", "Status", "ResponseDeadline");
+
+                    b.ToTable("NoticeToExplains", "EmployeeRelations", t =>
+                        {
+                            t.HasCheckConstraint("CK_NTE_Number", "LEN([NoticeNumber]) > 0");
+
+                            t.HasCheckConstraint("CK_NTE_Text", "LEN([Allegations]) > 0 AND LEN([Instructions]) > 0");
+                        });
                 });
 
             modelBuilder.Entity("EmployeeRelations.Domain.PolicyOffense", b =>
@@ -1170,6 +1329,22 @@ namespace EmployeeRelations.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("EmployeeRelations.Domain.EmployeeExplanation", b =>
+                {
+                    b.HasOne("EmployeeRelations.Infrastructure.Persistence.EmployeeRelationsCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("EmployeeRelations.Domain.NoticeToExplain", null)
+                        .WithMany("Explanations")
+                        .HasForeignKey("CompanyId", "NoticeId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("EmployeeRelations.Domain.IncidentAttachment", b =>
                 {
                     b.HasOne("EmployeeRelations.Infrastructure.Persistence.EmployeeRelationsCompanyReference", null)
@@ -1232,6 +1407,31 @@ namespace EmployeeRelations.Infrastructure.Migrations
                         .WithMany("Witnesses")
                         .HasForeignKey("CompanyId", "IncidentReportId")
                         .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EmployeeRelations.Domain.NoticeServiceRecord", b =>
+                {
+                    b.HasOne("EmployeeRelations.Infrastructure.Persistence.EmployeeRelationsCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("EmployeeRelations.Domain.NoticeToExplain", null)
+                        .WithMany("ServiceRecords")
+                        .HasForeignKey("CompanyId", "NoticeId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EmployeeRelations.Domain.NoticeToExplain", b =>
+                {
+                    b.HasOne("EmployeeRelations.Infrastructure.Persistence.EmployeeRelationsCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });
@@ -1300,6 +1500,13 @@ namespace EmployeeRelations.Infrastructure.Migrations
                     b.Navigation("Participants");
 
                     b.Navigation("Witnesses");
+                });
+
+            modelBuilder.Entity("EmployeeRelations.Domain.NoticeToExplain", b =>
+                {
+                    b.Navigation("Explanations");
+
+                    b.Navigation("ServiceRecords");
                 });
 
             modelBuilder.Entity("EmployeeRelations.Domain.ViolationCategory", b =>

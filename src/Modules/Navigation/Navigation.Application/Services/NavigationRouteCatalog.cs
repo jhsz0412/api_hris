@@ -41,7 +41,9 @@ public static class NavigationRouteCatalog
         "/employee-relations/reference-data",
         "/employee-relations/code-of-conduct",
         "/employee-relations/incidents",
-        "/employee-relations/cases"
+        "/employee-relations/cases",
+        "/employee-relations/notices",
+        "/employee-relations/my-notices"
     ];
 
     public static bool IsRegistered(string route) => Routes.Contains(route, StringComparer.Ordinal);

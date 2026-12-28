@@ -54,6 +54,15 @@ Phase 4 adds disciplinary cases, linked incidents, assignments and immutable tim
 - Assignments deactivate prior active assignment records and set the case to UnderInvestigation.
 - Authorized closure is recorded with closure reason and remarks.
 
+## Phase 5 — Notices to Explain
+
+Phase 5 adds NTE notices, service records and employee explanations.
+
+- Draft notices calculate the configured response deadline; verified service recalculates it from the service date.
+- Issued notices are immutable as historical records; service records and explanations are append-only.
+- Employees submit explanations only through their own-notice permission and identity-matched respondent scope.
+- Missing explanations do not establish guilt.
+
 ## Phase 2 — Code of Conduct
 
 Phase 2 adds `ConductPolicy`, `ConductPolicyVersion`, `ViolationCategory`, and `PolicyOffense`.

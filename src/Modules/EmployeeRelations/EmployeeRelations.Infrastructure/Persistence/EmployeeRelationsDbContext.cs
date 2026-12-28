@@ -31,6 +31,9 @@ public sealed class EmployeeRelationsDbContext(
     public DbSet<CaseIncident> CaseIncidents => Set<CaseIncident>();
     public DbSet<CaseAssignment> CaseAssignments => Set<CaseAssignment>();
     public DbSet<CaseHistory> CaseHistories => Set<CaseHistory>();
+    public DbSet<NoticeToExplain> NoticeToExplains => Set<NoticeToExplain>();
+    public DbSet<NoticeServiceRecord> NoticeServiceRecords => Set<NoticeServiceRecord>();
+    public DbSet<EmployeeExplanation> EmployeeExplanations => Set<EmployeeExplanation>();
 
     public override async Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
@@ -69,6 +72,10 @@ public sealed class EmployeeRelationsDbContext(
         {
             if (entry.State == EntityState.Modified && entry.Property(x => x.CompanyId).IsModified)
                 throw new InvalidOperationException("Company ownership is immutable.");
+            entry.Entity.Validate();
+        }
+        foreach (var entry in ChangeTracker.Entries<NoticeToExplain>().Where(x => x.State is EntityState.Added or EntityState.Modified))
+        {
             entry.Entity.Validate();
         }
         foreach (var entry in ChangeTracker.Entries<EmployeeRelationsReferenceRecord>()
