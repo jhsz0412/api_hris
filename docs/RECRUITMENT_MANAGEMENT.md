@@ -29,7 +29,8 @@ Hiring must resolve an existing person and company employment before any create,
 | 6 | `28ea0f5` | `b5849a6` | Complete: pipeline transitions, screening snapshots, activity history, recruiter assignment and reapplication policy |
 | 7 | `1f79073` | `335e696` | Complete: interview scheduling, participant access, scorecard templates and independent evaluations |
 | 8 | `4acc361` | `cb80fae` | Complete: candidate assessments and consent-gated background verification |
-| 9–15 | Pending | Pending | Continue in sequence after Phase 8 |
+| 9 | `88d8e30` | `7fed3ae` | Complete: final selection, candidate comparison and centralized approval |
+| 10–15 | Pending | Pending | Continue in sequence after Phase 9 |
 
 ## Phase 1 — Company settings
 
@@ -114,3 +115,15 @@ Assessment and verification files use the existing private candidate storage ada
 Verification: API build passed with no warnings; all three assessment unit tests and three Recruitment/Navigation SQL Server integration tests passed. SQL tests applied the migrations, saved completed outcomes and attachments, and verified company isolation. The idempotent migration SQL was generated and inspected. Frontend production build and targeted ESLint passed.
 
 Phase 8 commits: backend `4acc361`; frontend `cb80fae`.
+
+## Phase 9 — Final selection and hiring authorization
+
+The final-selection workspace compares only active, consented applications immediately before each application's snapshotted `Selected` stage. It brings together screening recommendations, interview evaluations, assessment outcomes and background-verification summaries. Interview, assessment, verification and compensation details are masked unless their respective permissions are present. Recruiter and hiring-manager recommendations and a job-related written justification remain human-authored; the feature does not rank or automatically reject candidates.
+
+Each pipeline can require final-selection approval. The setting is copied onto applications at submission, so later pipeline edits apply only to future applications. Primary selections use the centralized `FINAL_CANDIDATE_SELECTION` approval type, persist a stable submission key before dispatch, and recover incomplete submissions with a background worker. Approval outcomes are company-scoped and idempotent. An approved outcome revalidates the candidate, application, vacancy and remaining approved headcount in a transaction before advancing the application and reserving one slot. If eligibility or capacity changed while approval was pending, the selection is recorded as unavailable rather than overfilling the vacancy. Authorized direct selection remains available when the application snapshot does not require approval. Alternates do not reserve headcount.
+
+Selection records, versioned edits, approval transitions and immutable history are company scoped. Compensation editing is separately authorized, and history responses mask stored compensation for readers without access. Recruitment settings, navigation and permission registration now expose the final-selection approval option and workspace.
+
+Verification: API build passed; it reports two existing `CS9107` warnings in the Organization and Timekeeping DbContexts. All 54 unit tests and six focused Approval, Recruitment and Navigation SQL Server integration tests passed. SQL Server tests applied both additive migrations, verified company isolation, approval outcome replay/idempotency, headcount reservation and application-stage advancement. Idempotent Recruitment and Approvals migration SQL was generated and inspected. Frontend production build and targeted ESLint passed.
+
+Phase 9 commits: backend `88d8e30`; frontend `7fed3ae`.
