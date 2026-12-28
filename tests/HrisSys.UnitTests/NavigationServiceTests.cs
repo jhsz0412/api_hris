@@ -75,8 +75,10 @@ public sealed class NavigationServiceTests
         await host.Service.CreateItemAsync(ItemRequest(workspace.Id, "hidden.item", isVisible: false), default);
         var tree = await host.Service.CurrentTreeAsync(default);
         var workspaceItems = tree.Single(s => s.Code == "workspace").Items.Select(i => i.Code);
-        Assert.Equal(new[] { "dashboard", "organization.employees", "organization.departments",
-            "organization.positions" }, workspaceItems);
+        Assert.Equal(new[] { "dashboard", "organization", "navigation" }, workspaceItems);
+        Assert.Equal(new[] { "organization.departments", "organization.positions", "organization.employees" },
+            tree.Single(s => s.Code == "workspace").Items.Single(i => i.Code == "organization").Children
+                .Select(i => i.Code));
     }
 
     [Fact]
@@ -101,7 +103,7 @@ public sealed class NavigationServiceTests
         var tree = await host.Service.CurrentTreeAsync(default);
         Assert.Equal(new[] { "workspace" }, tree.Select(s => s.Code));
         var workspaceTree = tree[0];
-        Assert.Equal(new[] { "dashboard", "reports", "organization.employees" }, workspaceTree.Items.Select(i => i.Code));
+        Assert.Equal(new[] { "dashboard", "reports", "organization" }, workspaceTree.Items.Select(i => i.Code));
         var reports = workspaceTree.Items.Single(i => i.Code == "reports");
         Assert.Equal(new[] { "reports.any" }, reports.Children.Select(i => i.Code));
 
@@ -370,12 +372,12 @@ public sealed class NavigationServiceTests
         Assert.Equal(new[] { "departments.read", "employees.read", "navigation.audit.read", "navigation.menus.read",
             "positions.read" }, preview.Permissions);
         var workspace = preview.Sections.Single(s => s.Code == "workspace");
-        Assert.Equal(new[] { "dashboard", "organization.employees", "organization.departments",
-            "organization.positions" }, workspace.Items.Select(i => i.Code));
-        // Administration requires identity permissions for children, except navigation.menus in this union.
-        var adminSection = preview.Sections.Single(s => s.Code == "administration");
-        Assert.Equal(new[] { "administration" }, adminSection.Items.Select(i => i.Code));
-        Assert.Equal(new[] { "navigation.menus" }, adminSection.Items.Single().Children.Select(i => i.Code));
+        Assert.Equal(new[] { "dashboard", "organization", "navigation" }, workspace.Items.Select(i => i.Code));
+        Assert.Equal(new[] { "organization.departments", "organization.positions", "organization.employees" },
+            workspace.Items.Single(i => i.Code == "organization").Children.Select(i => i.Code));
+        Assert.Equal(new[] { "navigation.menus" },
+            workspace.Items.Single(i => i.Code == "navigation").Children.Select(i => i.Code));
+        Assert.DoesNotContain(preview.Sections, s => s.Code == "administration");
     }
 
     [Fact]

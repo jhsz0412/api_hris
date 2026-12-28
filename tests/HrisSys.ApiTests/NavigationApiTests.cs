@@ -113,24 +113,41 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var adminWorkspace = adminTree.Single(s => s.Code == "workspace");
         Assert.Equal(new[]
         {
-            "dashboard", "organization.employees", "organization.departments", "organization.positions", "organization.employment-classifications", "organization.companies", "approvals.inbox", "leave.balances", "leave.applications", "scheduling.mine", "scheduling.changes"
+            "dashboard", "organization", "approvals", "leave", "scheduling", "navigation"
         }, adminWorkspace.Items.Select(i => i.Code));
+        Assert.Equal(new[] { "Organization", "Approval Management", "Leave Management", "Workshift & Schedules", "Navigation" },
+            adminWorkspace.Items.Skip(1).Select(i => i.Label));
+        Assert.Equal(new[] { "organization.departments", "organization.positions", "organization.employees",
+            "organization.employment-classifications", "organization.companies" },
+            adminWorkspace.Items.Single(i => i.Code == "organization").Children.Select(i => i.Code));
+        Assert.Equal(new[] { "approvals.inbox", "approvals.workflows" },
+            adminWorkspace.Items.Single(i => i.Code == "approvals").Children.Select(i => i.Code));
+        Assert.Equal(new[] { "leave.policies", "leave.balances.admin", "leave.administration", "leave.balances",
+            "leave.applications" },
+            adminWorkspace.Items.Single(i => i.Code == "leave").Children.Select(i => i.Code));
+        Assert.Equal(new[] { "leave.calendar", "scheduling.shifts", "scheduling.patterns",
+            "scheduling.administration", "scheduling.mine", "scheduling.changes" },
+            adminWorkspace.Items.Single(i => i.Code == "scheduling").Children.Select(i => i.Code));
+        Assert.Equal(new[] { "navigation.menus" },
+            adminWorkspace.Items.Single(i => i.Code == "navigation").Children.Select(i => i.Code));
+        Assert.Equal("Approval Inbox",
+            adminWorkspace.Items.Single(i => i.Code == "approvals").Children[0].Label);
         var adminGroup = adminTree.Single(s => s.Code == "administration").Items.Single();
         Assert.Equal(MenuType.Group, adminGroup.MenuType);
-        Assert.Equal(14, adminGroup.Children.Length);
-        Assert.Contains(adminGroup.Children, child => child.Code == "approvals.workflows");
-        Assert.Contains(adminGroup.Children, child => child.Code == "leave.policies");
-        Assert.Contains(adminGroup.Children, child => child.Code == "leave.calendar");
-        Assert.Contains(adminGroup.Children, child => child.Code == "leave.balances.admin");
-        Assert.Contains(adminGroup.Children, child => child.Code == "leave.administration");
+        Assert.Equal(5, adminGroup.Children.Length);
+        Assert.Equal(new[] { "identity.users", "identity.roles", "identity.permissions",
+            "identity.service-accounts", "identity.audit" }, adminGroup.Children.Select(i => i.Code));
+        Assert.Equal(new[] { "Users", "Roles", "Permission", "Service Accounts", "Audit Log" },
+            adminGroup.Children.Select(i => i.Label));
         Assert.All(adminGroup.Children, child => Assert.Equal(MenuType.InternalLink, child.MenuType));
 
         using var reader = await CreateRestrictedReaderAsync(admin);
         var readerTree = (await reader.GetFromJsonAsync<NavigationTreeResponse[]>("/api/navigation/tree"))!;
-        Assert.Equal(new[] { "workspace", "administration" }, readerTree.Select(s => s.Code));
-        Assert.Equal(new[] { "dashboard" }, readerTree.Single(s => s.Code == "workspace").Items.Select(i => i.Code));
-        var readerGroup = readerTree.Single(s => s.Code == "administration").Items.Single();
-        Assert.Equal(new[] { "navigation.menus" }, readerGroup.Children.Select(i => i.Code));
+        Assert.Equal(new[] { "workspace" }, readerTree.Select(s => s.Code));
+        var readerWorkspace = readerTree.Single(s => s.Code == "workspace");
+        Assert.Equal(new[] { "dashboard", "navigation" }, readerWorkspace.Items.Select(i => i.Code));
+        Assert.Equal(new[] { "navigation.menus" },
+            readerWorkspace.Items.Single(i => i.Code == "navigation").Children.Select(i => i.Code));
     }
 
     [Fact]
@@ -167,7 +184,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var seededSections = (await admin.GetFromJsonAsync<MenuSectionResponse[]>("/api/navigation/sections"))!;
         Assert.Equal(2, seededSections.Length);
         var seededItems = (await admin.GetFromJsonAsync<MenuItemResponse[]>("/api/navigation/items"))!;
-        Assert.Equal(26, seededItems.Length);
+        Assert.Equal(31, seededItems.Length);
         var initialAudit = await admin.GetFromJsonAsync<NavigationPageResult<NavigationAuditLogResponse>>(
             "/api/navigation/audit");
         Assert.Equal(0, initialAudit!.Total);

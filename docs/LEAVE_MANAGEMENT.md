@@ -31,10 +31,10 @@ The Leave module owns the `Leave` SQL schema. The additive migration `2026122716
 | `leave.calendar.read` | Selected company | Read the workweek, holidays, time zone and local date |
 | `leave.calendar.manage` | Selected company | Save the workweek, add/update/delete holidays |
 
-The permissions are registered by Identity seeding and granted to the System Administrator role with the other registered permissions. The Leave menu items are seeded idempotently into the Navigation `Administration` group:
+The permissions are registered by Identity seeding and granted to the System Administrator role with the other registered permissions. Leave menu items are seeded idempotently under **Workspace → Leave Management** unless noted:
 
 - **Leave Types** (`/leave/policies`, requires `leave.policies.read`)
-- **Working Calendar** (`/leave/calendar`, requires `leave.calendar.read`)
+- **Working Calendar** (`/scheduling/calendar`, requires `leave.calendar.read`; under **Workspace → Workshift & Schedules**)
 
 ### API
 
@@ -86,8 +86,8 @@ Available days equal granted plus adjusted, minus reserved and consumed. Amounts
 
 | Permission | Scope | Portal and API |
 | --- | --- | --- |
-| `leave.balances.read` | Own or Organization | Workspace → My Balances (`/leave/balances`), `GET /api/leave/balances/me` for the caller's linked company employment |
-| `leave.balances.manage` | Organization | Administration → Leave Balances (`/leave/balances/admin`), `/api/leave/balances` list and options, period management, opening grants, adjustments and recent ledger history |
+| `leave.balances.read` | Own or Organization | Workspace → Leave Management → My Balances (`/leave/balances`), `GET /api/leave/balances/me` for the caller's linked company employment |
+| `leave.balances.manage` | Organization | Workspace → Leave Management → Leave Balances (`/leave/balances/admin`), `/api/leave/balances` list and options, period management, opening grants, adjustments and recent ledger history |
 
 To apply pending migrations and synchronize permissions and navigation on an existing database, run from Windows CMD with DatabaseSetup configured for the target database.
 
@@ -98,7 +98,7 @@ dotnet run --project src\HrisSys.DatabaseSetup\HrisSys.DatabaseSetup.csproj -- -
 
 ## Phase 3 — Leave application drafts
 
-`AddLeaveApplicationDrafts` adds `LeaveApplications`, `LeaveApplicationDays`, `LeaveAttachments` and `LeaveAttachmentContents`. Applications belong to a company employment and one period. **Workspace → My Leave** supports create, update, delete, list, details and a server calculation preview under `/api/leave/applications`. Editing and deleting require the draft's current row version.
+`AddLeaveApplicationDrafts` adds `LeaveApplications`, `LeaveApplicationDays`, `LeaveAttachments` and `LeaveAttachmentContents`. Applications belong to a company employment and one period. **Workspace → Leave Management → My Leave** supports create, update, delete, list, details and a server calculation preview under `/api/leave/applications`. Editing and deleting require the draft's current row version.
 
 The server checks eligibility, notice, active policy, calendar coverage and the inclusive period range. A day counts as a full day, morning or afternoon. A full day overlaps either half, while morning and afternoon can coexist. Overlap checks include submission-pending, pending and approved applications. Drafts can overlap other drafts. The preview is advisory and draft rules are checked again at submission.
 
@@ -118,7 +118,7 @@ After commit, Leave calls `IApprovalConsumerService.SubmitAsync`. A receipt move
 
 An approval consumes the reservation. Rejection and cancellation release it. An outcome arriving before the submission receipt can resolve the same intent and record the request ID. `LeaveApprovalReceipts` holds the event IDs used for deduplication. Leave validates the company, type, source, applicant and cycle, then records the receipt and ledger change in one transaction. A stale outcome cannot change another cycle. Balance-free leave skips ledger entries.
 
-My Leave shows the application state and approval levels. Approval completion and application of the outcome are separate while the outbox delivers. Decision actions are in My Approval Inbox.
+My Leave shows the application state and approval levels. Approval completion and application of the outcome are separate while the outbox delivers. Decision actions are in Approval Inbox.
 
 ## Phase 5 — Cancellation and administration
 

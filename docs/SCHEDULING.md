@@ -2,7 +2,7 @@
 
 ## Shift definitions
 
-Company administrators manage shift definitions in **Administration → Shift Definitions**. The API uses `/api/scheduling/shifts` and the Organization-scope permissions `scheduling.shifts.read` and `scheduling.shifts.manage`. Every request selects a single company and writes require the explicit write company.
+Company administrators manage shift definitions in **Workspace → Workshift & Schedules → Shift Definitions**. The API uses `/api/scheduling/shifts` and the Organization-scope permissions `scheduling.shifts.read` and `scheduling.shifts.manage`. Every request selects a single company and writes require the explicit write company.
 
 A shift has an explicit end-day offset of zero or one and is shorter than 24 hours. Breaks are measured in elapsed wall-clock minutes from the local start. Paid breaks count toward expected minutes. Unpaid breaks are deducted. Overlapping breaks and breaks outside the shift are rejected. Editing or deactivating a shift creates a revision under the same stable shift ID. Existing revision IDs remain available for schedule snapshots.
 
@@ -10,21 +10,21 @@ A work date is the company-local date on which a shift starts. Dated previews re
 
 ## Schedule patterns
 
-**Administration → Schedule Patterns** requires organization-scope `scheduling.patterns.read`. Changes require `scheduling.patterns.manage`. Weekly patterns have seven days. Rotations support one to 56 days. Each day explicitly selects a shift revision or rest. New selections use active, current shifts in the same company. A pattern revision retains its original shift revisions when the shifts are edited later.
+**Workspace → Workshift & Schedules → Schedule Patterns** requires organization-scope `scheduling.patterns.read`. Changes require `scheduling.patterns.manage`. Weekly patterns have seven days. Rotations support one to 56 days. Each day explicitly selects a shift revision or rest. New selections use active, current shifts in the same company. A pattern revision retains its original shift revisions when the shifts are edited later.
 
 Date previews require an anchor for cycle day one and a range of up to 93 days. The cycle repeats in both directions from the anchor. Dated shift previews use the same time-zone rules as Shift Definitions.
 
 ## Assignments and publication
 
-Schedule Administration uses `scheduling.schedules.read` and `scheduling.schedules.manage` in the selected company. Preview a department's current employments or an explicit selection. Saving uses the confirmed employment IDs and an immutable pattern revision. Each employment's effective date ranges are inclusive and cannot overlap.
+**Workspace → Workshift & Schedules → Schedule Administration** uses `scheduling.schedules.read` and `scheduling.schedules.manage` in the selected company. Preview a department's current employments or an explicit selection. Saving uses the confirmed employment IDs and an immutable pattern revision. Each employment's effective date ranges are inclusive and cannot overlap.
 
 Publish up to 93 days for up to 100 employments at a time. A publication preview is advisory. The write transaction recomputes the preview, checks scheduled intervals against adjacent published dates and creates only missing rows. It preserves earlier published work and rest days. Dates without an effective assignment block the batch. The row stores the company time zone, source revisions, working interval, paid and unpaid breaks, and expected minutes.
 
-**Workspace → My Schedule** uses `scheduling.mine.read` with Own or Organization scope and reads only the signed-in employment in the selected company. Both the page and the `IEmployeeScheduleCalendar` contract distinguish work, rest and missing coverage.
+**Workspace → Workshift & Schedules → My Schedule** uses `scheduling.mine.read` with Own or Organization scope and reads only the signed-in employment in the selected company. Both the page and the `IEmployeeScheduleCalendar` contract distinguish work, rest and missing coverage.
 
 ## Calendar ownership and holidays
 
-Scheduling owns the working calendar. **Administration → Working Calendar** is the single management page. Existing Leave calendar links redirect to it and the legacy API delegates reads and writes to Scheduling using the existing `leave.calendar.read` and `leave.calendar.manage` permissions.
+Scheduling owns the working calendar. **Workspace → Workshift & Schedules → Working Calendar** (`/scheduling/calendar`) is the single management page. Existing Leave calendar links redirect to it and the legacy API delegates reads and writes to Scheduling using the existing `leave.calendar.read` and `leave.calendar.manage` permissions.
 
 The additive migration copies workweeks and company holidays from Leave, preserving holiday IDs and audit data. The insert checks natural keys so it can be repeated without duplicating rows. Legacy tables are retained for history and protected from writes. Stop old API instances before applying the migration. DatabaseSetup applies Leave migrations before Scheduling; start the updated API after setup succeeds.
 
@@ -32,7 +32,7 @@ Company holidays override published work unless a work exception explicitly auth
 
 ## Change Schedule
 
-**Workspace → Change Schedule** lets employees draft and preview a shift or rest replacement for a future published work date. Activate a `CHANGE_SCHEDULE` workflow before submitting. Scheduling saves the intent and stable cycle key before calling Approvals. A hosted worker retries unacknowledged submissions with the same key. The inbox owns decisions and cancellation races. Scheduling tracks its application result separately.
+**Workspace → Workshift & Schedules → Change Schedule** lets employees draft and preview a shift or rest replacement for a future published work date. Activate a `CHANGE_SCHEDULE` workflow before submitting. Scheduling saves the intent and stable cycle key before calling Approvals. A hosted worker retries unacknowledged submissions with the same key. The inbox owns decisions and cancellation races. Scheduling tracks its application result separately.
 
 An approved change checks the original revision, current employment, adjacent shift intervals, and pending or approved Leave. Scheduling and Leave writes share a company transaction lock. A valid replacement appends a published revision. If validation fails, the original published data stays available and HR can dismiss the conflict with a reason or submit a separate direct override against the current revision.
 

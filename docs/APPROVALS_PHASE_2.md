@@ -2,7 +2,7 @@
 
 See [Approvals Phase 3](APPROVALS_PHASE_3.md) for internal execution and cancellation services.
 
-Open **Administration → Approval Workflows** after selecting one company. Apply the reviewed Approvals migrations and run DatabaseSetup in the target environment to synchronize the permission registry and menu. Setup preserves existing Navigation configuration and registers the new entries idempotently.
+Open **Workspace → Approval Management → Approval Workflows** after selecting one company. Apply the reviewed Approvals migrations and run DatabaseSetup in the target environment to synchronize the permission registry and menu. Setup preserves existing Navigation configuration and registers the new entries idempotently.
 
 Use `approvals.workflows.read` to list workflows, view details, load picker options or preview routes. Use `approvals.workflows.manage` to create, revise, activate, deactivate or archive workflows. Both permissions require an Organization scope in the selected company. Grant read and manage together to portal administrators. Existing group oversight follows the application’s standard scoping rules.
 

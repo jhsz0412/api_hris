@@ -33,6 +33,11 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid SchedulingAdminId = new("9f1a0a10-0215-4a01-8a01-000000000215");
     public static readonly Guid MyScheduleId = new("9f1a0a10-0110-4a01-8a01-000000000110");
     public static readonly Guid ScheduleChangesId = new("9f1a0a10-0111-4a01-8a01-000000000111");
+    public static readonly Guid OrganizationGroupId = new("9f1a0a10-0301-4a01-8a01-000000000301");
+    public static readonly Guid ApprovalManagementGroupId = new("9f1a0a10-0302-4a01-8a01-000000000302");
+    public static readonly Guid LeaveManagementGroupId = new("9f1a0a10-0303-4a01-8a01-000000000303");
+    public static readonly Guid WorkshiftSchedulesGroupId = new("9f1a0a10-0304-4a01-8a01-000000000304");
+    public static readonly Guid NavigationGroupId = new("9f1a0a10-0305-4a01-8a01-000000000305");
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
@@ -54,11 +59,44 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         MenuItem EnsureItem(Guid id, string code, string label, string? description, Guid sectionId,
             Guid? parentId, string icon, string? route, string? externalUrl, MenuType menuType,
             int sortOrder, bool isActive, bool isVisible, bool isSearchable, bool openInNewTab, bool isSystem,
-            string[] permissions)
+            string[] permissions, string? legacyLabel = null, string? legacyRoute = null,
+            (Guid SectionId, Guid? ParentId, int SortOrder)? legacyPlacement = null)
         {
             var existing = items.SingleOrDefault(i => i.Id == id) ??
                 items.SingleOrDefault(i => string.Equals(i.Code, code, StringComparison.OrdinalIgnoreCase));
-            if (existing is not null) return existing;
+            if (existing is not null)
+            {
+                // Keep admin customizations, but bring untouched defaults into the current layout.
+                var desiredLabel = legacyLabel is not null &&
+                    string.Equals(existing.Label, legacyLabel, StringComparison.Ordinal)
+                        ? label
+                        : existing.Label;
+                var desiredRoute = legacyRoute is not null &&
+                    string.Equals(existing.Route, legacyRoute, StringComparison.Ordinal)
+                        ? route
+                        : existing.Route;
+                var desiredSectionId = existing.MenuSectionId;
+                var desiredParentId = existing.ParentMenuItemId;
+                var desiredSortOrder = existing.SortOrder;
+                if (legacyPlacement is { } legacy &&
+                    existing.MenuSectionId == legacy.SectionId &&
+                    existing.ParentMenuItemId == legacy.ParentId &&
+                    existing.SortOrder == legacy.SortOrder)
+                {
+                    desiredSectionId = sectionId;
+                    desiredParentId = parentId;
+                    desiredSortOrder = sortOrder;
+                }
+                if (existing.MenuSectionId != desiredSectionId || existing.ParentMenuItemId != desiredParentId ||
+                    existing.SortOrder != desiredSortOrder ||
+                    !string.Equals(existing.Label, desiredLabel, StringComparison.Ordinal) ||
+                    !string.Equals(existing.Route, desiredRoute, StringComparison.Ordinal))
+                    existing.Update(existing.Code, desiredLabel, existing.Description, desiredSectionId,
+                        desiredParentId, existing.Icon, desiredRoute, existing.ExternalUrl, existing.MenuType,
+                        existing.PermissionMatchMode, desiredSortOrder, existing.IsActive, existing.IsVisible,
+                        existing.IsSearchable, existing.OpenInNewTab, null, now);
+                return existing;
+            }
             var created = MenuItem.Create(code, label, description, sectionId, parentId, icon, route, externalUrl,
                 menuType, PermissionMatchMode.All, sortOrder, isActive, isVisible, isSearchable, openInNewTab,
                 isSystem, null, now, id);
@@ -76,41 +114,111 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         EnsureItem(DashboardId, "dashboard", "Dashboard", "Overview of your workspace.", workspace.Id, null,
             "LayoutDashboard", "/dashboard", null, MenuType.InternalLink, 10, true, true, true, false, true, []);
 
-        EnsureItem(EmployeesId, "organization.employees", "Employees", "Find employees by name or number.",
-            workspace.Id, null, "ContactRound", "/organization/employees", null, MenuType.InternalLink, 20,
-            true, true, true, false, false, ["employees.read"]);
-        EnsureItem(CompaniesId, "organization.companies", "Companies", "Manage company configuration.",
-            workspace.Id, null, "Building2", "/organization/companies", null, MenuType.InternalLink, 60,
-            true, true, true, false, false, ["companies.read"]);
-        EnsureItem(DepartmentsId, "organization.departments", "Departments", "Browse organizational departments.",
-            workspace.Id, null, "Building2", "/organization/departments", null, MenuType.InternalLink, 30,
-            true, true, true, false, false, ["departments.read"]);
-        EnsureItem(PositionsId, "organization.positions", "Positions", "Browse positions in the organization.",
-            workspace.Id, null, "BriefcaseBusiness", "/organization/positions", null, MenuType.InternalLink, 40,
-            true, true, true, false, false, ["positions.read"]);
-        EnsureItem(EmploymentClassificationsId, "organization.employment-classifications",
-            "Employment classifications", "Configure employment types, statuses and status transitions.",
-            workspace.Id, null, "Tags", "/organization/employment-classifications", null, MenuType.InternalLink, 50,
-            true, true, true, false, false, ["employment.read"]);
-        EnsureItem(ApprovalInboxId, "approvals.inbox", "My Approval Inbox", "Review assigned approval tasks and decision history.",
-            workspace.Id, null, "ListTree", "/approvals/inbox", null, MenuType.InternalLink, 70,
-            true, true, true, false, false, ["approvals.inbox.read"]);
-        EnsureItem(LeaveBalancesId, "leave.balances", "My Balances", "Review your leave balances.",
-            workspace.Id, null, "Wallet", "/leave/balances", null, MenuType.InternalLink, 80,
-            true, true, true, false, false, ["leave.balances.read"]);
-        EnsureItem(MyLeaveId, "leave.applications", "My Leave", "Prepare leave applications and view their details.",
-            workspace.Id, null, "CalendarDays", "/leave/applications", null, MenuType.InternalLink, 90,
-            true, true, true, false, false, ["leave.applications.read"]);
-        EnsureItem(MyScheduleId, "scheduling.mine", "My Schedule", "View your published work and rest days.",
-            workspace.Id, null, "CalendarDays", "/scheduling/mine", null, MenuType.InternalLink,
-            100, true, true, true, false, false, ["scheduling.mine.read"]);
-        EnsureItem(ScheduleChangesId, "scheduling.changes", "Change Schedule", "Request future schedule changes.",
-            workspace.Id, null, "CalendarRange", "/scheduling/changes", null, MenuType.InternalLink,
-            110, true, true, true, false, false, ["scheduling.changes.read"]);
-
         var administrationMenu = EnsureItem(AdministrationMenuId, "administration", "Administration",
             "Identity, security and navigation configuration.", administration.Id, null, "Settings2", null, null,
             MenuType.Group, 10, true, true, false, false, true, []);
+
+        var organizationGroup = EnsureItem(OrganizationGroupId, "organization", "Organization",
+            "Organization directories and company setup.", workspace.Id, null, "Building2", null, null,
+            MenuType.Group, 20, true, true, false, false, false, []);
+        EnsureItem(DepartmentsId, "organization.departments", "Departments", "Browse organizational departments.",
+            workspace.Id, organizationGroup.Id, "Building2", "/organization/departments", null,
+            MenuType.InternalLink, 10, true, true, true, false, false, ["departments.read"],
+            legacyPlacement: (workspace.Id, null, 30));
+        EnsureItem(PositionsId, "organization.positions", "Positions", "Browse positions in the organization.",
+            workspace.Id, organizationGroup.Id, "BriefcaseBusiness", "/organization/positions", null,
+            MenuType.InternalLink, 20, true, true, true, false, false, ["positions.read"],
+            legacyPlacement: (workspace.Id, null, 40));
+        EnsureItem(EmployeesId, "organization.employees", "Employees", "Find employees by name or number.",
+            workspace.Id, organizationGroup.Id, "ContactRound", "/organization/employees", null,
+            MenuType.InternalLink, 30, true, true, true, false, false, ["employees.read"],
+            legacyPlacement: (workspace.Id, null, 20));
+        EnsureItem(EmploymentClassificationsId, "organization.employment-classifications",
+            "Employment Classification", "Configure employment types, statuses and status transitions.",
+            workspace.Id, organizationGroup.Id, "Tags", "/organization/employment-classifications", null,
+            MenuType.InternalLink, 40, true, true, true, false, false, ["employment.read"],
+            legacyLabel: "Employment classifications", legacyPlacement: (workspace.Id, null, 50));
+        EnsureItem(CompaniesId, "organization.companies", "Companies", "Manage company configuration.",
+            workspace.Id, organizationGroup.Id, "Building2", "/organization/companies", null,
+            MenuType.InternalLink, 50, true, true, true, false, false, ["companies.read"],
+            legacyPlacement: (workspace.Id, null, 60));
+
+        var approvalManagementGroup = EnsureItem(ApprovalManagementGroupId, "approvals", "Approval Management",
+            "Approval inbox and workflow configuration.", workspace.Id, null, "ListTree", null, null,
+            MenuType.Group, 30, true, true, false, false, false, []);
+        EnsureItem(ApprovalInboxId, "approvals.inbox", "Approval Inbox",
+            "Review assigned approval tasks and decision history.", workspace.Id, approvalManagementGroup.Id,
+            "ListTree", "/approvals/inbox", null, MenuType.InternalLink, 10, true, true, true, false, false,
+            ["approvals.inbox.read"], legacyLabel: "My Approval Inbox",
+            legacyPlacement: (workspace.Id, null, 70));
+        EnsureItem(ApprovalWorkflowsId, "approvals.workflows", "Approval Workflows",
+            "Configure company approval workflows and preview routing.", workspace.Id,
+            approvalManagementGroup.Id, "ListTree", "/approvals/workflows", null, MenuType.InternalLink, 20,
+            true, true, true, false, false, ["approvals.workflows.read"],
+            legacyPlacement: (administration.Id, administrationMenu.Id, 70));
+
+        var leaveManagementGroup = EnsureItem(LeaveManagementGroupId, "leave", "Leave Management",
+            "Leave policies, balances, administration and employee applications.", workspace.Id, null,
+            "CalendarDays", null, null, MenuType.Group, 40, true, true, false, false, false, []);
+        EnsureItem(LeavePoliciesId, "leave.policies", "Leave Types",
+            "Configure company leave policies and employment eligibility.", workspace.Id, leaveManagementGroup.Id,
+            "CalendarDays", "/leave/policies", null, MenuType.InternalLink, 10, true, true, true, false, false,
+            ["leave.policies.read"], legacyPlacement: (administration.Id, administrationMenu.Id, 80));
+        EnsureItem(LeaveBalancesAdminId, "leave.balances.admin", "Leave Balances",
+            "Manage company leave periods, opening balances, adjustments and history.", workspace.Id,
+            leaveManagementGroup.Id, "Wallet", "/leave/balances/admin", null, MenuType.InternalLink, 20, true,
+            true, true, false, false, ["leave.balances.manage"],
+            legacyPlacement: (administration.Id, administrationMenu.Id, 100));
+        EnsureItem(LeaveAdministrationId, "leave.administration", "Leave Administration",
+            "Review company leave and manage cancellations.", workspace.Id, leaveManagementGroup.Id,
+            "CalendarRange", "/leave/administration", null, MenuType.InternalLink, 30, true, true, false, false,
+            false, ["leave.administration.read"],
+            legacyPlacement: (administration.Id, administrationMenu.Id, 110));
+        EnsureItem(LeaveBalancesId, "leave.balances", "My Balances", "Review your leave balances.",
+            workspace.Id, leaveManagementGroup.Id, "Wallet", "/leave/balances", null, MenuType.InternalLink, 40,
+            true, true, true, false, false, ["leave.balances.read"],
+            legacyPlacement: (workspace.Id, null, 80));
+        EnsureItem(MyLeaveId, "leave.applications", "My Leave",
+            "Prepare leave applications and view their details.", workspace.Id, leaveManagementGroup.Id,
+            "CalendarDays", "/leave/applications", null, MenuType.InternalLink, 50, true, true, true, false, false,
+            ["leave.applications.read"], legacyPlacement: (workspace.Id, null, 90));
+
+        var workshiftSchedulesGroup = EnsureItem(WorkshiftSchedulesGroupId, "scheduling", "Workshift & Schedules",
+            "Working calendars, shifts, schedule patterns and employee schedules.", workspace.Id, null,
+            "CalendarRange", null, null, MenuType.Group, 50, true, true, false, false, false, []);
+        EnsureItem(LeaveCalendarId, "leave.calendar", "Working Calendar",
+            "Configure company workweeks and holiday calendars.", workspace.Id, workshiftSchedulesGroup.Id,
+            "CalendarRange", "/scheduling/calendar", null, MenuType.InternalLink, 10, true, true, true, false,
+            false, ["leave.calendar.read"], legacyRoute: "/leave/calendar",
+            legacyPlacement: (administration.Id, administrationMenu.Id, 90));
+        EnsureItem(SchedulingShiftsId, "scheduling.shifts", "Shift Definitions", "Manage company shifts and breaks.",
+            workspace.Id, workshiftSchedulesGroup.Id, "CalendarRange", "/scheduling/shifts", null,
+            MenuType.InternalLink, 20, true, true, true, false, false, ["scheduling.shifts.read"],
+            legacyPlacement: (administration.Id, administrationMenu.Id, 120));
+        EnsureItem(SchedulingPatternsId, "scheduling.patterns", "Schedule Patterns",
+            "Manage weekly and rotating schedule patterns.", workspace.Id, workshiftSchedulesGroup.Id,
+            "CalendarRange", "/scheduling/patterns", null, MenuType.InternalLink, 30, true, true, true, false, false,
+            ["scheduling.patterns.read"], legacyPlacement: (administration.Id, administrationMenu.Id, 130));
+        EnsureItem(SchedulingAdminId, "scheduling.administration", "Schedule Administration",
+            "Assign and publish company schedules.", workspace.Id, workshiftSchedulesGroup.Id, "CalendarRange",
+            "/scheduling/administration", null, MenuType.InternalLink, 40, true, true, true, false, false,
+            ["scheduling.schedules.read"], legacyPlacement: (administration.Id, administrationMenu.Id, 140));
+        EnsureItem(MyScheduleId, "scheduling.mine", "My Schedule", "View your published work and rest days.",
+            workspace.Id, workshiftSchedulesGroup.Id, "CalendarDays", "/scheduling/mine", null,
+            MenuType.InternalLink, 50, true, true, true, false, false, ["scheduling.mine.read"],
+            legacyPlacement: (workspace.Id, null, 100));
+        EnsureItem(ScheduleChangesId, "scheduling.changes", "Change Schedule", "Request future schedule changes.",
+            workspace.Id, workshiftSchedulesGroup.Id, "CalendarRange", "/scheduling/changes", null,
+            MenuType.InternalLink, 60, true, true, true, false, false, ["scheduling.changes.read"],
+            legacyPlacement: (workspace.Id, null, 110));
+
+        var navigationGroup = EnsureItem(NavigationGroupId, "navigation", "Navigation",
+            "Menu sections, items, permissions and ordering.", workspace.Id, null, "ListTree", null, null,
+            MenuType.Group, 60, true, true, false, false, false, []);
+        EnsureItem(NavigationMenusId, "navigation.menus", "Menu Items",
+            "Configure menu sections, items, permissions and ordering.", workspace.Id, navigationGroup.Id,
+            "ListTree", "/navigation/menus", null, MenuType.InternalLink, 10, true, true, true, false, true,
+            ["navigation.menus.read"], legacyPlacement: (administration.Id, administrationMenu.Id, 60));
 
         EnsureItem(UsersId, "identity.users", "Users",
             "Manage user accounts, status, role scopes, and sessions.", administration.Id, administrationMenu.Id,
@@ -119,52 +227,19 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         EnsureItem(RolesId, "identity.roles", "Roles", "Create roles and configure assigned permissions.",
             administration.Id, administrationMenu.Id, "ShieldCheck", "/identity/roles", null,
             MenuType.InternalLink, 20, true, true, true, false, false, ["identity.roles.read"]);
-        EnsureItem(PermissionsId, "identity.permissions", "Permissions", "Browse registered permission codes.",
+        EnsureItem(PermissionsId, "identity.permissions", "Permission", "Browse registered permission codes.",
             administration.Id, administrationMenu.Id, "KeyRound", "/identity/permissions", null,
-            MenuType.InternalLink, 30, true, true, true, false, false, ["identity.permissions.read"]);
-        EnsureItem(ServiceAccountsId, "identity.service-accounts", "Service accounts",
+            MenuType.InternalLink, 30, true, true, true, false, false, ["identity.permissions.read"],
+            legacyLabel: "Permissions");
+        EnsureItem(ServiceAccountsId, "identity.service-accounts", "Service Accounts",
             "Manage integration credentials and scoped permissions.", administration.Id, administrationMenu.Id,
             "Bot", "/identity/service-accounts", null, MenuType.InternalLink, 40, true, true, true, false, false,
-            ["identity.services.manage"]);
-        EnsureItem(IdentityAuditId, "identity.audit", "Audit log",
+            ["identity.services.manage"], legacyLabel: "Service accounts");
+        EnsureItem(IdentityAuditId, "identity.audit", "Audit Log",
             "Inspect authentication and administration events.", administration.Id, administrationMenu.Id,
             "ScrollText", "/identity/audit", null, MenuType.InternalLink, 50, true, true, true, false, false,
-            ["identity.audit.read"]);
-        EnsureItem(NavigationMenusId, "navigation.menus", "Menu Items",
-            "Configure menu sections, items, permissions and ordering.", administration.Id, administrationMenu.Id,
-            "ListTree", "/navigation/menus", null, MenuType.InternalLink, 60, true, true, true, false, true,
-            ["navigation.menus.read"]);
-        EnsureItem(ApprovalWorkflowsId, "approvals.workflows", "Approval Workflows",
-            "Configure company approval workflows and preview routing.", administration.Id, administrationMenu.Id,
-            "ListTree", "/approvals/workflows", null, MenuType.InternalLink, 70, true, true, true, false, false,
-            ["approvals.workflows.read"]);
-        EnsureItem(LeavePoliciesId, "leave.policies", "Leave Types",
-            "Configure company leave policies and employment eligibility.", administration.Id, administrationMenu.Id,
-            "CalendarDays", "/leave/policies", null, MenuType.InternalLink, 80, true, true, true, false, false,
-            ["leave.policies.read"]);
-        EnsureItem(LeaveCalendarId, "leave.calendar", "Working Calendar",
-            "Configure company workweeks and holiday calendars.", administration.Id, administrationMenu.Id,
-            "CalendarRange", "/leave/calendar", null, MenuType.InternalLink, 90, true, true, true, false, false,
-            ["leave.calendar.read"]);
-        EnsureItem(LeaveBalancesAdminId, "leave.balances.admin", "Leave Balances",
-            "Manage company leave periods, opening balances, adjustments and history.", administration.Id,
-            administrationMenu.Id, "Wallet", "/leave/balances/admin", null, MenuType.InternalLink, 100, true, true,
-            true, false, false, ["leave.balances.manage"]);
-        EnsureItem(LeaveAdministrationId, "leave.administration", "Leave Administration", "Review company leave and manage cancellations.",
-            administration.Id, administrationMenu.Id, "CalendarRange", "/leave/administration", null, MenuType.InternalLink, 110,
-            true, true, false, false, false, ["leave.administration.read"]);
+            ["identity.audit.read"], legacyLabel: "Audit log");
 
-        EnsureItem(SchedulingShiftsId, "scheduling.shifts", "Shift Definitions", "Manage company shifts and breaks.",
-            administration.Id, administrationMenu.Id, "CalendarRange", "/scheduling/shifts", null,
-            MenuType.InternalLink, 120, true, true, true, false, false, ["scheduling.shifts.read"]);
-
-        EnsureItem(SchedulingPatternsId, "scheduling.patterns", "Schedule Patterns", "Manage weekly and rotating schedule patterns.",
-            administration.Id, administrationMenu.Id, "CalendarRange", "/scheduling/patterns", null,
-            MenuType.InternalLink, 130, true, true, true, false, false, ["scheduling.patterns.read"]);
-
-        EnsureItem(SchedulingAdminId, "scheduling.administration", "Schedule Administration", "Assign and publish company schedules.",
-            administration.Id, administrationMenu.Id, "CalendarRange", "/scheduling/administration", null,
-            MenuType.InternalLink, 140, true, true, true, false, false, ["scheduling.schedules.read"]);
         await db.SaveChangesAsync(ct);
     }
 }

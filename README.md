@@ -28,7 +28,7 @@ npm ci
 npm run dev
 ```
 
-Sign in as `administrator` with the password chosen during setup. Check the dashboard, open **Departments**, and confirm the database-driven sidebar and breadcrumbs match the seeded Navigation data. Open **Menu Items** under **Administration** to inspect the sections and menu items. This exercises the API, SQL connection and authorization. The health endpoint checks process availability only.
+Sign in as `administrator` with the password chosen during setup. Check the dashboard, open **Departments**, and confirm the database-driven sidebar and breadcrumbs match the seeded Navigation data. Open **Menu Items** under **Workspace › Navigation** to inspect the sections and menu items. This exercises the API, SQL connection and authorization. The health endpoint checks process availability only.
 
 ## First-time setup
 
@@ -64,7 +64,7 @@ set "HRIS_ADMIN_PASSWORD="
 
 Use a unique password of 12 to 128 characters. The [CMD wrapper](SetupAdministrator.cmd) runs the setup console in its own `setlocal` scope, so clear `HRIS_ADMIN_PASSWORD` in your CMD window after it exits.
 
-The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization, Identity, Navigation, Approvals, Leave and Scheduling migrations in that order. The Approvals migration seeds the application type registry. Setup seeds Organization reference data and the minimal default company `DEFAULT` (Default Company), department `ADMIN` (Administration), position `MANAGER` (Manager), and employee `ADMIN-001` (System Administrator) with initial assignment and status history. It grants the System Administrator role all registered permissions, including `identity.group.read` and `identity.group.write`, and assigns it to `ADMINISTRATOR` in the default company. The default company membership and `ADMINISTRATOR` account link to employee `ADMIN-001`. Setup seeds the Navigation `Workspace` and `Administration` sections, their 26 default menu items including Companies, Approval Workflows, My Approval Inbox, Leave Types, Working Calendar, My Balances, Leave Balances, My Leave, Leave Administration Shift Definitions and Schedule Patterns, and the protected Dashboard, Administration group and Menu Items entries.
+The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization, Identity, Navigation, Approvals, Leave and Scheduling migrations in that order. The Approvals migration seeds the application type registry. Setup seeds Organization reference data and the minimal default company `DEFAULT` (Default Company), department `ADMIN` (Administration), position `MANAGER` (Manager), and employee `ADMIN-001` (System Administrator) with initial assignment and status history. It grants the System Administrator role all registered permissions, including `identity.group.read` and `identity.group.write`, and assigns it to `ADMINISTRATOR` in the default company. The default company membership and `ADMINISTRATOR` account link to employee `ADMIN-001`. Setup seeds the Navigation `Workspace` and `Administration` sections and their 31 default menu items, grouped under Organization, Approval Management, Leave Management, Workshift & Schedules and Navigation in Workspace plus Administration under the Administration section, including the protected Dashboard, Administration group and Menu Items entries.
 
 Rerunning setup applies pending migrations, synchronizes the System Administrator role with full access to every registered permission (including group oversight and custom permissions), restores the default administrator's membership, role and employee link, and restores missing seeded Navigation sections or items. It preserves existing passwords, permission metadata, custom permission state, menu customizations, and any additional organization records already present. An interrupted first run can leave the schema and grants ready before the account exists. Rerun setup to finish.
 
@@ -200,7 +200,7 @@ See [Approvals execution](docs/APPROVALS_PHASE_3.md) for the internal submission
 
 See [Approvals consumer integration](docs/APPROVALS_INTEGRATION.md) for submission coordination, outcome delivery and consumer retries.
 
-See [Approval Workflows and My Approval Inbox](docs/APPROVALS_INBOX.md) for portal routes, assignment visibility, and decision permissions.
+See [Approval Workflows and Approval Inbox](docs/APPROVALS_INBOX.md) for portal routes, assignment visibility, and decision permissions.
 
 See the [Approvals verification and handoff](docs/APPROVALS_HANDOFF.md) for the test coverage, first consumer example and Windows CMD verification commands.
 
@@ -260,10 +260,10 @@ The default organization seed creates one department `ADMIN` (Administration) an
 
 ### Navigation
 
-Navigation stores menu sections and items in the `Navigation` schema and serves the portal's database-driven sidebar and breadcrumbs. The initial seed creates two sections and 26 items:
+Navigation stores menu sections and items in the `Navigation` schema and serves the portal's database-driven sidebar and breadcrumbs. The initial seed creates two sections and 31 items:
 
-- `Workspace`: Dashboard, Employees, Companies, Departments, Positions, Employment classifications, My Balances, My Leave, My Schedule and Change Schedule.
-- `Administration`: an `Administration` group containing Users, Roles, Permissions, Service accounts, Audit log, Menu Items, Approval Workflows, My Approval Inbox, Leave Types, Working Calendar, Leave Balances, Leave Administration Shift Definitions Schedule Patterns and Schedule Administration.
+- `Workspace`: Dashboard; **Organization** (Departments, Positions, Employees, Employment Classification, Companies); **Approval Management** (Approval Inbox, Approval Workflows); **Leave Management** (Leave Types, Leave Balances, Leave Administration, My Balances, My Leave); **Workshift & Schedules** (Working Calendar, Shift Definitions, Schedule Patterns, Schedule Administration, My Schedule, Change Schedule); and **Navigation** (Menu Items).
+- `Administration`: an `Administration` group containing Users, Roles, Permission, Service Accounts and Audit Log.
 
 All endpoints start with `/api/navigation`.
 
@@ -288,11 +288,11 @@ Item requests carry `code`, `label`, `description`, `menuSectionId`, optional `p
 
 Rules enforced by `NavigationService`:
 
-- Internal routes must be registered in `NavigationRouteCatalog.Routes`: `/dashboard`, `/account`, `/users`, `/identity/roles`, `/identity/permissions`, `/identity/service-accounts`, `/identity/audit`, `/organization/employees`, `/organization/companies`, `/organization/departments`, `/organization/positions`, `/organization/employment-classifications`, `/navigation/menus`, `/approvals/workflows`, `/approvals/inbox`, `/leave/policies`, `/leave/calendar`, `/leave/balances`, `/leave/balances/admin`, `/leave/applications`, `/leave/administration` `/scheduling/shifts` and `/scheduling/patterns`.
+- Internal routes must be registered in `NavigationRouteCatalog.Routes`: `/dashboard`, `/account`, `/users`, `/identity/roles`, `/identity/permissions`, `/identity/service-accounts`, `/identity/audit`, `/organization/employees`, `/organization/companies`, `/organization/departments`, `/organization/positions`, `/organization/employment-classifications`, `/navigation/menus`, `/approvals/workflows`, `/approvals/inbox`, `/leave/policies`, `/leave/calendar`, `/leave/balances`, `/leave/balances/admin`, `/leave/applications`, `/leave/administration`, `/scheduling/shifts`, `/scheduling/patterns`, `/scheduling/administration`, `/scheduling/mine`, `/scheduling/calendar` and `/scheduling/changes`.
 - External links must be absolute HTTPS URLs without user info or loopback hosts. Only group items may be parents; parents must be in the same section and cycles are rejected.
 - The seeded system items (`Dashboard`, the `Administration` group and `Menu Items`) cannot change code, menu type or internal route, cannot be deactivated, hidden or deleted, and must remain in an active section under an active and visible group parent. A section containing a system item cannot be deactivated. Sections and items with children cannot be deleted until their children are moved or removed.
 - Writes validate row versions and reject stale updates with `409`. Section and item creates, updates, deletes, reorders and cross-section moves append audit snapshots with the acting user and correlation ID. `NavigationDbContext` rejects edits or deletes of audit rows.
-- Navigation seeding is idempotent: rerunning setup restores missing seeded sections/items but leaves existing labels, permissions, ordering and other customizations unchanged.
+- Navigation seeding is idempotent: rerunning setup restores missing seeded sections/items and moves untouched default items into their current groups and order, while leaving existing labels, descriptions, permissions, icon choices and other customizations unchanged.
 
 Both Organization and Identity contain AuditLogs with UTC timestamps, actor when known, action, record keys and modified field names. Identity also records authentication events. Navigation keeps its own append-only `NavigationAuditLogs` table. Audit entries exclude credential and HR field values.
 

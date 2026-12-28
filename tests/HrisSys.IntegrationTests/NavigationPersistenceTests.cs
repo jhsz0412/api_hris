@@ -79,7 +79,12 @@ public sealed class NavigationPersistenceTests
         var sectionCount = await db.MenuSections.CountAsync();
         var itemCount = await db.MenuItems.CountAsync();
         Assert.Equal(2, sectionCount);
-        Assert.Equal(26, itemCount);
+        Assert.Equal(31, itemCount);
+        var workspaceTopLevel = await db.MenuItems
+            .Where(i => i.MenuSectionId == NavigationSeeder.WorkspaceSectionId && i.ParentMenuItemId == null)
+            .OrderBy(i => i.SortOrder).ThenBy(i => i.Label).Select(i => i.Code).ToArrayAsync();
+        Assert.Equal(new[] { "dashboard", "organization", "approvals", "leave", "scheduling", "navigation" },
+            workspaceTopLevel);
 
         var dashboard = await db.MenuItems.SingleAsync(i => i.Id == NavigationSeeder.DashboardId);
         dashboard.Update(dashboard.Code, "Home", "Custom dashboard label", dashboard.MenuSectionId, null,
@@ -109,6 +114,77 @@ public sealed class NavigationPersistenceTests
             i => Assert.True(NavigationRouteCatalog.IsRegistered(i.Route!)));
         Assert.Contains(seededItems, i => i.Id == NavigationSeeder.NavigationMenusId && i.IsSystem &&
             i.Permissions.Select(p => p.PermissionCode).SequenceEqual(["navigation.menus.read"]));
+    }
+
+    [Fact]
+    public async Task NavigationSeederMigratesUntouchedLegacyItemsAndKeepsCustomEdits()
+    {
+        await using var db = new NavigationDbContext(new DbContextOptionsBuilder<NavigationDbContext>()
+            .UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
+        var seeder = new NavigationSeeder(db);
+        await seeder.SeedAsync();
+        var now = DateTime.UtcNow;
+
+        var employees = await db.MenuItems.SingleAsync(i => i.Id == NavigationSeeder.EmployeesId);
+        employees.Move(NavigationSeeder.WorkspaceSectionId, null, 20, null, now);
+
+        var inbox = await db.MenuItems.SingleAsync(i => i.Id == NavigationSeeder.ApprovalInboxId);
+        inbox.Update(inbox.Code, "My Approval Inbox", inbox.Description, inbox.MenuSectionId,
+            inbox.ParentMenuItemId, inbox.Icon, inbox.Route, inbox.ExternalUrl, inbox.MenuType,
+            inbox.PermissionMatchMode, inbox.SortOrder, inbox.IsActive, inbox.IsVisible, inbox.IsSearchable,
+            inbox.OpenInNewTab, null, now);
+        inbox.Move(NavigationSeeder.WorkspaceSectionId, null, 70, null, now);
+
+        var calendar = await db.MenuItems.SingleAsync(i => i.Id == NavigationSeeder.LeaveCalendarId);
+        calendar.Update(calendar.Code, calendar.Label, calendar.Description, calendar.MenuSectionId,
+            calendar.ParentMenuItemId, calendar.Icon, "/leave/calendar", calendar.ExternalUrl, calendar.MenuType,
+            calendar.PermissionMatchMode, calendar.SortOrder, calendar.IsActive, calendar.IsVisible,
+            calendar.IsSearchable, calendar.OpenInNewTab, null, now);
+        calendar.Move(NavigationSeeder.AdministrationSectionId, NavigationSeeder.AdministrationMenuId, 90,
+            null, now);
+
+        var departments = await db.MenuItems.SingleAsync(i => i.Id == NavigationSeeder.DepartmentsId);
+        departments.Move(NavigationSeeder.AdministrationSectionId, NavigationSeeder.AdministrationMenuId, 99,
+            null, now);
+
+        var myLeave = await db.MenuItems.SingleAsync(i => i.Id == NavigationSeeder.MyLeaveId);
+        myLeave.Update(myLeave.Code, "Vacation", myLeave.Description, myLeave.MenuSectionId,
+            myLeave.ParentMenuItemId, myLeave.Icon, myLeave.Route, myLeave.ExternalUrl, myLeave.MenuType,
+            myLeave.PermissionMatchMode, myLeave.SortOrder, myLeave.IsActive, myLeave.IsVisible,
+            myLeave.IsSearchable, myLeave.OpenInNewTab, null, now);
+        myLeave.Move(NavigationSeeder.WorkspaceSectionId, null, 90, null, now);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        await seeder.SeedAsync();
+
+        employees = await db.MenuItems.SingleAsync(i => i.Id == NavigationSeeder.EmployeesId);
+        Assert.Equal(NavigationSeeder.WorkspaceSectionId, employees.MenuSectionId);
+        Assert.Equal(NavigationSeeder.OrganizationGroupId, employees.ParentMenuItemId);
+        Assert.Equal(30, employees.SortOrder);
+
+        inbox = await db.MenuItems.SingleAsync(i => i.Id == NavigationSeeder.ApprovalInboxId);
+        Assert.Equal("Approval Inbox", inbox.Label);
+        Assert.Equal(NavigationSeeder.WorkspaceSectionId, inbox.MenuSectionId);
+        Assert.Equal(NavigationSeeder.ApprovalManagementGroupId, inbox.ParentMenuItemId);
+        Assert.Equal(10, inbox.SortOrder);
+
+        calendar = await db.MenuItems.SingleAsync(i => i.Id == NavigationSeeder.LeaveCalendarId);
+        Assert.Equal("/scheduling/calendar", calendar.Route);
+        Assert.Equal(NavigationSeeder.WorkspaceSectionId, calendar.MenuSectionId);
+        Assert.Equal(NavigationSeeder.WorkshiftSchedulesGroupId, calendar.ParentMenuItemId);
+        Assert.Equal(10, calendar.SortOrder);
+
+        departments = await db.MenuItems.SingleAsync(i => i.Id == NavigationSeeder.DepartmentsId);
+        Assert.Equal(NavigationSeeder.AdministrationSectionId, departments.MenuSectionId);
+        Assert.Equal(NavigationSeeder.AdministrationMenuId, departments.ParentMenuItemId);
+        Assert.Equal(99, departments.SortOrder);
+
+        myLeave = await db.MenuItems.SingleAsync(i => i.Id == NavigationSeeder.MyLeaveId);
+        Assert.Equal("Vacation", myLeave.Label);
+        Assert.Equal(NavigationSeeder.WorkspaceSectionId, myLeave.MenuSectionId);
+        Assert.Equal(NavigationSeeder.LeaveManagementGroupId, myLeave.ParentMenuItemId);
+        Assert.Equal(50, myLeave.SortOrder);
     }
 
     [Fact]
