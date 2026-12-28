@@ -50,6 +50,30 @@ internal sealed class InterviewRepository(RecruitmentDbContext db, RecruitmentWr
         db.InterviewEvaluations.AsNoTracking().Where(item => item.CompanyId == company && item.InterviewId == interview)
             .OrderBy(item => item.EvaluatorEmployeeId).ToArrayAsync(ct);
 
+    public async Task<InterviewSelectionEvaluation[]> SelectionEvaluationsAsync(Guid company, Guid[] applicationIds,
+        CancellationToken ct)
+    {
+        if (applicationIds.Length == 0) return [];
+        var rows = await (from evaluation in db.InterviewEvaluations.AsNoTracking()
+            join interview in db.Interviews.AsNoTracking() on new { evaluation.CompanyId, evaluation.InterviewId }
+                equals new { interview.CompanyId, InterviewId = interview.Id }
+            where evaluation.CompanyId == company && evaluation.Status == InterviewEvaluationStatus.Submitted &&
+                evaluation.Recommendation.HasValue && applicationIds.Contains(interview.ApplicationId)
+            select new { interview.ApplicationId, Evaluation = evaluation }).ToArrayAsync(ct);
+        return rows.Select(row =>
+        {
+            var ratings = row.Evaluation.Ratings();
+            return new InterviewSelectionEvaluation(row.ApplicationId, row.Evaluation.Recommendation!.Value,
+                ratings.Length == 0 ? 0 : ratings.Average(rating => (decimal)rating.Score));
+        }).ToArray();
+    }
+
+    public Task<InterviewSelectionRow[]> SelectionInterviewsAsync(Guid company, Guid[] applicationIds, CancellationToken ct) =>
+        applicationIds.Length == 0 ? Task.FromResult(Array.Empty<InterviewSelectionRow>()) :
+            db.Interviews.AsNoTracking().Where(item => item.CompanyId == company &&
+                applicationIds.Contains(item.ApplicationId))
+                .Select(item => new InterviewSelectionRow(item.ApplicationId, item.Status)).ToArrayAsync(ct);
+
     public Task<InterviewHistory[]> HistoryAsync(Guid company, Guid interview, CancellationToken ct) =>
         db.InterviewHistories.AsNoTracking().Where(item => item.CompanyId == company && item.InterviewId == interview)
             .OrderBy(item => item.OccurredAtUtc).ThenBy(item => item.Id).ToArrayAsync(ct);

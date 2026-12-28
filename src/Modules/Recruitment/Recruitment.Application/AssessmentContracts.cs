@@ -33,11 +33,13 @@ public record AssessmentFileContent(Stream Stream, string FileName, string Conte
 public interface IRecruitmentAssessmentRepository
 {
     Task<CandidateAssessmentRow[]> AssessmentsAsync(Guid company, CandidateAssessmentFilter filter, CancellationToken ct);
+    Task<CandidateAssessment[]> AssessmentsForApplicationsAsync(Guid company, Guid[] applicationIds, CancellationToken ct);
     Task<CandidateAssessmentRow?> AssessmentDetailAsync(Guid company, Guid id, CancellationToken ct);
     Task<CandidateAssessment?> AssessmentAsync(Guid company, Guid id, bool track, CancellationToken ct);
     Task<CandidateAssessmentAttachment[]> AssessmentAttachmentsAsync(Guid company, Guid[] ids, CancellationToken ct);
     Task<CandidateAssessmentAttachment?> AssessmentAttachmentAsync(Guid company, Guid id, Guid attachmentId, CancellationToken ct);
     Task<CandidateVerificationRow[]> VerificationsAsync(Guid company, CandidateVerificationFilter filter, CancellationToken ct);
+    Task<CandidateVerification[]> VerificationsForApplicationsAsync(Guid company, Guid[] applicationIds, CancellationToken ct);
     Task<CandidateVerificationRow?> VerificationDetailAsync(Guid company, Guid id, CancellationToken ct);
     Task<CandidateVerification?> VerificationAsync(Guid company, Guid id, bool track, CancellationToken ct);
     Task<CandidateVerificationAttachment[]> VerificationAttachmentsAsync(Guid company, Guid[] ids, CancellationToken ct);

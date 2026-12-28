@@ -27,6 +27,8 @@ public static class DependencyInjection
         services.AddScoped<InterviewService>();
         services.AddScoped<IRecruitmentAssessmentRepository, RecruitmentAssessmentRepository>();
         services.AddScoped<AssessmentService>();
+        services.AddScoped<IRecruitmentSelectionRepository, RecruitmentSelectionRepository>();
+        services.AddScoped<CandidateSelectionService>();
         services.AddScoped<ApplicationRegistration>();
         services.AddScoped<ICareersRepository, CareersRepository>();
         services.AddScoped<CareersService>();
@@ -37,6 +39,12 @@ public static class DependencyInjection
         services.AddScoped<IApprovalOutcomeHandler, ManpowerApprovalOutcomeHandler>();
         services.AddSingleton<IApprovalConsumerRegistration, ManpowerApprovalRegistration>();
         services.AddHostedService<ManpowerRecoveryWorker>();
+        services.AddScoped<CandidateSelectionApprovalAttempt>();
+        services.AddScoped<CandidateSelectionApprovalProcessor>();
+        services.AddScoped<IApprovalSubmissionSource, CandidateSelectionApprovalSource>();
+        services.AddScoped<IApprovalOutcomeHandler, CandidateSelectionApprovalOutcomeHandler>();
+        services.AddSingleton<IApprovalConsumerRegistration, CandidateSelectionApprovalRegistration>();
+        services.AddHostedService<CandidateSelectionRecoveryWorker>();
         return services;
     }
 }

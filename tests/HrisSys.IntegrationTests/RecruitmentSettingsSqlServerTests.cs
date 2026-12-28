@@ -1,3 +1,5 @@
+using Approvals.Application;
+using Approvals.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,7 +23,7 @@ public sealed class RecruitmentSettingsSqlServerTests
         var companyA = Guid.NewGuid();
         var companyB = Guid.NewGuid();
         var access = new TestAccess(companyA);
-        await using var provider = new ServiceCollection().AddRecruitmentInfrastructure(config)
+        await using var provider = new ServiceCollection().AddSingleton(TimeProvider.System).AddRecruitmentInfrastructure(config)
             .AddSingleton<IRecruitmentAccess>(access).BuildServiceProvider();
         await using var setup = provider.CreateAsyncScope();
         var db = setup.ServiceProvider.GetRequiredService<RecruitmentDbContext>();
@@ -46,10 +48,16 @@ public sealed class RecruitmentSettingsSqlServerTests
             Assert.Null(await assessmentRepository.VerificationDetailAsync(companyA, Guid.NewGuid(), default));
             var now = DateTime.UtcNow;
             var today = DateOnly.FromDateTime(now);
-            var pipeline = await db.Pipelines.SingleAsync(x => x.CompanyId == companyA);
+            var pipeline = await db.Pipelines.Include(x => x.Stages).SingleAsync(x => x.CompanyId == companyA);
             var references = await db.References.Where(x => x.CompanyId == companyA).ToArrayAsync();
+            var configuredStages = pipeline.Stages.OrderBy(item => item.Position)
+                .Select(item => references.Single(reference => reference.Id == item.StageId)).ToArray();
+            pipeline.Configure(pipeline.Name, pipeline.Description, pipeline.IsActive, configuredStages, true);
+            await db.SaveChangesAsync();
             var assessmentApplication = CreateApplication(db, companyA, pipeline, references, "ASSESSMENT", today, now);
             var verificationApplication = CreateApplication(db, companyA, pipeline, references, "BACKGROUND_VERIFICATION", today, now);
+            var selectionApplication = CreateApplication(db, companyA, pipeline, references,
+                "BACKGROUND_VERIFICATION", today, now, true);
             var assessmentType = references.Single(x => x.Kind == ReferenceKind.AssessmentType && x.Code == "TECHNICAL");
             var verificationType = references.Single(x => x.Kind == ReferenceKind.VerificationType && x.Code == "EMPLOYMENT");
             var assessment = new CandidateAssessment(companyA, assessmentApplication.Id, assessmentType.Id, null,
@@ -67,6 +75,43 @@ public sealed class RecruitmentSettingsSqlServerTests
             db.CandidateAssessmentAttachments.Add(assessmentAttachment);
             db.CandidateVerificationAttachments.Add(verificationAttachment);
             await db.SaveChangesAsync();
+            Assert.True(selectionApplication.SelectionApprovalRequired);
+            Assert.True(selectionApplication.CanSelect());
+            var selection = new CandidateSelection(companyA, selectionApplication.Id, Guid.NewGuid(), now);
+            selection.Configure(CandidateSelectionRole.Primary, CandidateSelectionRecommendation.Recommend,
+                CandidateSelectionRecommendation.Recommend, "The documented evidence meets the job criteria.",
+                today.AddDays(15), 75000, "USD", Guid.NewGuid(), now);
+            var selectionRequest = Guid.NewGuid();
+            selection.Submit(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), true, now);
+            selection.AttachApproval(selectionRequest, 1);
+            db.CandidateSelections.Add(selection);
+            db.CandidateSelectionHistories.Add(new CandidateSelectionHistory(Guid.NewGuid(), companyA, selection.Id,
+                selection.ApplicationId, "Submitted for final selection approval", selection.Role, selection.Status,
+                selection.RecruiterRecommendation, selection.HiringManagerRecommendation, selection.Justification,
+                selection.ProposedStartDate, selection.ProposedCompensation, selection.Currency, null,
+                selection.SubmittedByUserId, selection.ApprovalRequestId, now));
+            var selectionEvent = Guid.NewGuid();
+            await db.SaveChangesAsync();
+            var selectionHandler = setup.ServiceProvider.GetServices<IApprovalOutcomeHandler>()
+                .Single(item => item.ApplicationTypeCode == CandidateSelectionApprovalRegistration.Code);
+            var selectionOutcome = new ApprovalOutcomeV1(selectionEvent, companyA,
+                CandidateSelectionApprovalRegistration.Code, selection.Id, selection.ApplicantEmployeeId!.Value,
+                selectionRequest, selection.SubmissionKey!.Value, ApprovalOutcome.Approved, now.AddHours(1));
+            await selectionHandler.ApplyAsync(selectionOutcome, default);
+            await selectionHandler.ApplyAsync(selectionOutcome, default);
+            var selectionRepository = setup.ServiceProvider.GetRequiredService<IRecruitmentSelectionRepository>();
+            var persistedSelection = Assert.Single(await selectionRepository.ListAsync(companyA, selectionApplication.VacancyId,
+                null, 0, default));
+            Assert.Equal(CandidateSelectionStatus.Approved, persistedSelection.Selection.Status);
+            Assert.Equal("SELECTED", persistedSelection.Applicant.Application.CurrentStage().Code);
+            Assert.Equal(2, (await selectionRepository.HistoryAsync(companyA, selection.Id, default)).Length);
+            Assert.True(await selectionRepository.HasReceiptAsync(companyA, selectionEvent, default));
+            Assert.False(await selectionRepository.HasReceiptAsync(companyB, selectionEvent, default));
+            Assert.Empty(await selectionRepository.ListAsync(companyB, selectionApplication.VacancyId, null, 0, default));
+            Assert.Equal(0, persistedSelection.Applicant.Vacancy.Remaining);
+            assessment = await db.CandidateAssessments.SingleAsync(item => item.Id == assessment.Id);
+            verification = await db.CandidateVerifications.SingleAsync(item => item.Id == verification.Id);
+            selectionApplication = await db.JobApplications.SingleAsync(item => item.Id == selectionApplication.Id);
             var evaluator = Guid.NewGuid();
             assessment.RecordResult(evaluator, Guid.NewGuid(), 80, "Satisfactory test result.", now.AddHours(1));
             var verifier = Guid.NewGuid();
@@ -93,9 +138,12 @@ public sealed class RecruitmentSettingsSqlServerTests
             var settings = work.ServiceProvider.GetRequiredService<RecruitmentSettingsService>();
             var original = Assert.Single(await settings.ListPipelinesAsync(default));
             var reversed = original.StageIds.Reverse().ToArray();
+            Assert.True(original.RequiresFinalSelectionApproval);
             var input = new PipelineInput(original.Code, original.Name, null, true, reversed, original.RowVersion);
             var changed = await settings.SavePipelineAsync(original.Id, input, default);
             Assert.Equal(reversed, Assert.Single(await settings.ListPipelinesAsync(default)).StageIds);
+            Assert.False(changed.RequiresFinalSelectionApproval);
+            Assert.True(selectionApplication.SelectionApprovalRequired);
             Assert.False(original.RowVersion.SequenceEqual(changed.RowVersion));
             await Assert.ThrowsAsync<InvalidOperationException>(() => settings.SavePipelineAsync(original.Id, input, default));
 
@@ -123,7 +171,8 @@ public sealed class RecruitmentSettingsSqlServerTests
     }
 
     private static JobApplication CreateApplication(RecruitmentDbContext db, Guid company,
-        RecruitmentPipeline pipeline, RecruitmentReference[] references, string stageCode, DateOnly today, DateTime now)
+        RecruitmentPipeline pipeline, RecruitmentReference[] references, string stageCode, DateOnly today, DateTime now,
+        bool includeSelected = false)
     {
         var stage = references.Single(item => item.Kind == ReferenceKind.Stage && item.Code == stageCode);
         var request = new ManpowerRequest(company, Guid.NewGuid(), now);
@@ -146,8 +195,13 @@ public sealed class RecruitmentSettingsSqlServerTests
             null, null, null, null));
         candidate.SetConsent(true, false);
         db.Candidates.Add(candidate);
-        var application = new JobApplication(candidate, vacancy, pipeline,
-            [new(stage.Id, stage.Code, stage.Name, 1)], Guid.NewGuid(), today, now);
+        var stages = new List<ApplicationStage> { new(stage.Id, stage.Code, stage.Name, 1) };
+        if (includeSelected)
+        {
+            var selected = references.Single(item => item.Kind == ReferenceKind.Stage && item.Code == "SELECTED");
+            stages.Add(new(selected.Id, selected.Code, selected.Name, 2));
+        }
+        var application = new JobApplication(candidate, vacancy, pipeline, stages.ToArray(), Guid.NewGuid(), today, now);
         db.JobApplications.Add(application);
         return application;
     }

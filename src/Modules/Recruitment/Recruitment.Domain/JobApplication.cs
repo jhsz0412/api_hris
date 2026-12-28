@@ -26,6 +26,7 @@ public sealed class JobApplication
         PostingId = posting?.Id;
         PipelineId = pipeline.Id;
         PipelineRevision = pipeline.Revision;
+        SelectionApprovalRequired = pipeline.RequiresFinalSelectionApproval;
         PipelineSnapshotJson = JsonSerializer.Serialize(stages, Json);
         if (screeningTemplate is not null)
             ScreeningTemplateJson = JsonSerializer.Serialize(screeningTemplate, Json);
@@ -45,6 +46,7 @@ public sealed class JobApplication
     public Guid? PostingId { get; private set; }
     public Guid PipelineId { get; private set; }
     public int PipelineRevision { get; private set; }
+    public bool SelectionApprovalRequired { get; private set; }
     public Guid CurrentStageId { get; private set; }
     public Guid? RecruiterEmployeeId { get; private set; }
     public DateTime? StageEnteredAtUtc { get; private set; }
@@ -84,6 +86,17 @@ public sealed class JobApplication
         if (!CanAdvance() || NextStage()?.StageId != destination)
             throw new InvalidOperationException("This application can only move to its next configured stage after any required screening. Selection, offers and hiring use their own workflows.");
         CurrentStageId = destination;
+        StageEnteredAtUtc = now;
+    }
+
+    public bool CanSelect() => IsActive && NextStage() is { Code: "SELECTED" };
+
+    public void Select(DateTime now)
+    {
+        var selected = NextStage();
+        if (!CanSelect() || selected is null)
+            throw new InvalidOperationException("Final selection requires an active application immediately before its configured Selected stage.");
+        CurrentStageId = selected.StageId;
         StageEnteredAtUtc = now;
     }
 

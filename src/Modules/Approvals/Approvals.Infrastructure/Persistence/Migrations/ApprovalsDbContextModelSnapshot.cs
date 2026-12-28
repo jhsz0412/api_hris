@@ -139,6 +139,15 @@ namespace Approvals.Infrastructure.Persistence.Migrations
                             IsEnabled = true,
                             Name = "Manpower Request",
                             OwningModule = "Recruitment"
+                        },
+                        new
+                        {
+                            Id = new Guid("a6300077-3285-49aa-a524-1d7c3427320a"),
+                            Code = "FINAL_CANDIDATE_SELECTION",
+                            IsConsumerAvailable = false,
+                            IsEnabled = true,
+                            Name = "Final Candidate Selection",
+                            OwningModule = "Recruitment"
                         });
                 });
 

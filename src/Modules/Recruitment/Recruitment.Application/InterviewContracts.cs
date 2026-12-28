@@ -49,6 +49,8 @@ public interface IInterviewRepository
     Task<InterviewScorecardTemplate?> TemplateAsync(Guid company, Guid id, bool track, CancellationToken ct);
     Task<InterviewEvaluation?> EvaluationAsync(Guid company, Guid interview, Guid evaluator, bool track, CancellationToken ct);
     Task<InterviewEvaluation[]> EvaluationsAsync(Guid company, Guid interview, CancellationToken ct);
+    Task<InterviewSelectionEvaluation[]> SelectionEvaluationsAsync(Guid company, Guid[] applicationIds, CancellationToken ct);
+    Task<InterviewSelectionRow[]> SelectionInterviewsAsync(Guid company, Guid[] applicationIds, CancellationToken ct);
     Task<InterviewHistory[]> HistoryAsync(Guid company, Guid interview, CancellationToken ct);
     Task<Guid[]> ParticipantsAsync(Guid company, Guid interview, CancellationToken ct);
     Task<bool> HasRoundAsync(Guid company, Guid application, int round, CancellationToken ct);

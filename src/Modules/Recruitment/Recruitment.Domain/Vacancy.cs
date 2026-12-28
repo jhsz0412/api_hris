@@ -56,6 +56,12 @@ public sealed class Vacancy
 
     public int Remaining => Headcount - ReservedHeadcount - HiredHeadcount;
 
+    public void ReserveHeadcount()
+    {
+        if (Remaining <= 0) throw new InvalidOperationException("No approved vacancy headcount remains for this selection.");
+        ReservedHeadcount++;
+    }
+
     public void Configure(VacancyContent content)
     {
         if (Status is VacancyStatus.Cancelled or VacancyStatus.Filled)

@@ -28,6 +28,11 @@ internal sealed class RecruitmentAssessmentRepository(RecruitmentDbContext db, R
         return rows.Select(row => new CandidateAssessmentRow(row.Assessment, row.Application, row.Candidate, row.Vacancy)).ToArray();
     }
 
+    public Task<CandidateAssessment[]> AssessmentsForApplicationsAsync(Guid company, Guid[] applicationIds, CancellationToken ct) =>
+        applicationIds.Length == 0 ? Task.FromResult(Array.Empty<CandidateAssessment>()) :
+            db.CandidateAssessments.AsNoTracking().Where(item => item.CompanyId == company &&
+                applicationIds.Contains(item.ApplicationId)).OrderBy(item => item.CreatedAtUtc).ThenBy(item => item.Id).ToArrayAsync(ct);
+
     public async Task<CandidateAssessmentRow?> AssessmentDetailAsync(Guid company, Guid id, CancellationToken ct)
     {
         var row = await (from assessment in db.CandidateAssessments.AsNoTracking()
@@ -75,6 +80,11 @@ internal sealed class RecruitmentAssessmentRepository(RecruitmentDbContext db, R
             .ToArrayAsync(ct);
         return rows.Select(row => new CandidateVerificationRow(row.Verification, row.Application, row.Candidate, row.Vacancy)).ToArray();
     }
+
+    public Task<CandidateVerification[]> VerificationsForApplicationsAsync(Guid company, Guid[] applicationIds, CancellationToken ct) =>
+        applicationIds.Length == 0 ? Task.FromResult(Array.Empty<CandidateVerification>()) :
+            db.CandidateVerifications.AsNoTracking().Where(item => item.CompanyId == company &&
+                applicationIds.Contains(item.ApplicationId)).OrderBy(item => item.CreatedAtUtc).ThenBy(item => item.Id).ToArrayAsync(ct);
 
     public async Task<CandidateVerificationRow?> VerificationDetailAsync(Guid company, Guid id, CancellationToken ct)
     {

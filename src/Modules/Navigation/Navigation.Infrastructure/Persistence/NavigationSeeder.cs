@@ -65,6 +65,7 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid RecruitmentMyInterviewsId = new("9f1a0a10-0244-4a01-8a01-000000000244");
     public static readonly Guid RecruitmentAssessmentsId = new("9f1a0a10-0245-4a01-8a01-000000000245");
     public static readonly Guid RecruitmentVerificationsId = new("9f1a0a10-0246-4a01-8a01-000000000246");
+    public static readonly Guid RecruitmentSelectionsId = new("9f1a0a10-0247-4a01-8a01-000000000247");
     public static readonly Guid OrganizationGroupId = new("9f1a0a10-0301-4a01-8a01-000000000301");
     public static readonly Guid ApprovalManagementGroupId = new("9f1a0a10-0302-4a01-8a01-000000000302");
     public static readonly Guid LeaveManagementGroupId = new("9f1a0a10-0303-4a01-8a01-000000000303");
@@ -252,6 +253,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Track consented candidate verification requirements.", workspace.Id, recruitmentGroup.Id,
             "ShieldCheck", "/recruitment/verifications", null, MenuType.InternalLink, 48, true, true, true, false, false,
             ["recruitment.verifications.read"]);
+        EnsureItem(RecruitmentSelectionsId, "recruitment.selections", "Final Selection",
+            "Compare candidate evidence and submit human hiring recommendations.", workspace.Id, recruitmentGroup.Id,
+            "Award", "/recruitment/selections", null, MenuType.InternalLink, 49, true, true, true, false, false,
+            ["recruitment.selections.read"]);
         EnsureItem(RecruitmentCandidatesId, "recruitment.candidates", "Candidates",
             "Manage candidate profiles, their applications and duplicate review.", workspace.Id, recruitmentGroup.Id,
             "Users", "/recruitment/candidates", null, MenuType.InternalLink, 50, true, true, true, false, false,

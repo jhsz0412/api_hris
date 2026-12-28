@@ -59,9 +59,11 @@ public sealed class RecruitmentPipeline(Guid companyId, string code) : Recruitme
 {
     public const string DefaultCode = "STANDARD";
     public int Revision { get; private set; }
+    public bool RequiresFinalSelectionApproval { get; private set; }
     public List<RecruitmentPipelineStage> Stages { get; } = [];
 
-    public void Configure(string? name, string? description, bool active, IReadOnlyList<RecruitmentReference> stages)
+    public void Configure(string? name, string? description, bool active, IReadOnlyList<RecruitmentReference> stages,
+        bool requiresFinalSelectionApproval = false)
     {
         if (stages.Count is < 1 or > 40 || stages.Select(stage => stage.Id).Distinct().Count() != stages.Count)
             throw new ArgumentException("Choose 1 to 40 different stages.");
@@ -77,6 +79,7 @@ public sealed class RecruitmentPipeline(Guid companyId, string code) : Recruitme
             if (existing.TryGetValue(id, out var link)) link.Position = index + 1;
             else Stages.Add(new RecruitmentPipelineStage(CompanyId, Id, id, index + 1));
         }
+        RequiresFinalSelectionApproval = requiresFinalSelectionApproval;
         Revision++;
     }
 }
