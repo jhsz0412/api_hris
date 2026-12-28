@@ -10,11 +10,11 @@ Both repositories started clean on `dev` and matched `origin/dev`. Backend basel
 | Identity and Navigation | Use the API company context, authenticated session, company-scoped grants, Identity permission registry and Navigation seeder. Resolve internal applicants from their current company employment. Employee account provisioning stays an authorized Identity action. |
 | Approvals | Use `IApprovalConsumerService`, registered source adapters and `IApprovalOutcomeHandler`. Commit source intent before submission, keep the submission key stable across retries and apply terminal outcomes with an idempotent receipt. Approval outcomes are Approved, Rejected and Cancelled. A return for corrections needs its own Recruitment action and cycle rules. |
 | Personnel Management | Use the contracts and movement application layer and company employment directory. An accepted offer can feed an authorized contract draft. Contract approval, signing and activation remain Personnel operations. Internal moves stay in the movement workflow. |
-| Employee Files and Employee 201 | Use Organization document types, restrictions, private storage and review/verification conventions. Ownership stays with the candidate before conversion. The existing employee document operation takes an uploaded stream. Add an authorized, idempotent import or reference operation before conversion can reuse file bytes and carry verification provenance. Employee 201 discovers the resulting authorized Employee Files records. |
+| Employee Files and Employee 201 | Candidate file ownership stays in Recruitment. After conversion, Employee Files exposes authorized, read-only source references; it does not duplicate document records or bytes. Employee 201 continues to discover the resulting authorized Employee Files records. |
 | Attachment storage and audit | Reuse `IFileStorage`, `DocumentFileValidation`, scanning hooks and private storage settings, as the Personnel adapter does. Keep Recruitment attachment metadata and audit ownership in its own schema. Resolve access before reading storage. Use existing EF audit/concurrency and API error conventions. |
 | Notifications | The Notifications projects are scaffolds. Plan for manual communications with templates and accurate status until a delivery integration exists. |
 
-Hiring must resolve an existing person and company employment before any create, because a candidate email or name alone is insufficient proof of identity. Preserve explicit candidate-to-employment linkage and stable conversion IDs. Review ambiguous matches, resolve existing internal employment through Personnel, and coordinate the Organization create/import and Recruitment headcount update with recoverable receipts. Candidate, offer and evaluation records remain Recruitment-owned with separate access rules from Employee 201.
+Hiring must resolve an existing person and company employment before any create, because a candidate email or name alone is insufficient proof of identity. Preserve explicit candidate-to-employment linkage and stable conversion IDs. Review ambiguous matches, resolve existing internal employment through Personnel, and keep employee creation in Organization. Candidate, offer and evaluation records remain Recruitment-owned with separate access rules from Employee 201.
 
 ## Progress
 
@@ -35,7 +35,7 @@ Hiring must resolve an existing person and company employment before any create,
 | 12 | `2ae5142` | `b6cbfa9` | Complete: external pre-employment document intake |
 | 13 | `76cc091` | `fb34212` | Complete: explicit HRIS employment link and reserved headcount transfer |
 | 14 | `eeac0d6` | `5f5f081` | Complete: authorized Employee Files source references without content duplication |
-| 15 | Pending | Pending | Connected Personnel contract/onboarding workflow |
+| 15 | Docs only | `d5305ef` | Complete: connected Personnel contract/onboarding workflow |
 
 ## Phase 1 — Company settings
 
@@ -163,7 +163,7 @@ Phase 12 commits: backend `2ae5142`; frontend `b6cbfa9`.
 
 An accepted offer can complete hiring only from the application's snapshotted Pre-employment stage with its vacancy reservation intact. The recruiter selects an eligible employment from the current company's Organization directory, confirms the identity match with a reason, and links the candidate to that exact HRIS employment. Matching never uses candidate email or name. The endpoint requires both Recruitment offer-management and `employees.read` permission. Candidate, application, offer, vacancy counts, audit history, and external access-grant revocation commit in one Recruitment transaction; a retry for the same completed employment is idempotent. Completing the final reserved slot marks the vacancy Filled. Internal applicants are directed to Personnel's movement workflow. Recruitment does not create employee records; if a new employment is needed, it must first be established through Organization.
 
-Candidate Files remain Recruitment-owned in this phase and are not copied into Employee Files. A governed Employee Files source-reference flow and the remaining onboarding integration are still pending in Phase 14–15.
+Candidate Files remain Recruitment-owned in this phase and are not copied into Employee Files. The authorized Employee Files source-reference flow is completed in Phase 14; the Personnel contract draft handoff is completed in Phase 15.
 
 Verification: API build passed with zero warnings; four focused hiring domain tests passed; the Recruitment SQL Server integration test passed; frontend production build and targeted ESLint passed.
 
@@ -172,3 +172,11 @@ Verification: API build passed with zero warnings; four focused hiring domain te
 After conversion, the employee's Employee Files workspace can discover the original candidate files as Recruitment-owned source references. The authenticated endpoint returns only files attached to the candidate linked to that company employment after a completed hire, including files retained through an explicitly merged candidate alias. Listing and download require Recruitment candidate-read plus Organization employee-read and Employee Files-read permissions; Organization applies the employee/document scope checks and access audit. Download also records Recruitment access history. File bytes and metadata remain in Recruitment storage; the feature creates no duplicate Employee Files document or version and exposes no write operations.
 
 Verification: API build passed; four focused hiring domain tests and the Recruitment SQL Server integration test passed, including company isolation and merged-candidate source files; frontend production build and targeted ESLint passed.
+
+## Phase 15 — Personnel contract handoff
+
+After a completed hire, users with `personnel.contracts.manage` can continue from the accepted offer into the existing company-scoped Personnel contract form. The handoff pre-fills the already-linked HRIS employment, offer start date, assignment, job title, visible offer terms, and offer-number provenance. It passes those values in router state rather than URL query parameters. Personnel still validates the current employment and assignment, owns contract creation, and controls approval, signature, and activation. No contract is created until an authorized user saves the draft; Recruitment adds no duplicate contract, employee, or document workflow. Internal applicants continue through Personnel movement management.
+
+The handoff binds its company context, rejects malformed or cross-company references, and does not render a draft form while Personnel permission is unresolved or absent. References no longer available from current Personnel options are cleared and called out for correction. The existing Personnel API remains the authorization and validation boundary.
+
+Verification: the Personnel contract UI test covers field prefill, no automatic save, and denial without contract-management permission. Frontend production build and targeted ESLint passed.
