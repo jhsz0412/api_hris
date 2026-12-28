@@ -12,6 +12,8 @@ Manpower requests use the company’s active department and position assignments
 
 Approved manpower requests are the requisitions for Recruitment vacancies. A requisition can allocate its approved slots across vacancies, and each vacancy can have several internal or external posting channels.
 
+Recruitment candidates and vacancy applications are separate records. Candidate profiles support company-scoped duplicate review, consent, talent categories, confidential notes and private document access.
+
 [First-time setup](#first-time-setup) · [Configuration](#configuration) · [Verification](#verification) · [Deployment](#deployment) · [Architecture](#architecture) · [API reference](#api-reference) · [Troubleshooting](#troubleshooting)
 
 ## Run an initialized checkout

@@ -112,6 +112,7 @@ public sealed class CompanyAccess(CurrentAccess current) : ICompanyContext
         // Only explicit group oversight expands into the known system read/write permission sets.
         var oversight = AdministrationService.InitialPermissions.Where(code =>
             !code.StartsWith("recruitment.compensation.", StringComparison.Ordinal) &&
+            !code.StartsWith("recruitment.candidate-notes.", StringComparison.Ordinal) &&
             (current.GroupRead && (code.EndsWith(".read", StringComparison.Ordinal) || code == "employees.private") ||
              current.GroupWrite && code.EndsWith(".manage", StringComparison.Ordinal)));
         current.Grants = [.. current.Grants, .. selected.SelectMany(company => oversight.Select(code => new Grant(code, ScopeType.Organization, null)

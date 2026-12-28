@@ -24,7 +24,9 @@ public sealed class RecruitmentSeeder(RecruitmentDbContext db)
         (ReferenceKind.AssessmentType, "TECHNICAL", "Technical examination"), (ReferenceKind.AssessmentType, "SKILLS", "Skills assessment"),
         (ReferenceKind.AssessmentType, "PRACTICAL", "Practical examination"), (ReferenceKind.AssessmentType, "WRITTEN", "Written assessment"),
         (ReferenceKind.OfferDeclineReason, "ANOTHER_OFFER", "Accepted another offer"),
-        (ReferenceKind.OfferDeclineReason, "TERMS", "Employment terms"), (ReferenceKind.OfferDeclineReason, "OTHER", "Other")
+        (ReferenceKind.OfferDeclineReason, "TERMS", "Employment terms"), (ReferenceKind.OfferDeclineReason, "OTHER", "Other"),
+        (ReferenceKind.TalentPoolCategory, "GENERAL", "General talent pool"),
+        (ReferenceKind.TalentPoolCategory, "SPECIALIST", "Specialist talent pool")
     ];
 
     public async Task SeedAsync(IEnumerable<Guid> companyIds, CancellationToken ct = default)

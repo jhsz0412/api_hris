@@ -23,8 +23,9 @@ Hiring must resolve an existing person and company employment before any create,
 | 0 | `708032e` | Existing scaffold inspected | Architecture and Git baselines verified |
 | 1 | `baf3475` | `8047f8e` | Company references, pipeline configuration, permissions, menu and schema |
 | 2 | `46fade4` | `8d96361` | Request drafts, approval and return, company queue, compensation permissions, attachment access |
-| 3 | Commit introducing vacancies | `00f8f28` | Approved demand, vacancy allocation and posting channels |
-| 4–15 | Pending | Pending | Start with company-scoped candidates and talent pool |
+| 3 | `54718e3` | `00f8f28` | Approved demand, vacancy allocation and posting channels |
+| 4 | Commit introducing the candidate registry | `93a12f4` | Candidate profiles, applications, duplicate review, consent and talent pool |
+| 5–15 | Pending | Pending | Start with published careers and online intake |
 
 ## Phase 1 — Company settings
 
@@ -57,3 +58,15 @@ Independent internal or external channel records reuse vacancy content and dates
 Vacancies and postings have separate company-wide read and manage grants under `recruitment.vacancies.*` and `recruitment.postings.*`. A company compensation manager must authorize compensation visibility. The range comes from the approved requisition and stays protected by the separate compensation grant in staff previews. No public salary or vacancy endpoint ships in this phase.
 
 Phase 3 passed eight targeted integration tests, three Navigation API tests, and the frontend build, feature lint and module registration test. The additive `AddVacanciesAndPostings` SQL and EF snapshot were verified. The SQL Server test checks concurrent allocation, replay, company isolation, publishing and compensation visibility.
+
+## Phase 4 — Candidates and talent pool
+
+Recruitment owns candidate profiles and job applications. One candidate can have several applications, with one active application per vacancy. Staff registration captures the vacancy pipeline revision and ordered stage snapshot at application time. Internal profiles reference the company employment and display its Organization name. Recruitment stores external contact and professional information once per candidate. Candidate files use the existing private storage, validation and scanning hook. A checksum prevents repeated uploads within the candidate profile, including profiles already linked in a merge.
+
+Candidate search and duplicate proposals are company scoped. Normalized email or phone is a lead for review. Only a user with the separate merge grant can reconcile candidates, with a reason and concurrency checks on both profiles. A merge preserves the source profile and file origin, links both histories, moves current application ownership and retains the original candidate ID on each application. Active application collisions and legal holds block the merge.
+
+The Talent Pool is a consented view of the candidate registry with company categories, availability and tags. Recording consent and changing retention or legal holds require `recruitment.candidates.privacy`. The privacy notice version and reason remain in history. Candidate notes allow an explicit confidential classification with separate read and manage grants. General company oversight does not imply those note grants. Archive retains data and files. No automatic disposal runs. Companies should confirm their lawful basis, retention periods and privacy notice before serving real applicants.
+
+`AddCandidatesAndApplications` adds candidate and application tables, company keys and a unique active application index, and extends the reference kind constraint for talent pool categories. Nine targeted integration tests, three Navigation API tests, the API build, frontend build, feature lint and module registration test passed. The candidate SQL test covers contact matching, company isolation, explicit merge, document and application origins, consent, confidentiality and legal hold.
+
+The generated idempotent migration SQL and EF model snapshot were verified against the additive schema changes. No candidate disposal or production data changes were run.

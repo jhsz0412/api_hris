@@ -19,6 +19,8 @@ public static class DependencyInjection
         services.AddScoped<ManpowerService>();
         services.AddScoped<IVacancyRepository, VacancyRepository>();
         services.AddScoped<VacancyService>();
+        services.AddScoped<ICandidateRepository, CandidateRepository>();
+        services.AddScoped<CandidateService>();
         services.AddScoped<ManpowerApprovalAttempt>();
         services.AddScoped<ManpowerApprovalProcessor>();
         services.AddScoped<IApprovalSubmissionSource, ManpowerApprovalSource>();

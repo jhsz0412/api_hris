@@ -18,6 +18,11 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
     public DbSet<Vacancy> Vacancies => Set<Vacancy>();
     public DbSet<JobPosting> JobPostings => Set<JobPosting>();
     public DbSet<VacancyHistory> VacancyHistories => Set<VacancyHistory>();
+    public DbSet<Candidate> Candidates => Set<Candidate>();
+    public DbSet<CandidateNote> CandidateNotes => Set<CandidateNote>();
+    public DbSet<CandidateEvent> CandidateEvents => Set<CandidateEvent>();
+    public DbSet<CandidateFile> CandidateFiles => Set<CandidateFile>();
+    public DbSet<JobApplication> JobApplications => Set<JobApplication>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -32,7 +37,7 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
             ConfigureSetting(reference);
             reference.ToTable("References", table =>
             {
-                table.HasCheckConstraint("CK_References_Kind", "[Kind] BETWEEN 1 AND 9");
+                table.HasCheckConstraint("CK_References_Kind", "[Kind] BETWEEN 1 AND 10");
                 table.HasCheckConstraint("CK_References_SortOrder", "[SortOrder] BETWEEN 0 AND 9999");
             });
             reference.HasIndex(x => new { x.CompanyId, x.Kind, x.Code }).IsUnique();
@@ -101,6 +106,7 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
         VacancyModel.Configure(builder);
+        CandidateModel.Configure(builder);
     }
 
     private static void ConfigureSetting<T>(EntityTypeBuilder<T> builder) where T : RecruitmentSetting
@@ -114,7 +120,8 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
 
     public override Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
-        if (ChangeTracker.Entries().Any(x => (x.Entity is ManpowerHistory or ManpowerOutcomeReceipt or VacancyHistory or AuditEntry) &&
+        if (ChangeTracker.Entries().Any(x => (x.Entity is ManpowerHistory or ManpowerOutcomeReceipt or VacancyHistory or
+                CandidateEvent or CandidateNote or CandidateFile or AuditEntry) &&
             x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Recruitment history and approval receipts are append only.");
         return base.SaveChangesAsync(ct);

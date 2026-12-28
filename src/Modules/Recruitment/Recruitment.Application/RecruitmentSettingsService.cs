@@ -15,6 +15,12 @@ public static class RecruitmentPermissions
     public const string VacanciesManage = "recruitment.vacancies.manage";
     public const string PostingsRead = "recruitment.postings.read";
     public const string PostingsManage = "recruitment.postings.manage";
+    public const string CandidatesRead = "recruitment.candidates.read";
+    public const string CandidatesManage = "recruitment.candidates.manage";
+    public const string CandidatesMerge = "recruitment.candidates.merge";
+    public const string CandidatePrivacy = "recruitment.candidates.privacy";
+    public const string CandidateNotesRead = "recruitment.candidate-notes.read";
+    public const string CandidateNotesManage = "recruitment.candidate-notes.manage";
 }
 
 public record RecruitmentActor(Guid CompanyId, Guid UserId, Guid? EmployeeId);
