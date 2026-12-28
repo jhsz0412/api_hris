@@ -798,6 +798,13 @@ namespace Organization.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("UploadedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("VerificationStatus")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)")
+                        .HasDefaultValue("Verified");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DocumentTypeId");
@@ -910,6 +917,48 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("EmployeeDocumentTypes", "Organization");
+                });
+
+            modelBuilder.Entity("Organization.Domain.Entities.EmployeeDocumentVerificationHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "DocumentId");
+
+                    b.HasIndex("DocumentId", "OccurredAtUtc");
+
+                    b.ToTable("EmployeeDocumentVerificationHistories", "Organization");
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeDocumentVersion", b =>
@@ -2305,6 +2354,22 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Organization.Domain.Entities.EmployeeDocumentVerificationHistory", b =>
+                {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Organization.Domain.Entities.EmployeeDocument", null)
+                        .WithMany("VerificationHistory")
+                        .HasForeignKey("CompanyId", "DocumentId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeDocumentVersion", b =>
                 {
                     b.HasOne("Organization.Domain.Entities.Company", null)
@@ -2596,6 +2661,8 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeDocument", b =>
                 {
+                    b.Navigation("VerificationHistory");
+
                     b.Navigation("Versions");
                 });
 #pragma warning restore 612, 618

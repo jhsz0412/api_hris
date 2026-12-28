@@ -3,6 +3,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
 using Identity.Application.DTOs;
+using Identity.Domain.Entities;
 using Identity.Infrastructure.Persistence;
 using Identity.Infrastructure.Security;
 using Microsoft.AspNetCore.Hosting;
@@ -86,6 +87,32 @@ public sealed class EmployeeDocumentApiTests : WebApplicationFactory<Program>
         });
         response.EnsureSuccessStatusCode();
         return (await response.Content.ReadFromJsonAsync<EmployeeResponse>())!;
+    }
+
+    private async Task<UserResponse> CreateUserAsync(HttpClient admin, string username, Guid employeeId)
+    {
+        var response = await admin.PostAsJsonAsync("/api/users", new { username, password, employeeId });
+        response.EnsureSuccessStatusCode();
+        return (await response.Content.ReadFromJsonAsync<UserResponse>())!;
+    }
+
+    private static async Task<RoleResponse> CreateRoleAsync(HttpClient admin, string name, params Guid[] permissionIds)
+    {
+        var create = await admin.PostAsJsonAsync("/api/roles", new { name });
+        create.EnsureSuccessStatusCode();
+        var role = (await create.Content.ReadFromJsonAsync<RoleResponse>())!;
+        var permissions = await admin.PutAsJsonAsync($"/api/roles/{role.Id}/permissions",
+            new { ids = permissionIds, rowVersion = role.RowVersion });
+        permissions.EnsureSuccessStatusCode();
+        return role;
+    }
+
+    private static async Task AssignRoleAsync(HttpClient admin, UserResponse user, Guid roleId)
+    {
+        var response = await admin.PutAsJsonAsync($"/api/users/{user.Id}/roles",
+            new { assignments = new[] { new { roleId, scopes = new[] { new { scopeType = ScopeType.Organization } } } },
+                rowVersion = user.RowVersion });
+        response.EnsureSuccessStatusCode();
     }
 
     private static byte[] Pdf(string marker) =>
@@ -235,6 +262,99 @@ public sealed class EmployeeDocumentApiTests : WebApplicationFactory<Program>
             Assert.Equal(Encoding.ASCII.GetString(Pdf("v2")), await retainedContent.Content.ReadAsStringAsync());
             var retainedList = await admin.GetFromJsonAsync<EmployeeDocumentResponse[]>(baseUrl);
             Assert.Single(retainedList!);
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(storagePath)) Directory.Delete(storagePath, true);
+            }
+            catch
+            {
+                // Temp cleanup is best-effort on locked files.
+            }
+        }
+    }
+
+    [Fact]
+    public async Task VerificationRequiresIndependentAuthorizedReviewerAndPreservesCorrectionHistory()
+    {
+        try
+        {
+            using var admin = await StartAsync();
+            var employee = await CreateEmployeeAsync(admin, "DOC-VERIFY-API-01", OrganizationSeeder.HrDepartmentId);
+            var baseUrl = $"/api/organization/employees/{employee.Id}/documents";
+            var upload = await admin.PostAsync(baseUrl,
+                Form(Pdf("verify-v1"), "verification.pdf", "application/pdf",
+                    OrganizationSeeder.PersonalDataSheetTypeId));
+            upload.EnsureSuccessStatusCode();
+            var submitted = (await upload.Content.ReadFromJsonAsync<EmployeeDocumentResponse>())!;
+            Assert.Equal("Pending", submitted.VerificationStatus);
+            Assert.Equal("Submitted", Assert.Single(submitted.VerificationHistory).Action);
+
+            var selfReview = await admin.PostAsJsonAsync($"{baseUrl}/{submitted.Id}/verification",
+                new { decision = "Verified", rowVersion = submitted.RowVersion });
+            Assert.Equal(HttpStatusCode.Forbidden, selfReview.StatusCode);
+
+            var permissions = (await admin.GetFromJsonAsync<PermissionResponse[]>("/api/permissions"))!;
+            var role = await CreateRoleAsync(admin, "DocumentVerifier",
+                permissions.Single(p => p.Code == "employees.read").Id,
+                permissions.Single(p => p.Code == "employees.documents.read").Id,
+                permissions.Single(p => p.Code == "employees.documents.verify").Id);
+            var subjectUser = await CreateUserAsync(admin, "document.subject", employee.Id);
+            await AssignRoleAsync(admin, subjectUser, role.Id);
+            using var subjectClient = CreateBrowserClient();
+            await LoginAsync(subjectClient, "document.subject", password);
+            Assert.Equal(HttpStatusCode.Forbidden, (await subjectClient.PostAsJsonAsync(
+                $"{baseUrl}/{submitted.Id}/verification",
+                new { decision = "Verified", rowVersion = submitted.RowVersion })).StatusCode);
+
+            var reviewerEmployee = await CreateEmployeeAsync(admin, "DOC-VERIFY-API-02",
+                OrganizationSeeder.HrDepartmentId);
+            var reviewerUser = await CreateUserAsync(admin, "document.verifier", reviewerEmployee.Id);
+            await AssignRoleAsync(admin, reviewerUser, role.Id);
+            using var reviewer = CreateBrowserClient();
+            await LoginAsync(reviewer, "document.verifier", password);
+
+            var missingReason = await reviewer.PostAsJsonAsync($"{baseUrl}/{submitted.Id}/verification",
+                new { decision = "NeedsCorrection", reason = " ", rowVersion = submitted.RowVersion });
+            Assert.Equal(HttpStatusCode.BadRequest, missingReason.StatusCode);
+            var correction = await reviewer.PostAsJsonAsync($"{baseUrl}/{submitted.Id}/verification",
+                new { decision = "NeedsCorrection", reason = "Upload a readable copy.", rowVersion = submitted.RowVersion });
+            correction.EnsureSuccessStatusCode();
+            var returned = (await correction.Content.ReadFromJsonAsync<EmployeeDocumentResponse>())!;
+            Assert.Equal("NeedsCorrection", returned.VerificationStatus);
+            Assert.Equal("Upload a readable copy.", returned.VerificationHistory.Last().Reason);
+
+            var replacement = await admin.PostAsync($"{baseUrl}/{submitted.Id}/replace",
+                Form(Pdf("verify-v2"), "verification-v2.pdf", "application/pdf", null, null, returned.RowVersion));
+            replacement.EnsureSuccessStatusCode();
+            var resubmitted = (await replacement.Content.ReadFromJsonAsync<EmployeeDocumentResponse>())!;
+            Assert.Equal("Pending", resubmitted.VerificationStatus);
+            Assert.Equal("Resubmitted", resubmitted.VerificationHistory.Last().Action);
+
+            var verify = await reviewer.PostAsJsonAsync($"{baseUrl}/{submitted.Id}/verification",
+                new { decision = "Verified", rowVersion = resubmitted.RowVersion });
+            verify.EnsureSuccessStatusCode();
+            var verified = (await verify.Content.ReadFromJsonAsync<EmployeeDocumentResponse>())!;
+            Assert.Equal("Verified", verified.VerificationStatus);
+            Assert.Equal(4, verified.VerificationHistory.Length);
+            var repeated = await reviewer.PostAsJsonAsync($"{baseUrl}/{submitted.Id}/verification",
+                new { decision = "Verified", rowVersion = resubmitted.RowVersion });
+            Assert.Equal(HttpStatusCode.Conflict, repeated.StatusCode);
+
+            var readOnlyRole = await CreateRoleAsync(admin, "DocumentReadOnly",
+                permissions.Single(p => p.Code == "employees.read").Id,
+                permissions.Single(p => p.Code == "employees.documents.read").Id);
+            var readOnlyUser = await CreateUserAsync(admin, "document.readonly", reviewerEmployee.Id);
+            await AssignRoleAsync(admin, readOnlyUser, readOnlyRole.Id);
+            using var noVerify = CreateBrowserClient();
+            await LoginAsync(noVerify, "document.readonly", password);
+            var readerView = (await noVerify.GetFromJsonAsync<EmployeeDocumentResponse[]>(baseUrl))!;
+            Assert.All(readerView.Single().VerificationHistory, entry => Assert.Null(entry.Reason));
+            Assert.Equal(HttpStatusCode.Forbidden, (await noVerify.PostAsJsonAsync(
+                $"{baseUrl}/{submitted.Id}/verification",
+                new { decision = "Verified", rowVersion = verified.RowVersion })).StatusCode);
         }
         finally
         {

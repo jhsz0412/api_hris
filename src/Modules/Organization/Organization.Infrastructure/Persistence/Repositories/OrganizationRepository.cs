@@ -488,6 +488,7 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
                 var presentTypeIds = await db.EmployeeDocuments.AsNoTracking()
                     .Where(d => d.EmployeeId == employeeId
                         && d.Status == EmployeeDocumentStatus.Active
+                        && d.VerificationStatus == EmployeeDocumentVerificationStatus.Verified
                         && (!d.ExpirationDate.HasValue || d.ExpirationDate.Value >= today))
                     .Select(d => d.DocumentTypeId)
                     .Distinct()

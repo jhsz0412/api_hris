@@ -69,6 +69,7 @@ internal static class TokenAccess
         foreach (var code in access.Grants.Where(g =>
                          g.Permission is "identity.users.read" or "employees.read" or "employees.private" or
                              "employees.history.read" or "employees.documents.read" or "employees.identifiers.read" or
+                             "employees.documents.verify" or
                              ApprovalPermissions.InboxRead or ApprovalPermissions.Decide or
                              TimekeepingPermissions.AttendanceRead
                              ? access.HasPermissionForEverySelectedCompany(g.Permission)

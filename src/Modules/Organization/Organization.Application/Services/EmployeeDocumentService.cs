@@ -117,9 +117,10 @@ public sealed class EmployeeDocumentService(
         await LoadVisibleEmployeeAsync(employeeId, ct);
         var list = await documents.ReadEmployeeDocumentsAsync(employeeId, ct);
         var today = Today();
+        var includeVerificationReasons = await HasVerificationAccessAsync(employeeId, ct);
         return list.OrderByDescending(d => d.UploadedAtUtc)
             .ThenBy(d => d.OriginalFileName, StringComparer.OrdinalIgnoreCase)
-            .Select(d => EmployeeDocumentResponse.From(d, today)).ToArray();
+            .Select(d => EmployeeDocumentResponse.From(d, today, includeVerificationReasons)).ToArray();
     }
 
     public async Task<EmployeeDocumentResponse> GetAsync(Guid employeeId, Guid documentId, CancellationToken ct)
@@ -127,7 +128,8 @@ public sealed class EmployeeDocumentService(
         await LoadVisibleEmployeeAsync(employeeId, ct);
         var document = await documents.ReadDocumentAsync(employeeId, documentId, ct)
             ?? throw new KeyNotFoundException();
-        return EmployeeDocumentResponse.From(document, Today());
+        var includeVerificationReasons = await HasVerificationAccessAsync(employeeId, ct);
+        return EmployeeDocumentResponse.From(document, Today(), includeVerificationReasons);
     }
 
     public async Task<EmployeeDocumentResponse> UploadAsync(Guid employeeId, EmployeeDocumentFileInput file,
@@ -173,6 +175,7 @@ public sealed class EmployeeDocumentService(
                     Remarks = remarks,
                     Status = EmployeeDocumentStatus.Active
                 };
+                document.SubmitForVerification();
                 document.Validate();
                 var version = new EmployeeDocumentVersion
                 {
@@ -188,8 +191,18 @@ public sealed class EmployeeDocumentService(
                     ContentSha256 = validated.ContentSha256
                 };
                 version.Validate();
+                var submitted = new EmployeeDocumentVerificationHistory
+                {
+                    DocumentId = documentId,
+                    Status = EmployeeDocumentVerificationStatus.Pending,
+                    Action = EmployeeDocumentVerificationAction.Submitted,
+                    ActorUserId = actorId,
+                    OccurredAtUtc = now
+                };
+                submitted.Validate();
                 documents.AddDocument(document);
                 documents.AddDocumentVersion(version);
+                documents.AddVerificationHistory(submitted);
                 return document;
             }, ct);
         }
@@ -254,7 +267,17 @@ public sealed class EmployeeDocumentService(
                 version.Validate();
                 document.Replace(validated.FileName, storageKey, validated.ContentType, validated.Content.Length,
                     expirationDate, actorId, now, issueDate, issuingAuthority, remarks);
+                var resubmitted = new EmployeeDocumentVerificationHistory
+                {
+                    DocumentId = documentId,
+                    Status = EmployeeDocumentVerificationStatus.Pending,
+                    Action = EmployeeDocumentVerificationAction.Resubmitted,
+                    ActorUserId = actorId,
+                    OccurredAtUtc = now
+                };
+                resubmitted.Validate();
                 documents.AddDocumentVersion(version);
+                documents.AddVerificationHistory(resubmitted);
                 return document;
             }, ct);
         }
@@ -310,6 +333,52 @@ public sealed class EmployeeDocumentService(
         return await GetAsync(employeeId, documentId, ct);
     }
 
+    public async Task<EmployeeDocumentResponse> ReviewAsync(Guid employeeId, Guid documentId,
+        EmployeeDocumentVerificationRequest request, Guid? actor, CancellationToken ct)
+    {
+        if (!await organization.IsInScopeAsync(employeeId, ReadScope("employees.read"), ct))
+            throw new KeyNotFoundException();
+        await organization.GetScopedAsync(employeeId, ReadScope("employees.documents.verify"), ct);
+        var actorId = RequireActor(actor);
+        if (!Enum.TryParse<EmployeeDocumentVerificationStatus>(request.Decision?.Trim(), true, out var status) ||
+            !Enum.IsDefined(status) || status == EmployeeDocumentVerificationStatus.Pending ||
+            int.TryParse(request.Decision, out _))
+            throw new ArgumentException("Decision must be Verified, Rejected or NeedsCorrection.");
+        var action = status switch
+        {
+            EmployeeDocumentVerificationStatus.Verified => EmployeeDocumentVerificationAction.Verified,
+            EmployeeDocumentVerificationStatus.Rejected => EmployeeDocumentVerificationAction.Rejected,
+            EmployeeDocumentVerificationStatus.NeedsCorrection => EmployeeDocumentVerificationAction.CorrectionRequested,
+            _ => throw new ArgumentException("Document verification decision is not valid.")
+        };
+        var history = new EmployeeDocumentVerificationHistory
+        {
+            DocumentId = documentId,
+            Status = status,
+            Action = action,
+            Reason = request.Reason,
+            ActorUserId = actorId,
+            OccurredAtUtc = DateTime.UtcNow
+        };
+        history.Validate();
+        await documents.WriteAsync(async () =>
+        {
+            var document = await documents.FindDocumentForUpdateAsync(employeeId, documentId, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(document.RowVersion, request.RowVersion);
+            if (document.Status != EmployeeDocumentStatus.Active)
+                throw new InvalidOperationException("Archived documents cannot be reviewed.");
+            if (document.VerificationStatus != EmployeeDocumentVerificationStatus.Pending)
+                throw new InvalidOperationException("Only pending documents can be reviewed.");
+            if (document.UploadedByUserId == actorId || scopeResolver?.CallerEmployeeId == employeeId)
+                throw new UnauthorizedAccessException("An employee or document uploader cannot verify their own submission.");
+            document.SetVerificationStatus(status);
+            documents.AddVerificationHistory(history);
+            return document;
+        }, ct);
+        return await GetAsync(employeeId, documentId, ct);
+    }
+
     public async Task ArchiveAsync(Guid employeeId, Guid documentId, byte[]? rowVersion, Guid? actor,
         CancellationToken ct)
     {
@@ -338,6 +407,9 @@ public sealed class EmployeeDocumentService(
             throw new KeyNotFoundException();
         await organization.GetScopedAsync(employeeId, ReadScope("employees.documents.read"), ct);
     }
+
+    private Task<bool> HasVerificationAccessAsync(Guid employeeId, CancellationToken ct) =>
+        organization.IsInScopeAsync(employeeId, ReadScope("employees.documents.verify"), ct);
 
     private async Task LoadWritableEmployeeAsync(Guid employeeId, CancellationToken ct)
     {

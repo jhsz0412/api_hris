@@ -6,6 +6,8 @@ namespace HrisSys.Api.Integrations;
 
 public sealed class EmployeeReadScopeResolver(CurrentAccess access) : IEmployeeReadScopeResolver
 {
+    public Guid? CallerEmployeeId => access.EmployeeId;
+
     public EmployeeReadScope Resolve(string permission = "employees.read")
     {
         if (access.HasGlobal(permission)) return EmployeeReadScope.Global;

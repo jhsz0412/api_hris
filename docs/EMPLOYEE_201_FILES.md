@@ -25,6 +25,9 @@ The existing Employee Profile route remains the Employee 201 workspace. Its Docu
 - Employee Files captures issue date, issuing authority and remarks. When an issue date and configured validity period are present, the server calculates expiration unless an explicit expiration date is supplied.
 - New file versions store a SHA-256 checksum. A matching active or archived version for the same employee and document type triggers an explicit confirmation before another copy can be created; intentional separate records and versions remain supported.
 - `AddEmployeeDocumentMetadata` and `AddEmployeeDocumentVersionChecksum` are additive migrations. Existing metadata stays null, and physical files are not scanned or moved to backfill checksums.
+- New submissions and replacement versions enter `Pending` verification. Authorized reviewers can mark them `Verified`, `Rejected` or `NeedsCorrection`; rejection/correction requires a reason, and a replacement records a resubmission while preserving prior decisions.
+- Verification uses the existing document workflow, `employees.documents.verify`, company/employee scope checks, uploader and subject self-review checks, row-version concurrency, and an append-only decision history. Only users with verification scope receive decision reasons; general document readers see statuses and history events without the reasons.
+- Existing document rows retain the database default `Verified`. The additive `AddEmployeeDocumentVerification` migration adds that status and a company-owned history table; it does not change existing files or identifiers. Verification is document compliance review, not a separate centralized approval workflow.
 - No production database was modified. Generate and review the Organization migration SQL and apply it through the normal DatabaseSetup process during a planned deployment.
 
 ## Data reconciliation
@@ -34,8 +37,8 @@ No record or file was merged, moved or removed. A reliable duplicate scan requir
 ## Remaining limitations
 
 - Document types support a required flag, and the existing completeness query reports missing configured types, but requirements are not targeted by department, position, employment type or status; there are no grace periods or exemptions.
-- Validity periods are stored as policy configuration but cannot yet calculate expiration because document issue dates are not captured. Company-local renewal reminders are also not configured.
-- Document confidentiality classification and stricter read permissions for medical and government documents are not implemented. Verification and correction/resubmission workflows are also not implemented.
+- Document requirements are not targeted by department, position, employment type or status; there are no grace periods or exemptions. Company-local renewal reminders are not configured.
+- Document confidentiality classification and stricter read permissions for medical and government documents are not implemented.
 - Legacy file versions have no checksum until they are replaced; no automatic cross-record merges or historical-file deduplication was attempted.
 - Expiration warnings use the existing fixed 30-day UTC calculation; company-local reminder policies and renewal notifications are not configured.
 - Employee-scoped self-service document access and uploads are not implemented.

@@ -6,6 +6,23 @@ public enum EmployeeDocumentStatus
     Archived = 2
 }
 
+public enum EmployeeDocumentVerificationStatus
+{
+    Pending = 1,
+    Verified = 2,
+    Rejected = 3,
+    NeedsCorrection = 4
+}
+
+public enum EmployeeDocumentVerificationAction
+{
+    Submitted = 1,
+    Verified = 2,
+    Rejected = 3,
+    CorrectionRequested = 4,
+    Resubmitted = 5
+}
+
 public static class EmployeeDocumentRules
 {
     public const int ExpiringSoonDays = 30;
@@ -111,6 +128,8 @@ public sealed class EmployeeDocument : ICompanyOwned
     public string? IssuingAuthority { get; set; }
     public DateOnly? ExpirationDate { get; set; }
     public string? Remarks { get; set; }
+    public EmployeeDocumentVerificationStatus VerificationStatus { get; private set; } =
+        EmployeeDocumentVerificationStatus.Verified;
     public EmployeeDocumentStatus Status { get; set; } = EmployeeDocumentStatus.Active;
     public DateTime CreatedAtUtc { get; private set; }
     public Guid? CreatedByUserId { get; private set; }
@@ -118,6 +137,7 @@ public sealed class EmployeeDocument : ICompanyOwned
     public Guid? UpdatedByUserId { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
     public List<EmployeeDocumentVersion> Versions { get; } = [];
+    public List<EmployeeDocumentVerificationHistory> VerificationHistory { get; } = [];
 
     public void Validate()
     {
@@ -143,6 +163,8 @@ public sealed class EmployeeDocument : ICompanyOwned
         if (IssueDate.HasValue && ExpirationDate.HasValue && ExpirationDate.Value < IssueDate.Value)
             throw new ArgumentException("Expiration date cannot be before the issue date.");
         if (!Enum.IsDefined(Status)) throw new ArgumentException("Document status is not valid.");
+        if (!Enum.IsDefined(VerificationStatus))
+            throw new ArgumentException("Document verification status is not valid.");
     }
 
     public void Replace(string originalFileName, string storageKey, string contentType, long fileSize,
@@ -161,6 +183,7 @@ public sealed class EmployeeDocument : ICompanyOwned
         ExpirationDate = expirationDate;
         Remarks = NormalizeText(remarks) ?? Remarks;
         Status = EmployeeDocumentStatus.Active;
+        VerificationStatus = EmployeeDocumentVerificationStatus.Pending;
         Validate();
     }
 
@@ -182,11 +205,49 @@ public sealed class EmployeeDocument : ICompanyOwned
     private static string? NormalizeText(string? value) =>
         string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
+    public void SetVerificationStatus(EmployeeDocumentVerificationStatus status)
+    {
+        if (!Enum.IsDefined(status) || status == EmployeeDocumentVerificationStatus.Pending)
+            throw new ArgumentException("Document verification decision is not valid.");
+        VerificationStatus = status;
+        Validate();
+    }
+
+    public void SubmitForVerification() =>
+        VerificationStatus = EmployeeDocumentVerificationStatus.Pending;
+
     public void SetStatus(EmployeeDocumentStatus status, Guid actorUserId, DateTime now)
     {
         if (!Enum.IsDefined(status)) throw new ArgumentException("Document status is not valid.");
         Status = status;
         Validate();
+    }
+
+}
+
+public sealed class EmployeeDocumentVerificationHistory : ICompanyOwned
+{
+    public Guid CompanyId { get; set; }
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public Guid DocumentId { get; set; }
+    public EmployeeDocumentVerificationStatus Status { get; set; }
+    public EmployeeDocumentVerificationAction Action { get; set; }
+    public string? Reason { get; set; }
+    public Guid ActorUserId { get; set; }
+    public DateTime OccurredAtUtc { get; set; }
+
+    public void Validate()
+    {
+        if (DocumentId == Guid.Empty) throw new ArgumentException("Document is required for verification history.");
+        if (!Enum.IsDefined(Status)) throw new ArgumentException("Document verification status is not valid.");
+        if (!Enum.IsDefined(Action)) throw new ArgumentException("Document verification action is not valid.");
+        if (ActorUserId == Guid.Empty) throw new ArgumentException("Verification actor is required.");
+        if (OccurredAtUtc == default) throw new ArgumentException("Verification timestamp is required.");
+        Reason = string.IsNullOrWhiteSpace(Reason) ? null : Reason.Trim();
+        if (Reason is { Length: > 1000 }) throw new ArgumentException("Verification reason must be at most 1000 characters.");
+        if ((Status is EmployeeDocumentVerificationStatus.Rejected or EmployeeDocumentVerificationStatus.NeedsCorrection) &&
+            string.IsNullOrWhiteSpace(Reason))
+            throw new ArgumentException("A reason is required for rejection or correction.");
     }
 }
 

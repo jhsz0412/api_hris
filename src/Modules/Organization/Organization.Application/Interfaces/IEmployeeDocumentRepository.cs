@@ -19,6 +19,7 @@ public interface IEmployeeDocumentRepository
     Task<EmployeeDocument?> FindDocumentForUpdateAsync(Guid employeeId, Guid documentId, CancellationToken ct);
     Task<bool> HasFileHashAsync(Guid employeeId, Guid documentTypeId, string contentSha256,
         Guid? excludeDocumentId, CancellationToken ct);
+    void AddVerificationHistory(EmployeeDocumentVerificationHistory history);
     void AddDocument(EmployeeDocument document);
     void AddDocumentVersion(EmployeeDocumentVersion version);
     Task<T> WriteAsync<T>(Func<Task<T>> change, CancellationToken ct);

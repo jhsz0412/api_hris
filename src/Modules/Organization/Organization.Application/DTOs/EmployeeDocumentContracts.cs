@@ -69,6 +69,13 @@ public sealed class EmployeeDocumentUpdateRequest
 
 public sealed record EmployeeDocumentStatusRequest([Required] string Status, [Required] byte[] RowVersion);
 
+public sealed class EmployeeDocumentVerificationRequest
+{
+    [Required, MaxLength(30)] public string Decision { get; init; } = string.Empty;
+    [MaxLength(1000)] public string? Reason { get; init; }
+    [Required] public byte[]? RowVersion { get; init; }
+}
+
 public sealed class EmployeeDocumentDeleteRequest
 {
     public byte[]? RowVersion { get; init; }
@@ -83,6 +90,13 @@ public sealed record EmployeeDocumentVersionResponse(
     Guid UploadedByUserId,
     DateTime UploadedAtUtc,
     DateTime CreatedAtUtc);
+
+public sealed record EmployeeDocumentVerificationHistoryResponse(
+    string Status,
+    string Action,
+    string? Reason,
+    Guid ActorUserId,
+    DateTime OccurredAtUtc);
 
 public sealed record EmployeeDocumentResponse(
     Guid Id,
@@ -99,6 +113,8 @@ public sealed record EmployeeDocumentResponse(
     string? IssuingAuthority,
     DateOnly? ExpirationDate,
     string? Remarks,
+    string VerificationStatus,
+    EmployeeDocumentVerificationHistoryResponse[] VerificationHistory,
     string Status,
     bool IsExpired,
     bool IsExpiringSoon,
@@ -109,7 +125,8 @@ public sealed record EmployeeDocumentResponse(
     DateTime? UpdatedAtUtc,
     byte[] RowVersion)
 {
-    public static EmployeeDocumentResponse From(EmployeeDocument document, DateOnly today) => new(
+    public static EmployeeDocumentResponse From(EmployeeDocument document, DateOnly today,
+        bool includeVerificationReasons = false) => new(
         document.Id,
         document.EmployeeId,
         document.DocumentTypeId,
@@ -124,6 +141,11 @@ public sealed record EmployeeDocumentResponse(
         document.IssuingAuthority,
         document.ExpirationDate,
         document.Remarks,
+        document.VerificationStatus.ToString(),
+        document.VerificationHistory.OrderBy(h => h.OccurredAtUtc)
+            .ThenBy(h => h.Id)
+            .Select(h => new EmployeeDocumentVerificationHistoryResponse(h.Status.ToString(), h.Action.ToString(),
+                includeVerificationReasons ? h.Reason : null, h.ActorUserId, h.OccurredAtUtc)).ToArray(),
         document.Status.ToString(),
         EmployeeDocumentRules.IsExpired(document.ExpirationDate, today),
         EmployeeDocumentRules.IsExpiringSoon(document.ExpirationDate, today),

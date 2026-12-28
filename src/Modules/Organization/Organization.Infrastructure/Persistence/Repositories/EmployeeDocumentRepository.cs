@@ -73,6 +73,7 @@ public sealed class EmployeeDocumentRepository(OrganizationDbContext db) : IEmpl
         db.EmployeeDocuments.AsNoTracking()
             .Include(d => d.DocumentType)
             .Include(d => d.Versions)
+            .Include(d => d.VerificationHistory)
             .Where(d => d.EmployeeId == employeeId)
             .ToListAsync(ct);
 
@@ -80,12 +81,14 @@ public sealed class EmployeeDocumentRepository(OrganizationDbContext db) : IEmpl
         db.EmployeeDocuments.AsNoTracking()
             .Include(d => d.DocumentType)
             .Include(d => d.Versions)
+            .Include(d => d.VerificationHistory)
             .SingleOrDefaultAsync(d => d.EmployeeId == employeeId && d.Id == documentId, ct);
 
     public Task<EmployeeDocument?> FindDocumentForUpdateAsync(Guid employeeId, Guid documentId, CancellationToken ct) =>
         db.EmployeeDocuments
             .Include(d => d.DocumentType)
             .Include(d => d.Versions)
+            .Include(d => d.VerificationHistory)
             .SingleOrDefaultAsync(d => d.EmployeeId == employeeId && d.Id == documentId, ct);
 
     public Task<bool> HasFileHashAsync(Guid employeeId, Guid documentTypeId, string contentSha256,
@@ -99,6 +102,8 @@ public sealed class EmployeeDocumentRepository(OrganizationDbContext db) : IEmpl
     public void AddDocument(EmployeeDocument document) => db.EmployeeDocuments.Add(document);
 
     public void AddDocumentVersion(EmployeeDocumentVersion version) => db.EmployeeDocumentVersions.Add(version);
+    public void AddVerificationHistory(EmployeeDocumentVerificationHistory history) =>
+        db.EmployeeDocumentVerificationHistories.Add(history);
 
     public async Task<T> WriteAsync<T>(Func<Task<T>> change, CancellationToken ct)
     {

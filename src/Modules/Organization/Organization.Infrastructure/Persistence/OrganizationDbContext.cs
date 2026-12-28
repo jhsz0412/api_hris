@@ -31,6 +31,8 @@ public sealed partial class OrganizationDbContext(DbContextOptions<OrganizationD
     public DbSet<EmployeeDocumentType> EmployeeDocumentTypes => Set<EmployeeDocumentType>();
     public DbSet<EmployeeDocument> EmployeeDocuments => Set<EmployeeDocument>();
     public DbSet<EmployeeDocumentVersion> EmployeeDocumentVersions => Set<EmployeeDocumentVersion>();
+    public DbSet<EmployeeDocumentVerificationHistory> EmployeeDocumentVerificationHistories =>
+        Set<EmployeeDocumentVerificationHistory>();
     public DbSet<Department> Departments => Set<Department>();
     public DbSet<Position> Positions => Set<Position>();
     public DbSet<DepartmentPosition> DepartmentPositions => Set<DepartmentPosition>();

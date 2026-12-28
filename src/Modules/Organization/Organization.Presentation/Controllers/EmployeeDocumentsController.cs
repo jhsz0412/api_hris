@@ -55,6 +55,13 @@ public sealed class EmployeeDocumentsController(EmployeeDocumentService service)
         EmployeeDocumentStatusRequest request, CancellationToken ct) =>
         service.SetStatusAsync(employeeId, documentId, request.Status, request.RowVersion, ActorId(), ct);
 
+    [HttpPost("{documentId:guid}/verification")]
+    [Authorize(Policy = "permission:employees.documents.read")]
+    [Authorize(Policy = "permission:employees.documents.verify")]
+    public Task<EmployeeDocumentResponse> Review(Guid employeeId, Guid documentId,
+        EmployeeDocumentVerificationRequest request, CancellationToken ct) =>
+        service.ReviewAsync(employeeId, documentId, request, ActorId(), ct);
+
     [HttpDelete("{documentId:guid}"), Authorize(Policy = "permission:employees.documents.manage")]
     public async Task<IActionResult> ArchiveLegacyDelete(Guid employeeId, Guid documentId,
         [FromBody] EmployeeDocumentDeleteRequest request, CancellationToken ct)

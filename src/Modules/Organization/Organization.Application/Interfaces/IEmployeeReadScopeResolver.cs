@@ -15,5 +15,6 @@ public sealed record EmployeeReadScope(
 
 public interface IEmployeeReadScopeResolver
 {
+    Guid? CallerEmployeeId => null;
     EmployeeReadScope Resolve(string permission = "employees.read");
 }
