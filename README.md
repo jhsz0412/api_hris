@@ -6,6 +6,8 @@ Employee 201 and Employee Files are part of Organization. The existing profile w
 
 See [Recruitment Management](docs/RECRUITMENT_MANAGEMENT.md) for the ATS implementation status and its integration boundaries.
 
+DatabaseSetup initializes the Recruitment schema and adds missing company reference values and the standard pipeline. It also registers the Recruitment Settings menu and grants the system administrator the registered settings permissions.
+
 [First-time setup](#first-time-setup) · [Configuration](#configuration) · [Verification](#verification) · [Deployment](#deployment) · [Architecture](#architecture) · [API reference](#api-reference) · [Troubleshooting](#troubleshooting)
 
 ## Run an initialized checkout

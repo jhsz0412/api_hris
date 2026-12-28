@@ -25,7 +25,9 @@ public sealed class NavigationSqlServerTests
             await new NavigationSeeder(db).SeedAsync();
             await new NavigationSeeder(db).SeedAsync();
             Assert.Equal(2, await db.MenuSections.CountAsync());
-            Assert.Equal(51, await db.MenuItems.CountAsync());
+            Assert.Equal(53, await db.MenuItems.CountAsync());
+            Assert.Equal(NavigationSeeder.RecruitmentGroupId,
+                (await db.MenuItems.SingleAsync(item => item.Id == NavigationSeeder.RecruitmentSettingsId)).ParentMenuItemId);
 
             var first = MenuSection.Create("concurrent", "First", null, 90, true, null, DateTime.UtcNow);
             db.MenuSections.Add(first);

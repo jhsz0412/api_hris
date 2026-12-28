@@ -113,9 +113,9 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var adminWorkspace = adminTree.Single(s => s.Code == "workspace");
         Assert.Equal(new[]
         {
-            "dashboard", "organization", "personnel", "employee-relations", "approvals", "leave", "scheduling", "navigation"
+            "dashboard", "organization", "personnel", "employee-relations", "recruitment", "approvals", "leave", "scheduling", "navigation"
         }, adminWorkspace.Items.Select(i => i.Code));
-        Assert.Equal(new[] { "Organization", "Personnel Management", "Employee Relations", "Approval Management", "Leave Management", "Workshift & Schedules", "Navigation" },
+        Assert.Equal(new[] { "Organization", "Personnel Management", "Employee Relations", "Recruitment Management", "Approval Management", "Leave Management", "Workshift & Schedules", "Navigation" },
             adminWorkspace.Items.Skip(1).Select(i => i.Label));
         Assert.Equal(new[] { "organization.departments", "organization.positions", "organization.employees",
             "organization.employment-classifications", "organization.companies" },
@@ -126,6 +126,8 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
             adminWorkspace.Items.Single(i => i.Code == "employee-relations").Children.Select(i => i.Code));
         Assert.Equal(new[] { "approvals.inbox", "approvals.workflows" },
             adminWorkspace.Items.Single(i => i.Code == "approvals").Children.Select(i => i.Code));
+        var recruitmentSettings = Assert.Single(adminWorkspace.Items.Single(i => i.Code == "recruitment").Children);
+        Assert.Equal("/recruitment/settings", recruitmentSettings.Route);
         Assert.Equal(new[] { "leave.policies", "leave.balances.admin", "leave.administration", "leave.balances",
             "leave.applications" },
             adminWorkspace.Items.Single(i => i.Code == "leave").Children.Select(i => i.Code));
@@ -188,7 +190,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var seededSections = (await admin.GetFromJsonAsync<MenuSectionResponse[]>("/api/navigation/sections"))!;
         Assert.Equal(2, seededSections.Length);
         var seededItems = (await admin.GetFromJsonAsync<MenuItemResponse[]>("/api/navigation/items"))!;
-        Assert.Equal(51, seededItems.Length);
+        Assert.Equal(53, seededItems.Length);
         var initialAudit = await admin.GetFromJsonAsync<NavigationPageResult<NavigationAuditLogResponse>>(
             "/api/navigation/audit");
         Assert.Equal(0, initialAudit!.Total);

@@ -9,6 +9,8 @@
     <ProjectReference Include="../Modules/PersonnelManagement/PersonnelManagement.Presentation/PersonnelManagement.Presentation.csproj" />
     <ProjectReference Include="../Modules/EmployeeRelations/EmployeeRelations.Infrastructure/EmployeeRelations.Infrastructure.csproj" />
     <ProjectReference Include="../Modules/EmployeeRelations/EmployeeRelations.Presentation/EmployeeRelations.Presentation.csproj" />
+    <ProjectReference Include="../Modules/Recruitment/Recruitment.Infrastructure/Recruitment.Infrastructure.csproj" />
+    <ProjectReference Include="../Modules/Recruitment/Recruitment.Presentation/Recruitment.Presentation.csproj" />
     <ProjectReference Include="../Modules/Timekeeping/Timekeeping.Infrastructure/Timekeeping.Infrastructure.csproj" />
     <ProjectReference Include="../Modules/Timekeeping/Timekeeping.Presentation/Timekeeping.Presentation.csproj" />
     <ProjectReference Include="../Modules/Scheduling/Scheduling.Infrastructure/Scheduling.Infrastructure.csproj" />

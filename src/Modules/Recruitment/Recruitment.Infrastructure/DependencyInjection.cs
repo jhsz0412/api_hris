@@ -1,0 +1,18 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Recruitment.Application;
+using Recruitment.Infrastructure.Persistence;
+
+namespace Recruitment.Infrastructure;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddRecruitmentInfrastructure(this IServiceCollection services, IConfiguration config)
+    {
+        services.AddDbContext<RecruitmentDbContext>(options => options.UseSqlServer(config.GetConnectionString("HrisSys")));
+        services.AddScoped<IRecruitmentSettingsRepository, RecruitmentSettingsRepository>();
+        services.AddScoped<RecruitmentSettingsService>();
+        return services;
+    }
+}

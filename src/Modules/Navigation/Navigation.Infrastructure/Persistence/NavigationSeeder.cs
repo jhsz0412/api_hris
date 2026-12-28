@@ -51,6 +51,7 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid EmployeeRelationsActionsId = new("9f1a0a10-0230-4a01-8a01-000000000230");
     public static readonly Guid EmployeeRelationsOverviewId = new("9f1a0a10-0231-4a01-8a01-000000000231");
     public static readonly Guid EmployeeRelationsCaseHistoryId = new("9f1a0a10-0232-4a01-8a01-000000000232");
+    public static readonly Guid RecruitmentSettingsId = new("9f1a0a10-0233-4a01-8a01-000000000233");
     public static readonly Guid OrganizationGroupId = new("9f1a0a10-0301-4a01-8a01-000000000301");
     public static readonly Guid ApprovalManagementGroupId = new("9f1a0a10-0302-4a01-8a01-000000000302");
     public static readonly Guid LeaveManagementGroupId = new("9f1a0a10-0303-4a01-8a01-000000000303");
@@ -58,6 +59,7 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid NavigationGroupId = new("9f1a0a10-0305-4a01-8a01-000000000305");
     public static readonly Guid PersonnelManagementGroupId = new("9f1a0a10-0306-4a01-8a01-000000000306");
     public static readonly Guid EmployeeRelationsGroupId = new("9f1a0a10-0307-4a01-8a01-000000000307");
+    public static readonly Guid RecruitmentGroupId = new("9f1a0a10-0308-4a01-8a01-000000000308");
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
@@ -194,6 +196,13 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         var employeeRelationsGroup = EnsureItem(EmployeeRelationsGroupId, "employee-relations", "Employee Relations",
             "Incident reports, disciplinary cases and employee relations configuration.", workspace.Id, null,
             "Scale", null, null, MenuType.Group, 26, true, true, false, false, false, []);
+        var recruitmentGroup = EnsureItem(RecruitmentGroupId, "recruitment", "Recruitment Management",
+            "Company recruitment operations and settings.", workspace.Id, null,
+            "Users", null, null, MenuType.Group, 27, true, true, false, false, false, []);
+        EnsureItem(RecruitmentSettingsId, "recruitment.settings", "Recruitment Settings",
+            "Configure recruitment reference values and pipelines.", workspace.Id, recruitmentGroup.Id,
+            "Settings", "/recruitment/settings", null, MenuType.InternalLink, 100, true, true, true, false, false,
+            ["recruitment.settings.read"]);
         EnsureItem(EmployeeRelationsReferenceDataId, "employee-relations.references", "Reference Data",
             "Configure Employee Relations incident, violation, severity, action and closure reference values.",
             workspace.Id, employeeRelationsGroup.Id, "Tags", "/employee-relations/reference-data", null,

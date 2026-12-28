@@ -20,5 +20,16 @@ Hiring must resolve an existing person and company employment before any create,
 
 | Phase | Backend | Frontend | Status |
 | --- | --- | --- | --- |
-| 0 | Commit introducing this assessment | Existing scaffold inspected | Architecture and Git baselines verified |
-| 1–15 | Pending | Pending | Start with company settings and pipelines, then add lifecycle features in order |
+| 0 | `708032e` | Existing scaffold inspected | Architecture and Git baselines verified |
+| 1 | Commit introducing the foundation | `8047f8e` | Company references, pipeline configuration, permissions, menu and schema |
+| 2–15 | Pending | Pending | Start with manpower requests and centralized approval integration |
+
+## Phase 1 — Company settings
+
+DatabaseSetup creates the `recruitment` schema through `RecruitmentDbContext` and seeds nine categories for existing companies. It fills in missing stable codes and the `STANDARD` pipeline while preserving edits and inactive rows. Rerun setup to seed defaults for a newly created company. The standard pipeline follows Applied through Hired. Rejection, withdrawal and offer decline reasons are separate reference types for future terminal outcomes.
+
+The API uses a single selected company. `recruitment.settings.read` allows lists and `recruitment.settings.manage` allows writes, with a company-wide grant and an authorized write company. Settings are available at `/api/recruitment/settings/references/{kind}` and `/api/recruitment/settings/pipelines`. Writes use POST for creation and PUT with the record ID and row version for updates. Codes are normalized and immutable. SQL Server enforces company-specific code uniqueness and same-company pipeline relationships. The service checks distinct stages, active status and ordering in one transaction. Changes write identifiers and field names to the existing audit mechanism.
+
+Each pipeline edit increments its revision. The vacancy/application phases will use this revision to snapshot stage configuration at application creation. The Phase 1 migration is additive and includes only the `recruitment` schema. Its idempotent SQL and model snapshot were checked. Tests used an isolated LocalDB database.
+
+Phase 1 checks passed for the API and DatabaseSetup builds, seven Recruitment and Navigation integration tests, three Navigation API tests, two architecture tests, and the frontend build, feature lint and module registration test.

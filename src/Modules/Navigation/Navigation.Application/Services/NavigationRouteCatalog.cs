@@ -39,6 +39,7 @@ public static class NavigationRouteCatalog
         "/personnel/contract-types",
         "/personnel/movement-types",
         "/employee-relations/reference-data",
+        "/recruitment/settings",
         "/employee-relations/code-of-conduct",
         "/employee-relations/incidents",
         "/employee-relations/cases",
