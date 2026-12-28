@@ -205,11 +205,21 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CreatedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<Guid?>("DepartmentId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<DateOnly?>("EndDate")
                         .HasColumnType("date");
+
+                    b.Property<bool>("IsPrimary")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("JobTitle")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
 
                     b.Property<string>("NormalizedContractNumber")
                         .IsRequired()
@@ -220,11 +230,21 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("nvarchar(1000)");
 
+                    b.Property<Guid?>("PositionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("PreviousContractId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateOnly?>("ProbationEndDate")
                         .HasColumnType("date");
 
                     b.Property<DateOnly?>("ProbationStartDate")
                         .HasColumnType("date");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -232,11 +252,18 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<DateOnly?>("SignedDate")
+                        .HasColumnType("date");
+
                     b.Property<DateOnly>("StartDate")
                         .HasColumnType("date");
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
+
+                    b.Property<string>("Terms")
+                        .HasMaxLength(10000)
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
@@ -244,16 +271,27 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("UpdatedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CompanyId", "ContractTypeId");
+
+                    b.HasIndex("CompanyId", "DepartmentId");
 
                     b.HasIndex("CompanyId", "EmployeeId");
 
                     b.HasIndex("CompanyId", "NormalizedContractNumber")
                         .IsUnique();
 
+                    b.HasIndex("CompanyId", "PositionId");
+
+                    b.HasIndex("CompanyId", "PreviousContractId");
+
                     b.HasIndex("CompanyId", "Status");
+
+                    b.HasIndex("CompanyId", "EmployeeId", "IsPrimary", "StartDate", "EndDate");
 
                     b.ToTable("EmploymentContracts", "PersonnelManagement", t =>
                         {
@@ -261,6 +299,88 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_EmploymentContracts_Dates", "([EndDate] IS NULL OR [EndDate] >= [StartDate]) AND (([ProbationStartDate] IS NULL AND [ProbationEndDate] IS NULL) OR ([ProbationStartDate] IS NOT NULL AND [ProbationEndDate] IS NOT NULL AND [ProbationStartDate] >= [StartDate] AND [ProbationEndDate] >= [ProbationStartDate] AND ([EndDate] IS NULL OR [ProbationEndDate] <= [EndDate])))");
                         });
+                });
+
+            modelBuilder.Entity("PersonnelManagement.Domain.EmploymentContractAttachment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContentType")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<Guid>("ContractId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("FileName")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("nvarchar(255)");
+
+                    b.Property<long>("FileSize")
+                        .HasColumnType("bigint");
+
+                    b.Property<bool>("IsRemoved")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("UploadedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UploadedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "ContractId");
+
+                    b.HasIndex("CompanyId", "StorageKey")
+                        .IsUnique();
+
+                    b.ToTable("EmploymentContractAttachments", "PersonnelManagement");
+                });
+
+            modelBuilder.Entity("PersonnelManagement.Domain.EmploymentContractVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ContractId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("RecordedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("RecordedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "ContractId", "Version")
+                        .IsUnique();
+
+                    b.ToTable("EmploymentContractVersions", "PersonnelManagement");
                 });
 
             modelBuilder.Entity("PersonnelManagement.Infrastructure.Persistence.PersonnelCompanyReference", b =>
@@ -277,6 +397,22 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("PersonnelManagement.Infrastructure.Persistence.PersonnelDepartmentReference", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.ToTable("Departments", "Organization", t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
+                });
+
             modelBuilder.Entity("PersonnelManagement.Infrastructure.Persistence.PersonnelEmployeeReference", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -288,6 +424,22 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
                     b.HasKey("CompanyId", "Id");
 
                     b.ToTable("Employees", "Organization", t =>
+                        {
+                            t.ExcludeFromMigrations();
+                        });
+                });
+
+            modelBuilder.Entity("PersonnelManagement.Infrastructure.Persistence.PersonnelPositionReference", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CompanyId", "Id");
+
+                    b.ToTable("Positions", "Organization", t =>
                         {
                             t.ExcludeFromMigrations();
                         });
@@ -326,9 +478,45 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
+                    b.HasOne("PersonnelManagement.Infrastructure.Persistence.PersonnelDepartmentReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "DepartmentId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
                     b.HasOne("PersonnelManagement.Infrastructure.Persistence.PersonnelEmployeeReference", null)
                         .WithMany()
                         .HasForeignKey("CompanyId", "EmployeeId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("PersonnelManagement.Infrastructure.Persistence.PersonnelPositionReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "PositionId")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("PersonnelManagement.Domain.EmploymentContract", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "PreviousContractId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("PersonnelManagement.Domain.EmploymentContractAttachment", b =>
+                {
+                    b.HasOne("PersonnelManagement.Domain.EmploymentContract", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ContractId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("PersonnelManagement.Domain.EmploymentContractVersion", b =>
+                {
+                    b.HasOne("PersonnelManagement.Domain.EmploymentContract", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ContractId")
+                        .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
                 });

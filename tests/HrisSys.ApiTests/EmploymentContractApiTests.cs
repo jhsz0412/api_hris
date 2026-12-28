@@ -1,4 +1,6 @@
 using System.Net;
+using System.Text;
+using Organization.Application.Interfaces;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Identity.Application.DTOs;
@@ -33,6 +35,8 @@ public sealed class EmploymentContractApiTests : WebApplicationFactory<Program>
         builder.UseSetting("Jwt:SecretKey", Guid.NewGuid().ToString());
         builder.ConfigureServices(services =>
         {
+            services.RemoveAll<IFileStorage>();
+            services.AddSingleton<IFileStorage, MemoryFiles>();
             services.RemoveAll<IDbContextOptionsConfiguration<OrganizationDbContext>>();
             services.AddDbContext<OrganizationDbContext>(o => o.UseInMemoryDatabase(database + "-organization"));
             services.RemoveAll<IDbContextOptionsConfiguration<IdentityDbContext>>();
@@ -165,7 +169,7 @@ public sealed class EmploymentContractApiTests : WebApplicationFactory<Program>
         var deleted = await client.DeleteAsync(
             Contracts + "/" + second.Id + "?rowVersion=" + Uri.EscapeDataString(Convert.ToBase64String(second.RowVersion)));
         Assert.Equal(HttpStatusCode.NoContent, deleted.StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(Contracts + "/" + second.Id)).StatusCode);
+        Assert.Equal("Cancelled", (await client.GetFromJsonAsync<EmploymentContractResponse>(Contracts + "/" + second.Id))!.Status);
 
         var locked = await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(Contracts,
             Input("HC-2027-003", employee, permanent.Id, Start, null, null, null, null)));
@@ -216,7 +220,7 @@ public sealed class EmploymentContractApiTests : WebApplicationFactory<Program>
 
         Select(client, Company.DefaultId);
         var own = (await client.GetFromJsonAsync<EmploymentContractResponse[]>(Contracts))!;
-        Assert.Equal(2, own.Length);
+        Assert.Equal(3, own.Length);
         Assert.Contains(own, item => item.Id == created.Id);
         Assert.DoesNotContain(own, item => item.Id == otherContract.Id);
         Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(Contracts + "/" + otherContract.Id)).StatusCode);
@@ -229,7 +233,7 @@ public sealed class EmploymentContractApiTests : WebApplicationFactory<Program>
             Assert.True(await db.AuditLogs.AnyAsync(log =>
                 log.Entity == "EmploymentContract" && log.Action == "Modified" && log.RecordKey == created.Id.ToString()));
             Assert.True(await db.AuditLogs.AnyAsync(log =>
-                log.Entity == "EmploymentContract" && log.Action == "Deleted" && log.RecordKey == second.Id.ToString()));
+                log.Entity == "EmploymentContract" && log.Action == "Modified" && log.RecordKey == second.Id.ToString()));
             Assert.True(await db.AuditLogs.AnyAsync(log =>
                 log.Entity == "EmploymentContract" && log.Action == "Modified" && log.RecordKey == locked.Id.ToString()));
             Assert.Equal(1, await db.EmploymentContracts.CountAsync(item => item.CompanyId == seed.OtherCompany));
@@ -270,6 +274,11 @@ public sealed class EmploymentContractApiTests : WebApplicationFactory<Program>
         Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync(Contracts)).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync(Contracts + "/options")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync(Contracts + "/" + draft.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync(Contracts + "/" + draft.Id + "/versions")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync(Contracts + "/" + draft.Id + "/attachments")).StatusCode);
+        using (var emptyUpload = new MultipartFormDataContent())
+            Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsync(Contracts + "/" + draft.Id + "/attachments", emptyUpload)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.DeleteAsync(Contracts + "/" + draft.Id + "/attachments/" + Guid.NewGuid())).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(Contracts,
             Input("HC-READER", employee, type, Start, null, null, null, null))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.PutAsJsonAsync(Contracts + "/" + draft.Id,
@@ -283,6 +292,9 @@ public sealed class EmploymentContractApiTests : WebApplicationFactory<Program>
         Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync(Contracts)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync(Contracts + "/options")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync(Contracts + "/" + draft.Id)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync(Contracts + "/" + draft.Id + "/versions")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync(Contracts + "/" + draft.Id + "/attachments")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await manager.GetAsync(Contracts + "/" + draft.Id + "/attachments/" + Guid.NewGuid() + "/download")).StatusCode);
         var managed = await ReadAsync<EmploymentContractResponse>(await manager.PostAsJsonAsync(Contracts,
             Input("HC-MANAGED", employee, type, Start, null, null, null, null)));
         var managedUpdate = await ReadAsync<EmploymentContractResponse>(await manager.PutAsJsonAsync(
@@ -303,11 +315,145 @@ public sealed class EmploymentContractApiTests : WebApplicationFactory<Program>
             Input("HC-OTHER-PERM", employee, type, Start, null, null, null, null))).StatusCode);
     }
 
+    [Fact]
+    public void ContractUpgradeIsAdditiveAndBackfillsHistoricalBaselineWithoutConnectingToDatabase()
+    {
+        using var db = new PersonnelManagementDbContext(new DbContextOptionsBuilder<PersonnelManagementDbContext>()
+            .UseSqlServer("Server=unused;Database=unused;Integrated Security=true;TrustServerCertificate=true").Options);
+        Assert.False(db.Database.HasPendingModelChanges());
+        var script = db.GetService<Microsoft.EntityFrameworkCore.Migrations.IMigrator>().GenerateScript(
+            "20261228075241_AddEmploymentContracts", "20261228084232_CompleteContractDrafts",
+            Microsoft.EntityFrameworkCore.Migrations.MigrationsSqlGenerationOptions.Idempotent);
+        Assert.Contains("INSERT INTO [PersonnelManagement].[EmploymentContractVersions]", script);
+        Assert.Contains("FOR JSON PATH, INCLUDE_NULL_VALUES, WITHOUT_ARRAY_WRAPPER", script);
+        Assert.Contains("[Version] int NOT NULL DEFAULT 1", script);
+        Assert.Contains("[IsPrimary] bit NOT NULL DEFAULT CAST(0 AS bit)", script);
+        Assert.Contains("REFERENCES [Organization].[Departments] ([CompanyId], [Id])", script);
+        Assert.Contains("REFERENCES [Organization].[Positions] ([CompanyId], [Id])", script);
+        Assert.DoesNotContain("DROP TABLE", script);
+        Assert.DoesNotContain("DELETE FROM", script);
+    }
+
+    [Fact]
+    public async Task PrimaryPeriodsReferencesFiltersAndConcurrentWritesAreEnforced()
+    {
+        var seed = await StartAsync();
+        using var client = seed.Admin;
+        var options = (await client.GetFromJsonAsync<EmploymentContractOptions>(Contracts + "/options"))!;
+        var input = Input("PRIMARY", OrganizationSeeder.DefaultEmployeeId, options.ContractTypes[0].Id,
+            Start, Start.AddMonths(6), null, null, null) with
+        {
+            IsPrimary = true, SignedDate = Start.AddDays(-1), DepartmentId = options.Departments[0].Id,
+            PositionId = options.Positions[0].Id, JobTitle = " Contractual role ", Terms = " Terms ", Remarks = " Remarks "
+        };
+        var created = await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(Contracts, input));
+        Assert.Equal("Contractual role", created.JobTitle);
+        Assert.Equal("Terms", created.Terms);
+        Assert.Equal(1, created.Version);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(Contracts, input with
+            { ContractNumber = "OVERLAP", StartDate = created.EndDate!.Value })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(Contracts, input with
+            { ContractNumber = "PREVIOUS-BYPASS", StartDate = Start.AddDays(1), PreviousContractId = created.Id })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Contracts, input with
+            { ContractNumber = "BAD-DEPT", DepartmentId = Guid.NewGuid() })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Contracts, input with
+            { ContractNumber = "BAD-POS", PositionId = Guid.NewGuid() })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Contracts, input with
+            { ContractNumber = "BAD-PREV", PreviousContractId = Guid.NewGuid() })).StatusCode);
+        var separate = await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(Contracts,
+            input with { ContractNumber = "SEPARATE", EmployeeId = seed.ActiveEmployeeId }));
+        var nextInput = input with { ContractNumber = "NEXT", StartDate = created.EndDate.Value.AddDays(1), EndDate = null, PreviousContractId = created.Id };
+        var concurrent = await Task.WhenAll(client.PostAsJsonAsync(Contracts, nextInput),
+            client.PostAsJsonAsync(Contracts, nextInput with { ContractNumber = "NEXT-OTHER" }));
+        Assert.Single(concurrent, x => x.IsSuccessStatusCode);
+        Assert.Single(concurrent, x => x.StatusCode == HttpStatusCode.Conflict);
+        var filtered = (await client.GetFromJsonAsync<EmploymentContractResponse[]>(Contracts +
+            $"?employeeId={created.EmployeeId}&status=Draft&expiresFrom=2027-01-01&expiresTo=2027-12-31"))!;
+        Assert.Equal(created.Id, Assert.Single(filtered).Id);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(Contracts + "?status=unknown")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.GetAsync(Contracts + "?expiresFrom=2028-01-01&expiresTo=2027-01-01")).StatusCode);
+        var updated = await ReadAsync<EmploymentContractResponse>(await client.PutAsJsonAsync(Contracts + "/" + created.Id,
+            input with { Terms = "Changed terms", RowVersion = created.RowVersion }));
+        Assert.Equal(2, updated.Version);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(Contracts + "/" + created.Id,
+            input with { RowVersion = created.RowVersion })).StatusCode);
+        var history = (await client.GetFromJsonAsync<ContractVersionResponse[]>(Contracts + "/" + created.Id + "/versions"))!;
+        Assert.Equal(2, history.Length);
+        Assert.Contains("Changed terms", history[0].SnapshotJson);
+        Assert.DoesNotContain("Changed terms", history[1].SnapshotJson);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync(Contracts + "/" + created.Id + "/cancel",
+            new ContractVersionInput(updated.RowVersion))).StatusCode);
+        Assert.Equal("Cancelled", (await client.GetFromJsonAsync<EmploymentContractResponse>(Contracts + "/" + created.Id))!.Status);
+        await using var scope = Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<PersonnelManagementDbContext>();
+        var snapshot = await db.EmploymentContractVersions.FirstAsync(x => x.ContractId == created.Id);
+        db.Entry(snapshot).Property(x => x.SnapshotJson).CurrentValue = "tampered";
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync());
+        db.ChangeTracker.Clear();
+        var cancelled = await db.EmploymentContracts.SingleAsync(x => x.Id == created.Id);
+        cancelled.Terms = "tampered";
+        Assert.Throws<InvalidOperationException>(() => db.SaveChanges());
+        db.ChangeTracker.Clear();
+        db.EmploymentContracts.Remove(await db.EmploymentContracts.SingleAsync(x => x.Id == separate.Id));
+        await Assert.ThrowsAsync<InvalidOperationException>(() => db.SaveChangesAsync(true));
+    }
+
+    [Fact]
+    public async Task AttachmentsArePrivateValidatedVersionedAndDraftOnly()
+    {
+        var seed = await StartAsync();
+        using var client = seed.Admin;
+        var options = (await client.GetFromJsonAsync<EmploymentContractOptions>(Contracts + "/options"))!;
+        var draft = await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(Contracts,
+            Input("ATTACH", OrganizationSeeder.DefaultEmployeeId, options.ContractTypes[0].Id, Start, null, null, null, null)));
+        var path = Contracts + "/" + draft.Id;
+        async Task<HttpResponseMessage> Upload(string name, string content, byte[] version)
+        {
+            using var form = new MultipartFormDataContent();
+            form.Add(new ByteArrayContent(Encoding.ASCII.GetBytes(content)), "file", name);
+            form.Add(new StringContent(Convert.ToBase64String(version)), "rowVersion");
+            return await client.PostAsync(path + "/attachments", form);
+        }
+        Assert.Equal(HttpStatusCode.BadRequest, (await Upload("bad.exe", "%PDF-content", draft.RowVersion)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Upload("bad.png", "%PDF-content", draft.RowVersion)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Upload("virus.pdf", "%PDF-1.7\n" +
+            @"X5O!P%@AP[4\PZX54(P^)7CC)7}$EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*", draft.RowVersion)).StatusCode);
+        var uploaded = await ReadAsync<ContractAttachmentResponse>(await Upload("../signed.pdf", "%PDF-1.7\ncontract", draft.RowVersion));
+        Assert.Equal("signed.pdf", uploaded.FileName);
+        var downloadPath = path + "/attachments/" + uploaded.Id + "/download";
+        var download = await client.GetAsync(downloadPath);
+        Assert.Equal("%PDF-1.7\ncontract", await download.Content.ReadAsStringAsync());
+        Assert.Equal("application/pdf", download.Content.Headers.ContentType!.MediaType);
+        Assert.Equal("attachment", download.Content.Headers.ContentDisposition!.DispositionType);
+        Assert.Contains("no-store", download.Headers.CacheControl!.ToString());
+        Assert.Equal("nosniff", Assert.Single(download.Headers.GetValues("X-Content-Type-Options")));
+        Assert.DoesNotContain("storageKey", await client.GetStringAsync(path + "/attachments"), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("storageKey", await client.GetStringAsync(path + "/versions"), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.Conflict, (await Upload("stale.pdf", "%PDF-1.7\nstale", draft.RowVersion)).StatusCode);
+        Select(client, seed.OtherCompany);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(downloadPath)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path + "/versions")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(path + "/attachments")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Upload("other.pdf", "%PDF-1.7\nother", draft.RowVersion)).StatusCode);
+        Select(client, Company.DefaultId);
+        draft = (await client.GetFromJsonAsync<EmploymentContractResponse>(path))!;
+        Assert.Equal(2, draft.Version);
+        Assert.Equal(HttpStatusCode.NoContent, (await client.DeleteAsync(path + "/attachments/" + uploaded.Id +
+            "?rowVersion=" + Uri.EscapeDataString(Convert.ToBase64String(draft.RowVersion)))).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(downloadPath)).StatusCode);
+        Assert.Empty((await client.GetFromJsonAsync<ContractAttachmentResponse[]>(path + "/attachments"))!);
+        draft = (await client.GetFromJsonAsync<EmploymentContractResponse>(path))!;
+        Assert.Equal(HttpStatusCode.NoContent, (await client.PostAsJsonAsync(path + "/cancel", new ContractVersionInput(draft.RowVersion))).StatusCode);
+        draft = (await client.GetFromJsonAsync<EmploymentContractResponse>(path))!;
+        Assert.Equal(HttpStatusCode.Conflict, (await Upload("cancelled.pdf", "%PDF-1.7\ncancelled", draft.RowVersion)).StatusCode);
+        Assert.Equal(4, (await client.GetFromJsonAsync<ContractVersionResponse[]>(path + "/versions"))!.Length);
+    }
+
     private static EmploymentContractInput Input(string contractNumber, Guid employeeId, Guid contractTypeId,
         DateOnly startDate, DateOnly? endDate, DateOnly? probationStartDate, DateOnly? probationEndDate,
         string? notes, byte[]? rowVersion = null) =>
         new(contractNumber, employeeId, contractTypeId, startDate, endDate, probationStartDate, probationEndDate,
-            notes, rowVersion);
+            notes, rowVersion, IsPrimary: false);
 
     private async Task<Seed> StartAsync()
     {
@@ -411,6 +557,16 @@ public sealed class EmploymentContractApiTests : WebApplicationFactory<Program>
     {
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         return (await response.Content.ReadFromJsonAsync<T>())!;
+    }
+
+    private sealed class MemoryFiles : IFileStorage
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<string, byte[]> files = new();
+        public async Task SaveAsync(string key, Stream content, CancellationToken ct)
+        { using var buffer = new MemoryStream(); await content.CopyToAsync(buffer, ct); files[key] = buffer.ToArray(); }
+        public Task<Stream?> OpenReadAsync(string key, CancellationToken ct) =>
+            Task.FromResult<Stream?>(files.TryGetValue(key, out var bytes) ? new MemoryStream(bytes, false) : null);
+        public Task DeleteAsync(string key, CancellationToken ct) { files.TryRemove(key, out _); return Task.CompletedTask; }
     }
 
     private sealed record Seed(HttpClient Admin, Guid OtherCompany, Guid OtherEmployeeId, Guid ArchivedEmployeeId,

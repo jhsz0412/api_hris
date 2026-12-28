@@ -34,5 +34,20 @@ internal sealed class EmploymentContractRepository(
 
     public void Add(EmploymentContract contract) => db.EmploymentContracts.Add(contract);
 
-    public void Remove(EmploymentContract contract) => db.EmploymentContracts.Remove(contract);
+    public Task<EmploymentContractVersion[]> VersionsAsync(Guid companyId, Guid id, CancellationToken ct) =>
+        db.EmploymentContractVersions.AsNoTracking().Where(x => x.CompanyId == companyId && x.ContractId == id)
+            .OrderByDescending(x => x.Version).ToArrayAsync(ct);
+
+    public Task<EmploymentContractAttachment[]> AttachmentsAsync(Guid companyId, Guid id, CancellationToken ct) =>
+        db.EmploymentContractAttachments.AsNoTracking().Where(x => x.CompanyId == companyId && x.ContractId == id && !x.IsRemoved)
+            .OrderByDescending(x => x.UploadedAtUtc).ToArrayAsync(ct);
+
+    public Task<EmploymentContractAttachment?> AttachmentAsync(Guid companyId, Guid id, Guid attachmentId, bool track, CancellationToken ct)
+    {
+        IQueryable<EmploymentContractAttachment> query = db.EmploymentContractAttachments;
+        if (!track) query = query.AsNoTracking();
+        return query.SingleOrDefaultAsync(x => x.CompanyId == companyId && x.ContractId == id && x.Id == attachmentId && !x.IsRemoved, ct);
+    }
+
+    public void AddAttachment(EmploymentContractAttachment attachment) => db.EmploymentContractAttachments.Add(attachment);
 }

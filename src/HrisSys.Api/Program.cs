@@ -58,6 +58,7 @@ if (organizationEnabled)
     services.AddPersonnelManagementInfrastructure(config);
     services.AddScoped<IPersonnelAccess, PersonnelAccess>();
     services.AddScoped<IPersonnelEmployeeDirectory, PersonnelEmployeeDirectory>();
+    services.AddScoped<IContractFileStorage, PersonnelContractFileStorage>();
     services.AddLeaveApprovalIntegration<LeaveRecoveryCompany>();
     services.AddScoped<ApprovalAccess>();
     services.AddScoped<IApprovalAccess>(sp => sp.GetRequiredService<ApprovalAccess>());

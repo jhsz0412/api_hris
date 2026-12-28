@@ -25,6 +25,18 @@ public sealed class EmploymentContract : ICompanyPersonnelRecord
     public DateOnly? ProbationStartDate { get; set; }
     public DateOnly? ProbationEndDate { get; set; }
     public string? Notes { get; set; }
+    public DateOnly? SignedDate { get; set; }
+    public Guid? DepartmentId { get; set; }
+    public Guid? PositionId { get; set; }
+    public string? JobTitle { get; set; }
+    public string? Terms { get; set; }
+    public string? Remarks { get; set; }
+    public Guid? PreviousContractId { get; set; }
+    public bool IsPrimary { get; set; } = true;
+    public int Version { get; private set; } = 1;
+
+    public void Revise() { EnsureDraft(); Version++; }
+    public void Cancel() { EnsureDraft(); Status = EmploymentContractStatus.Cancelled; Version++; }
     public EmploymentContractStatus Status { get; private set; } = EmploymentContractStatus.Draft;
     public DateTime CreatedAtUtc { get; private set; }
     public Guid? CreatedByUserId { get; private set; }
@@ -59,6 +71,11 @@ public sealed class EmploymentContract : ICompanyPersonnelRecord
         ContractNumber = ContractNumber?.Trim() ?? string.Empty;
         NormalizedContractNumber = ContractNumber.ToUpperInvariant();
         Notes = string.IsNullOrWhiteSpace(Notes) ? null : Notes.Trim();
+        JobTitle = Clean(JobTitle, 200, "Job title");
+        Terms = Clean(Terms, 10000, "Terms");
+        Remarks = Clean(Remarks, 2000, "Remarks");
+        if (SignedDate == DateOnly.MinValue) throw new ArgumentException("Signed date is invalid.");
+        if (PreviousContractId == Id) throw new ArgumentException("A contract cannot precede itself.");
         if (string.IsNullOrWhiteSpace(ContractNumber))
             throw new ArgumentException("Contract number is required.");
         if (ContractNumber.Length > 50)
@@ -84,5 +101,12 @@ public sealed class EmploymentContract : ICompanyPersonnelRecord
             if (EndDate is DateOnly end && ProbationEndDate > end)
                 throw new ArgumentException("Probation must end on or before the contract end date.");
         }
+    }
+
+    private static string? Clean(string? value, int max, string label)
+    {
+        value = string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+        if (value?.Length > max) throw new ArgumentException($"{label} must be at most {max} characters.");
+        return value;
     }
 }

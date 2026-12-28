@@ -16,13 +16,13 @@ No employment contract records or employee movement transactions are created in 
 
 ## Phase 2 scope
 
-- Company-scoped **Employment Contracts** stored as drafts with contract number, employee, contract type, start/end dates, optional probation period, notes and status.
-- Contract endpoints under `/api/personnel/contracts`: list, options, get, create draft, update draft and delete draft with row-version concurrency.
+- Company-scoped **Employment Contracts** with contractual assignment, signing/period/probation dates, terms, remarks, primary designation, previous-contract reference, immutable revision history and private attachments.
+- Contract endpoints under `/api/personnel/contracts`: filtered list, options, get, create/update/cancel draft, history and private attachment operations with row-version concurrency.
 - Permissions `personnel.contracts.read` and `personnel.contracts.manage`, registered through Identity seeding and granted to the System Administrator role.
-- Navigation item **Employment Contracts** under Personnel Management and the frontend route `/personnel/contracts`, with list/search/filter, details, create/edit draft form and draft deletion.
-- Additive `AddEmploymentContracts` migration and API/frontend tests.
+- Navigation item **Employment Contracts** under Personnel Management and the frontend route `/personnel/contracts`, with list/search/filter, details, create/edit draft form and draft cancellation.
+- Additive `AddEmploymentContracts` and `CompleteContractDrafts` migrations and API/frontend tests.
 
-Contract lifecycle transitions, approvals, movements and employment history are delivered in later phases. Phase 2 creates and edits draft contract records only; non-draft contracts are read-only.
+Contract lifecycle transitions, approvals, movements and employment history are delivered in later phases. Phase 2 creates, edits and cancels draft contract records; non-draft contracts are read-only. It does not submit approvals, activate contracts or modify Organization assignments.
 
 ## Default reference data
 
@@ -78,10 +78,20 @@ Both `ContractType` and `EmployeeMovementType` derive from the shared abstract `
 - **Dates** - start date is required. End date, when present, must be on or after the start date. Probation start and end dates must be supplied together or omitted; probation start must be on or after the contract start, probation end on or after probation start, and probation end on or before the contract end when an end date exists.
 - **Notes** - optional, trimmed, maximum 1000 characters; blank values are stored as `null`.
 - **Status** - `EmploymentContractStatus` values are `Draft`, `PendingApproval`, `Approved`, `Active`, `Rejected`, `Completed`, `Terminated` and `Cancelled`, stored as integers and returned as strings by the API. New contracts start as `Draft`.
-- **Draft-only edits** - only `Draft` contracts can be updated or deleted. Attempts to change a non-draft contract return `409`.
-- **Concurrency** - updates and deletes require the current base64 `rowVersion`. Missing `rowVersion` returns `400`; stale versions return `409` with a reload message. SQL Server `rowversion` columns enforce optimistic concurrency.
-- **Audit and isolation** - contract writes append `AuditLogs` in the `PersonnelManagement` schema and run in a serializable transaction holding `Personnel.Contracts:{companyId}` (serialized in-process under the in-memory provider). List/get/update/delete are company-scoped; records from another company return `404`.
-- **Options** - the options endpoint returns active contract types and non-archived employees for the selected company.
+- **Draft-only edits** - only `Draft` contracts can be updated, cancelled or have attachments added/removed. Cancellation retains the contract, attachments and history; the legacy DELETE endpoint also cancels. Attempts to change a non-draft contract return `409`.
+- **Concurrency** - updates, cancellation and attachment writes require the current base64 `rowVersion`. Missing `rowVersion` returns `400`; stale versions return `409` with a reload message. SQL Server `rowversion` columns enforce optimistic concurrency.
+- **Audit and isolation** - contract writes append `AuditLogs` in the `PersonnelManagement` schema and run in a serializable transaction holding `Personnel.Contracts:{companyId}` (serialized in-process under the in-memory provider). All contract, history and attachment operations are company-scoped; records from another company return `404`.
+- **Options** - the options endpoint returns active contract types, non-archived employees, active departments and active positions for the selected company.
+
+### Contract revisions and attachments
+
+- **Contractual fields**: optional `signedDate`, `departmentId`, `positionId`, `jobTitle` (200 characters), `terms` (10000), `remarks` (2000) and `previousContractId`. Blank text becomes null. Departments and positions must be active and belong to the selected company. These fields describe the contract and do not change the employee assignment.
+- **Primary periods**: `isPrimary` defaults to true for new requests. Inclusive periods must not overlap another primary contract for the same company employment (Organization Employee ID), excluding cancelled/rejected contracts. Null end means open-ended. Separate employments are independent, including employments of the same shared person. Previous-contract references do not bypass overlap validation.
+- **Previous contract**: must belong to the same company employment and start earlier. Changing a predecessor must preserve its successors' employment and date ordering.
+- **Immutable history**: every creation, edit, cancellation and attachment change appends an `EmploymentContractVersion` in the same transaction. `version` is a server-generated revision number, distinct from optimistic `rowVersion`. Snapshot JSON has shape `{contract:{...},attachmentIds:[...]}`. EF persistence rejects manual snapshot insertion/update/deletion, contract deletion, company reassignment and modification of non-draft contracts, including synchronous saves. No approval/finalization API is exposed in this phase.
+- **Private attachments**: `EmploymentContractAttachment` stores metadata and a generated private storage key. API DTOs and history never reveal the key. The API adapter reuses the existing document storage, filename/content validation, configured size limit and malware scanner (PDF/JPEG/PNG/DOCX only). Default limit is 10 MB; scanner limitations are the same as Employee Documents. Downloads require read permission and selected-company access, force attachment disposition and disable caching/content sniffing. Upload/removal requires manage permission, a draft and current contract row version. Refresh the contract after attachment writes.
+- **Retention**: removal tombstones attachment metadata and excludes the file from all current attachment lists/downloads. Bytes stay in private storage for historical retention; there is no historical-download or purge endpoint in Phase 2. Staged files from failed writes are deleted on a best-effort basis. No public file URL is created.
+- **Filtering**: GET list accepts optional `employeeId`, `status`, `expiresFrom`, `expiresTo`. Expiration bounds are inclusive and exclude open-ended contracts. Invalid status or inverted bounds return 400.
 
 ## Schema
 
@@ -100,7 +110,7 @@ The additive migration `20261228075241_AddEmploymentContracts` adds the `Employm
 - a foreign key to `Organization.Companies`, a composite foreign key `(CompanyId, ContractTypeId)` to `ContractTypes(CompanyId, Id)` and a composite foreign key `(CompanyId, EmployeeId)` to `Organization.Employees(CompanyId, Id)`;
 - a unique index on `(CompanyId, NormalizedContractNumber)` and supporting indexes on `(CompanyId, EmployeeId)`, `(CompanyId, ContractTypeId)` and `(CompanyId, Status)`.
 
-There are no destructive changes to existing schemas. The idempotent migration script was reviewed before commit.
+The additive migration `20261228084232_CompleteContractDrafts` adds the richer fields, composite department/position/predecessor foreign keys, primary-period lookup index, `EmploymentContractVersions` (unique company/contract/version) and `EmploymentContractAttachments` (unique company/storage key). Both child tables reference the parent by company. Existing contracts receive version 1 and a baseline JSON snapshot; they remain non-primary because the earlier schema had no primary designation. This avoids inventing a primary contract or failing upgrades on historical overlapping drafts. No existing employment assignment is modified. Migration scripts can be generated without connecting to or updating a live database.
 
 ## Permissions
 
@@ -110,8 +120,8 @@ There are no destructive changes to existing schemas. The idempotent migration s
 | `personnel.contract-types.manage` | Selected company | Create and update contract types and change active status |
 | `personnel.movement-types.read` | Selected company | List and get employee movement types |
 | `personnel.movement-types.manage` | Selected company | Create and update employee movement types and change active status |
-| `personnel.contracts.read` | Selected company | List, get options and get employment contracts |
-| `personnel.contracts.manage` | Selected company | Create, update and delete draft employment contracts |
+| `personnel.contracts.read` | Selected company | Read contracts, options, revision history and private attachments |
+| `personnel.contracts.manage` | Selected company | Create, update and cancel drafts; upload/remove draft attachments |
 
 Permissions are registered by Identity seeding (`Personnel Management` module group) and synchronized to the System Administrator role like other registered system permissions. Every Personnel Management request requires exactly one selected company (`X-Company-Id`/single selected company); combined multi-company reads return `400`. Reads require the read permission in the selected company. Writes require the manage permission plus authority to write in the selected company.
 
@@ -150,9 +160,15 @@ Create/update body: `{ code, name, description, isActive, rowVersion? }` (`rowVe
 | GET | `/api/personnel/contracts/{id}` | `personnel.contracts.read` | Get one employment contract |
 | POST | `/api/personnel/contracts` | `personnel.contracts.manage` | Create a draft employment contract |
 | PUT | `/api/personnel/contracts/{id}` | `personnel.contracts.manage` | Update a draft employment contract |
-| DELETE | `/api/personnel/contracts/{id}?rowVersion={base64}` | `personnel.contracts.manage` | Delete a draft employment contract |
+| POST | `/api/personnel/contracts/{id}/cancel` | `personnel.contracts.manage` | Cancel a draft, body `{rowVersion}`, returns 204 |
+| DELETE | `/api/personnel/contracts/{id}?rowVersion={base64}` | `personnel.contracts.manage` | Compatibility alias for cancellation, returns 204 |
+| GET | `/api/personnel/contracts/{id}/versions` | `personnel.contracts.read` | Immutable revisions, newest first |
+| GET | `/api/personnel/contracts/{id}/attachments` | `personnel.contracts.read` | Current attachment metadata |
+| POST | `/api/personnel/contracts/{id}/attachments` | `personnel.contracts.manage` | Multipart `file`, `rowVersion`; returns attachment metadata |
+| GET | `/api/personnel/contracts/{id}/attachments/{attachmentId}/download` | `personnel.contracts.read` | Authorized private download |
+| DELETE | `/api/personnel/contracts/{id}/attachments/{attachmentId}?rowVersion={base64}` | `personnel.contracts.manage` | Remove attachment, returns 204 |
 
-Create/update body: `{ contractNumber, employeeId, contractTypeId, startDate, endDate?, probationStartDate?, probationEndDate?, notes?, rowVersion? }` (`rowVersion` is required for update). Delete requires the base64 `rowVersion` query parameter. Responses include the contract fields, resolved employee name/number, contract type name/code, status string, audit timestamps and base64 `rowVersion`.
+Create/update body: `{ contractNumber, employeeId, contractTypeId, startDate, endDate?, probationStartDate?, probationEndDate?, notes?, signedDate?, departmentId?, positionId?, jobTitle?, terms?, remarks?, previousContractId?, isPrimary, rowVersion? }` (`rowVersion` is required for update). Responses add resolved employee name/number, contract type name/code, status string, audit timestamps, integer `version` and base64 `rowVersion`. History DTO: `{id,version,snapshotJson,recordedAtUtc}`. Attachment DTO: `{id,fileName,contentType,fileSize,uploadedAtUtc}`. Options adds `departments` and `positions`, each shaped `{id,name}`.
 
 ## Setup and seeding
 
@@ -176,15 +192,15 @@ Navigation seeds a `Workspace` group **Personnel Management** (sort order 25) wi
 All paths are registered in `NavigationRouteCatalog.Routes`. The frontend feature lives at `ui_hris/src/features/personnel-management` and is registered in `ui_hris/src/app/config/modules.ts`.
 
 - The reference pages use the shared directory surface with client-side search, row details, create/edit dialogs and activate/deactivate actions.
-- The Employment Contracts page provides client-side search and contract-type filtering, a details dialog, a create/edit draft form dialog with employee and active contract-type options, and draft deletion confirmation. Only drafts show edit and delete controls.
+- The Employment Contracts page provides client-side search and contract-type filtering, a details dialog, a create/edit draft form dialog with employee and active contract-type options, and draft cancellation confirmation. Only drafts show write controls.
 - Creating and editing require the matching `.manage` permission; read-only users see list and details without write controls.
 - Writes use the explicit write company and send its ID as `X-Company-Id`. The pages prompt for a company selection when none is active and remount when the company selection changes.
-- Forms validate required code/name, length limits, code characters, contract dates and probation rules client-side, trim values, send `null` for blank optional values and pass `rowVersion` on edits, status changes and deletions.
+- Forms validate required code/name, length limits, code characters, contract dates and probation rules client-side, trim values, send `null` for blank optional values and pass `rowVersion` on edits, status changes and cancellations.
 
 ## Verification
 
 - Backend build: `dotnet build HrisSys.slnx -c Release --no-restore`
-- API tests: `dotnet test tests\HrisSys.ApiTests -c Release --no-build --filter "FullyQualifiedName~PersonnelReferenceApiTests|FullyQualifiedName~EmploymentContractApiTests|FullyQualifiedName~NavigationApiTests"` cover default seeding, validation, case-insensitive uniqueness, stale row versions, company isolation, audit rows, idempotent re-seeding, contract drafts, probation/date rules, inactive/archived/foreign references, draft-only enforcement, permission scopes and single-company enforcement.
+- API tests: `dotnet test tests\HrisSys.ApiTests -c Release --no-build --filter "FullyQualifiedName~PersonnelReferenceApiTests|FullyQualifiedName~EmploymentContractApiTests|FullyQualifiedName~NavigationApiTests"` cover default seeding, validation, case-insensitive uniqueness, stale row versions, company isolation, audit rows, idempotent re-seeding, contract drafts, probation/date rules, inactive/archived/foreign references, immutable revisions and non-draft persistence guards, cancellation, primary overlaps and concurrent writes, expiration/status/employee filters, private attachment validation/download/removal, stale row versions, company isolation, permission scopes and single-company enforcement.
 - Navigation persistence/SQL assertions were updated for 36 default menu items and the new group/items.
 - Model check: `dotnet ef migrations has-pending-model-changes --context PersonnelManagementDbContext -p src\Modules\PersonnelManagement\PersonnelManagement.Infrastructure -s src\HrisSys.Api` reports no pending changes.
 - Frontend: `npm run lint`, `npm run build` and `npx vitest run src/features/personnel-management/personnel-management.test.tsx` in `ui_hris` cover reference and contract list/search/filter, validation, trimmed create payloads, edit/delete row versions, status toggles, read-only permission behavior and company selection.

@@ -95,6 +95,16 @@ internal sealed class EmploymentContractConfiguration : IEntityTypeConfiguration
         b.Property(x => x.ContractNumber).HasMaxLength(50);
         b.Property(x => x.NormalizedContractNumber).HasMaxLength(50);
         b.Property(x => x.Notes).HasMaxLength(1000);
+        b.Property(x => x.JobTitle).HasMaxLength(200);
+        b.Property(x => x.Terms).HasMaxLength(10000);
+        b.Property(x => x.Remarks).HasMaxLength(2000);
+        b.HasOne<PersonnelDepartmentReference>().WithMany().HasForeignKey(x => new { x.CompanyId, x.DepartmentId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<PersonnelPositionReference>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PositionId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<EmploymentContract>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PreviousContractId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.HasIndex(x => new { x.CompanyId, x.EmployeeId, x.IsPrimary, x.StartDate, x.EndDate });
         b.Property(x => x.Status).HasConversion<int>();
         b.Property(x => x.RowVersion).IsRowVersion();
         b.Property(x => x.CreatedAtUtc).IsUtc();
@@ -106,6 +116,36 @@ internal sealed class EmploymentContractConfiguration : IEntityTypeConfiguration
     }
 }
 
+internal sealed class PersonnelDepartmentReference
+{
+    public Guid CompanyId { get; set; }
+    public Guid Id { get; set; }
+}
+
+internal sealed class PersonnelPositionReference
+{
+    public Guid CompanyId { get; set; }
+    public Guid Id { get; set; }
+}
+
+internal sealed class PersonnelDepartmentReferenceConfiguration : IEntityTypeConfiguration<PersonnelDepartmentReference>
+{
+    public void Configure(EntityTypeBuilder<PersonnelDepartmentReference> b)
+    {
+        b.ToTable("Departments", "Organization", table => table.ExcludeFromMigrations());
+        b.HasKey(x => new { x.CompanyId, x.Id });
+    }
+}
+
+internal sealed class PersonnelPositionReferenceConfiguration : IEntityTypeConfiguration<PersonnelPositionReference>
+{
+    public void Configure(EntityTypeBuilder<PersonnelPositionReference> b)
+    {
+        b.ToTable("Positions", "Organization", table => table.ExcludeFromMigrations());
+        b.HasKey(x => new { x.CompanyId, x.Id });
+    }
+}
+
 internal static class PersonnelMappings
 {
     internal static void IsUtc(this PropertyBuilder<DateTime> property) =>
@@ -113,4 +153,33 @@ internal static class PersonnelMappings
 
     internal static void IsUtc(this PropertyBuilder<DateTime?> property) =>
         property.HasConversion<DateTime>(value => value!.Value, value => DateTime.SpecifyKind(value, DateTimeKind.Utc));
+}
+
+internal sealed class EmploymentContractVersionConfiguration : IEntityTypeConfiguration<EmploymentContractVersion>
+{
+    public void Configure(EntityTypeBuilder<EmploymentContractVersion> b)
+    {
+        b.ToTable("EmploymentContractVersions");
+        b.HasKey(x => x.Id);
+        b.HasOne<EmploymentContract>().WithMany().HasForeignKey(x => new { x.CompanyId, x.ContractId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.HasIndex(x => new { x.CompanyId, x.ContractId, x.Version }).IsUnique();
+        b.Property(x => x.RecordedAtUtc).IsUtc();
+    }
+}
+
+internal sealed class EmploymentContractAttachmentConfiguration : IEntityTypeConfiguration<EmploymentContractAttachment>
+{
+    public void Configure(EntityTypeBuilder<EmploymentContractAttachment> b)
+    {
+        b.ToTable("EmploymentContractAttachments");
+        b.HasKey(x => x.Id);
+        b.HasOne<EmploymentContract>().WithMany().HasForeignKey(x => new { x.CompanyId, x.ContractId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.HasIndex(x => new { x.CompanyId, x.StorageKey }).IsUnique();
+        b.Property(x => x.StorageKey).HasMaxLength(500);
+        b.Property(x => x.FileName).HasMaxLength(255);
+        b.Property(x => x.ContentType).HasMaxLength(150);
+        b.Property(x => x.UploadedAtUtc).IsUtc();
+    }
 }
