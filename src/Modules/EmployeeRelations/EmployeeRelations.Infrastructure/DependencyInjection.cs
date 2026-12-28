@@ -21,6 +21,8 @@ public static class DependencyInjection
         services.AddScoped<IIncidentReportRepository, IncidentReportRepository>();
         services.AddScoped<IIncidentAttachmentStorage, IncidentAttachmentStorage>();
         services.AddScoped<IncidentReportService>();
+        services.AddScoped<IDisciplinaryCaseRepository, DisciplinaryCaseRepository>();
+        services.AddScoped<DisciplinaryCaseService>();
         return services;
     }
 }

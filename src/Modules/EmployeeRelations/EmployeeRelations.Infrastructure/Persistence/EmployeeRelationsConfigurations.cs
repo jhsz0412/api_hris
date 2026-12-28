@@ -211,3 +211,70 @@ internal sealed class IncidentAttachmentConfiguration : IEntityTypeConfiguration
         b.HasIndex(x => new { x.CompanyId, x.IncidentReportId, x.IsRemoved });
     }
 }
+
+internal sealed class DisciplinaryCaseConfiguration : IEntityTypeConfiguration<DisciplinaryCase>
+{
+    public void Configure(EntityTypeBuilder<DisciplinaryCase> b)
+    {
+        b.ToTable("DisciplinaryCases", t =>
+        {
+            t.HasCheckConstraint("CK_DisciplinaryCases_Number", "LEN([CaseNumber]) > 0");
+            t.HasCheckConstraint("CK_DisciplinaryCases_Allegations", "LEN([Allegations]) > 0");
+        });
+        b.HasKey(x => x.Id);
+        b.HasAlternateKey(x => new { x.CompanyId, x.Id });
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.CaseNumber).HasMaxLength(50);
+        b.Property(x => x.NormalizedCaseNumber).HasMaxLength(50);
+        b.Property(x => x.Allegations).HasMaxLength(10000);
+        b.Property(x => x.Remarks).HasMaxLength(4000);
+        b.Property(x => x.ClosureRemarks).HasMaxLength(4000);
+        b.Property(x => x.Priority).HasConversion<int>();
+        b.Property(x => x.Status).HasConversion<int>();
+        b.Property(x => x.RowVersion).IsRowVersion();
+        b.HasIndex(x => new { x.CompanyId, x.NormalizedCaseNumber }).IsUnique();
+        b.HasIndex(x => new { x.CompanyId, x.RespondentEmployeeId, x.Status });
+    }
+}
+
+internal sealed class CaseIncidentConfiguration : IEntityTypeConfiguration<CaseIncident>
+{
+    public void Configure(EntityTypeBuilder<CaseIncident> b)
+    {
+        b.ToTable("CaseIncidents");
+        b.HasKey(x => x.Id);
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<DisciplinaryCase>().WithMany(x => x.Incidents).HasForeignKey(x => new { x.CompanyId, x.CaseId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.HasIndex(x => new { x.CompanyId, x.CaseId, x.IncidentReportId }).IsUnique();
+    }
+}
+
+internal sealed class CaseAssignmentConfiguration : IEntityTypeConfiguration<CaseAssignment>
+{
+    public void Configure(EntityTypeBuilder<CaseAssignment> b)
+    {
+        b.ToTable("CaseAssignments");
+        b.HasKey(x => x.Id);
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<DisciplinaryCase>().WithMany(x => x.Assignments).HasForeignKey(x => new { x.CompanyId, x.CaseId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.Remarks).HasMaxLength(1000);
+        b.HasIndex(x => new { x.CompanyId, x.CaseId, x.IsActive });
+    }
+}
+
+internal sealed class CaseHistoryConfiguration : IEntityTypeConfiguration<CaseHistory>
+{
+    public void Configure(EntityTypeBuilder<CaseHistory> b)
+    {
+        b.ToTable("CaseHistories");
+        b.HasKey(x => x.Id);
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<DisciplinaryCase>().WithMany(x => x.History).HasForeignKey(x => new { x.CompanyId, x.CaseId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.EventType).HasMaxLength(100);
+        b.Property(x => x.Details).HasMaxLength(4000);
+        b.HasIndex(x => new { x.CompanyId, x.CaseId, x.OccurredAtUtc });
+    }
+}

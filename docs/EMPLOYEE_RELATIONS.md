@@ -45,6 +45,15 @@ Phase 3 adds incident reports, participants, witnesses and confidential attachme
 - Incident evidence is private; listing/downloading requires incident read permission and company scope.
 - Dismissal requires a reason. Missing evidence or unverified allegations do not establish guilt.
 
+## Phase 4 — Disciplinary Cases
+
+Phase 4 adds disciplinary cases, linked incidents, assignments and immutable timeline history.
+
+- Separate respondent proceedings are supported by one case per respondent.
+- Confidential case access requires `employee-relations.cases.confidential-read`; general employee permissions do not grant case access.
+- Assignments deactivate prior active assignment records and set the case to UnderInvestigation.
+- Authorized closure is recorded with closure reason and remarks.
+
 ## Phase 2 — Code of Conduct
 
 Phase 2 adds `ConductPolicy`, `ConductPolicyVersion`, `ViolationCategory`, and `PolicyOffense`.
