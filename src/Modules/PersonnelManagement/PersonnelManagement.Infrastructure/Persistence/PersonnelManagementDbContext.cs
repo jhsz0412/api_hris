@@ -17,6 +17,9 @@ public sealed class PersonnelManagementDbContext(
     public DbSet<EmploymentContractVersion> EmploymentContractVersions => Set<EmploymentContractVersion>();
     public DbSet<EmploymentContractAttachment> EmploymentContractAttachments => Set<EmploymentContractAttachment>();
     public DbSet<ContractApprovalReceipt> ContractApprovalReceipts => Set<ContractApprovalReceipt>();
+    public DbSet<EmployeeMovement> EmployeeMovements => Set<EmployeeMovement>();
+    public DbSet<EmployeeMovementChange> EmployeeMovementChanges => Set<EmployeeMovementChange>();
+    public DbSet<EmployeeMovementAttachment> EmployeeMovementAttachments => Set<EmployeeMovementAttachment>();
 
     private bool saving;
 
@@ -103,6 +106,40 @@ public sealed class PersonnelManagementDbContext(
                 }, json)
             });
             if (!Database.IsRelational()) entry.Property(x => x.RowVersion).CurrentValue = Guid.NewGuid().ToByteArray();
+        }
+        foreach (var entry in ChangeTracker.Entries<EmployeeMovement>().Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            if (entry.State == EntityState.Deleted)
+                throw new InvalidOperationException("Employee movements must be cancelled, never deleted.");
+            if (entry.State == EntityState.Modified && entry.Property(x => x.CompanyId).IsModified)
+                throw new InvalidOperationException("Company ownership is immutable.");
+            if (entry.State == EntityState.Modified && entry.OriginalValues.GetValue<EmployeeMovementStatus>(nameof(EmployeeMovement.Status)) != EmployeeMovementStatus.Draft)
+            {
+                var allowed = new HashSet<string>
+                {
+                    nameof(EmployeeMovement.Status), nameof(EmployeeMovement.Version),
+                    nameof(EmployeeMovement.SubmissionKey), nameof(EmployeeMovement.SubmittedByUserId),
+                    nameof(EmployeeMovement.SubmittedAtUtc), nameof(EmployeeMovement.ApprovalRequestId),
+                    nameof(EmployeeMovement.ApprovedAtUtc), nameof(EmployeeMovement.ExecutedDate),
+                    nameof(EmployeeMovement.ExecutedAtUtc), nameof(EmployeeMovement.DestinationEmployeeId),
+                    nameof(EmployeeMovement.FailureReason)
+                };
+                if (entry.Properties.Any(x => x.IsModified && !allowed.Contains(x.Metadata.Name)))
+                    throw new InvalidOperationException("Submitted or finalized employee movements are immutable.");
+            }
+            if (entry.State == EntityState.Modified && entry.Entity.Version <= entry.OriginalValues.GetValue<int>(nameof(EmployeeMovement.Version)))
+                entry.Property(x => x.Version).CurrentValue = entry.OriginalValues.GetValue<int>(nameof(EmployeeMovement.Version)) + 1;
+            if (!Database.IsRelational()) entry.Property(x => x.RowVersion).CurrentValue = Guid.NewGuid().ToByteArray();
+        }
+        foreach (var entry in ChangeTracker.Entries<EmployeeMovementAttachment>().Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            var attachment = entry.Entity;
+            var parent = ChangeTracker.Entries<EmployeeMovement>()
+                .SingleOrDefault(x => x.Entity.Id == attachment.MovementId && x.Entity.CompanyId == attachment.CompanyId);
+            if (parent is null || !parent.Entity.IsDraft || entry.State == EntityState.Deleted ||
+                (entry.State == EntityState.Modified && (entry.Properties.Any(x => x.IsModified && x.Metadata.Name != nameof(EmployeeMovementAttachment.IsRemoved)) ||
+                    entry.OriginalValues.GetValue<bool>(nameof(EmployeeMovementAttachment.IsRemoved)) || !attachment.IsRemoved)))
+                throw new InvalidOperationException("Movement attachments can only be added or removed with a draft movement revision.");
         }
         saving = true;
         try { return await base.SaveChangesAsync(ct); }

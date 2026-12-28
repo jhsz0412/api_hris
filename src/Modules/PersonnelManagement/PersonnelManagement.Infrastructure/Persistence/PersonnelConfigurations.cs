@@ -198,3 +198,73 @@ internal sealed class EmploymentContractAttachmentConfiguration : IEntityTypeCon
         b.Property(x => x.UploadedAtUtc).IsUtc();
     }
 }
+
+internal sealed class EmployeeMovementConfiguration : IEntityTypeConfiguration<EmployeeMovement>
+{
+    public void Configure(EntityTypeBuilder<EmployeeMovement> b)
+    {
+        b.ToTable("EmployeeMovements", t =>
+        {
+            t.HasCheckConstraint("CK_EmployeeMovements_MovementNumber_NotEmpty", "LEN(LTRIM(RTRIM([MovementNumber]))) > 0");
+            t.HasCheckConstraint("CK_EmployeeMovements_DateRange", "[EndDate] IS NULL OR [EndDate] >= [EffectiveDate]");
+        });
+        b.HasKey(x => x.Id);
+        b.HasAlternateKey(x => new { x.CompanyId, x.Id });
+        b.Property(x => x.MovementNumber).HasMaxLength(50);
+        b.Property(x => x.NormalizedMovementNumber).HasMaxLength(50);
+        b.Property(x => x.Reason).HasMaxLength(500);
+        b.Property(x => x.Remarks).HasMaxLength(2000);
+        b.Property(x => x.FailureReason).HasMaxLength(1000);
+        b.Property(x => x.Status).HasConversion<int>();
+        b.Property(x => x.CreatedAtUtc).IsUtc();
+        b.Property(x => x.UpdatedAtUtc).IsUtc();
+        b.Property(x => x.SubmittedAtUtc).IsUtc();
+        b.Property(x => x.ApprovedAtUtc).IsUtc();
+        b.Property(x => x.ExecutedAtUtc).IsUtc();
+        b.Property(x => x.RowVersion).IsRowVersion();
+        b.HasIndex(x => new { x.CompanyId, x.NormalizedMovementNumber }).IsUnique();
+        b.HasIndex(x => new { x.CompanyId, x.EmployeeId });
+        b.HasIndex(x => new { x.CompanyId, x.Status });
+        b.HasIndex(x => new { x.CompanyId, x.EffectiveDate });
+        b.HasOne<PersonnelCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<PersonnelCompanyReference>().WithMany().HasForeignKey(x => x.TargetCompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<EmployeeMovementType>().WithMany().HasForeignKey(x => new { x.CompanyId, x.MovementTypeId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<PersonnelEmployeeReference>().WithMany().HasForeignKey(x => new { x.CompanyId, x.EmployeeId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.HasMany(x => x.Changes).WithOne().HasForeignKey(x => new { x.CompanyId, x.MovementId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.HasMany(x => x.Attachments).WithOne().HasForeignKey(x => new { x.CompanyId, x.MovementId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+    }
+}
+
+internal sealed class EmployeeMovementChangeConfiguration : IEntityTypeConfiguration<EmployeeMovementChange>
+{
+    public void Configure(EntityTypeBuilder<EmployeeMovementChange> b)
+    {
+        b.ToTable("EmployeeMovementChanges");
+        b.HasKey(x => x.Id);
+        b.Property(x => x.Id).ValueGeneratedNever();
+        b.Property(x => x.AttributeCode).HasMaxLength(50);
+        b.Property(x => x.PreviousValueText).HasMaxLength(200);
+        b.Property(x => x.PreviousDisplay).HasMaxLength(200);
+        b.Property(x => x.NewValueText).HasMaxLength(200);
+        b.Property(x => x.NewDisplay).HasMaxLength(200);
+        b.HasIndex(x => new { x.CompanyId, x.MovementId, x.AttributeCode }).IsUnique();
+    }
+}
+
+internal sealed class EmployeeMovementAttachmentConfiguration : IEntityTypeConfiguration<EmployeeMovementAttachment>
+{
+    public void Configure(EntityTypeBuilder<EmployeeMovementAttachment> b)
+    {
+        b.ToTable("EmployeeMovementAttachments");
+        b.HasKey(x => x.Id);
+        b.HasIndex(x => new { x.CompanyId, x.StorageKey }).IsUnique();
+        b.Property(x => x.StorageKey).HasMaxLength(500);
+        b.Property(x => x.FileName).HasMaxLength(255);
+        b.Property(x => x.ContentType).HasMaxLength(150);
+        b.Property(x => x.UploadedAtUtc).IsUtc();
+    }
+}

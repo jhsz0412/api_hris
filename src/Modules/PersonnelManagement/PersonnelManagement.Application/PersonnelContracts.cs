@@ -11,12 +11,15 @@ public static class PersonnelManagementPermissions
     public const string MovementTypesManage = "personnel.movement-types.manage";
     public const string ContractsRead = "personnel.contracts.read";
     public const string ContractsManage = "personnel.contracts.manage";
+    public const string MovementsRead = "personnel.movements.read";
+    public const string MovementsManage = "personnel.movements.manage";
 }
 
 public static class PersonnelWriteResources
 {
     public const string ReferenceData = "ReferenceData";
     public const string Contracts = "Contracts";
+    public const string Movements = "Movements";
 }
 
 public sealed record PersonnelActor(Guid CompanyId, Guid UserId);
@@ -24,6 +27,8 @@ public sealed record PersonnelActor(Guid CompanyId, Guid UserId);
 public interface IPersonnelAccess
 {
     PersonnelActor RequireCompany(string permission, bool write);
+    void RequireTargetCompany(Guid targetCompanyId, string permission, bool write);
+    Guid[] AuthorizedCompanyIds(string permission, bool write);
 }
 
 public sealed record PersonnelReferenceTypeResponse(Guid Id, string Code, string Name, string? Description,

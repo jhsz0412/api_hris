@@ -1,6 +1,6 @@
 # Personnel management
 
-Personnel Management owns company-scoped employment contracts, employee movements and the resulting employment history. It is delivered in sequential phases. This document describes **Phase 1: module foundation and reference data**, **Phase 2: employment contract management** and **Phase 3: contract lifecycle and approvals**; employee movement transactions and overview/history are delivered in later phases.
+Personnel Management owns company-scoped employment contracts, employee movements and the resulting employment history. It is delivered in sequential phases. This document describes **Phase 1: module foundation and reference data**, **Phase 2: employment contract management**, **Phase 3: contract lifecycle and approvals**, and **Phase 4: employee movement management**; movement execution, personnel overview/history and final verification are delivered in later phases.
 
 The module follows the existing four-project structure under `src/Modules/PersonnelManagement` (`Domain`, `Application`, `Infrastructure`, `Presentation`) and owns its own EF Core context and SQL schema, `PersonnelManagement`. The API composition root registers the module in [Program.cs](../src/HrisSys.Api/Program.cs), and the host supplies authorization through [PersonnelAccess.cs](../src/HrisSys.Api/Integrations/PersonnelAccess.cs). The existing `PersonnelActions` scaffold is unchanged.
 
@@ -31,6 +31,14 @@ No employment contract records or employee movement transactions are created in 
 - Authorized termination (`POST /api/personnel/contracts/{id}/terminate` with non-future date and reason), automatic expiration of past-end contracts without terminating employment, and upcoming expiration queries (`GET /api/personnel/contracts/expiring?withinDays=`).
 - Contract-scoped approval progress endpoint (`GET /api/personnel/contracts/{id}/approval`) and separate `employmentStatusName` display.
 - Additive `AddContractLifecycle` (PersonnelManagement) and `RegisterEmploymentContractApprovalType` (Approvals) migrations.
+
+## Phase 4 scope
+
+- Company-scoped and cross-company **Employee Movements** (`EmployeeMovement`, `EmployeeMovementChange`, `EmployeeMovementAttachment`) supporting all seeded movement types (`PROMOTION`, `DEMOTION`, `DEPARTMENT-TRANSFER`, `COMPANY-TRANSFER`, `REASSIGNMENT`, `POSITION-CHANGE`, `REGULARIZATION`, `SECONDMENT`, `CONCURRENT-ASSIGNMENT`).
+- Draft creation, editing, cancellation, filtered listing, details, current-vs-proposed Organization attribute diffs, and private attachments (`/api/personnel/movements`).
+- Movement-specific validation, effective-date conflict detection (allowing concurrent assignments), and explicit dual-company authorization for cross-company transfers (`personnel.movements.read` and `personnel.movements.manage` on both source and destination companies).
+- Draft creation never mutates Organization master data; Organization changes are deferred to Phase 5 execution.
+- Additive `AddEmployeeMovements` migration, navigation item `/personnel/movements`, and frontend Employee Movements page.
 
 ## Default reference data
 
@@ -130,6 +138,8 @@ The additive migration `20261228084232_CompleteContractDrafts` adds the richer f
 | `personnel.movement-types.manage` | Selected company | Create and update employee movement types and change active status |
 | `personnel.contracts.read` | Selected company | Read contracts, options, revision history and private attachments |
 | `personnel.contracts.manage` | Selected company | Create, update and cancel drafts; upload/remove draft attachments |
+| `personnel.movements.read` | Selected company (and target company for cross-company) | Read employee movements, options, and private attachments |
+| `personnel.movements.manage` | Selected company (and target company for cross-company) | Create, update, and cancel draft movements; upload/remove draft attachments |
 
 Permissions are registered by Identity seeding (`Personnel Management` module group) and synchronized to the System Administrator role like other registered system permissions. Every Personnel Management request requires exactly one selected company (`X-Company-Id`/single selected company); combined multi-company reads return `400`. Reads require the read permission in the selected company. Writes require the manage permission plus authority to write in the selected company.
 

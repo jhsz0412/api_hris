@@ -217,7 +217,7 @@ public sealed class PersonnelReferenceApiTests : WebApplicationFactory<Program>
         var seeder = new IdentitySeeder(identity, new PasswordService());
         await seeder.SeedAsync(password);
         await seeder.SeedGrantsAsync();
-        Assert.Equal(6, await identity.Permissions.CountAsync(x => x.Code.StartsWith("personnel.")));
+        Assert.Equal(8, await identity.Permissions.CountAsync(x => x.Code.StartsWith("personnel.")));
 
         var personnelDb = scope.ServiceProvider.GetRequiredService<PersonnelManagementDbContext>();
         await personnelDb.Database.EnsureCreatedAsync();
