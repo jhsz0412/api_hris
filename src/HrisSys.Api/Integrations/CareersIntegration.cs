@@ -67,6 +67,20 @@ internal sealed class CareersEmail(ITransactionalEmail delivery, IConfiguration 
         }
     }
 
+    public async Task<bool> SendApplicantUpdateAsync(string email, string subject, string message, CancellationToken ct)
+    {
+        try
+        {
+            await delivery.SendAsync(email, subject, message, ct);
+            return true;
+        }
+        catch (Exception error) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning("Recruitment applicant notification failed with {ErrorType}.", error.GetType().Name);
+            return false;
+        }
+    }
+
     public async Task<bool> SendOfferAsync(string email, string company, string offerNumber, DateOnly validThrough,
         string accessCode, CancellationToken ct)
     {

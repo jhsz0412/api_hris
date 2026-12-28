@@ -41,6 +41,13 @@ public interface ICandidateRepository
     Task<Candidate?> ReplayAsync(Guid company, Guid key, CancellationToken ct);
     Task<Candidate[]> DuplicatesAsync(Guid company, Candidate candidate, CancellationToken ct);
     Task<Candidate[]> AliasesAsync(Guid company, Guid canonical, CancellationToken ct);
+    Task<Guid[]> RetentionCompaniesAsync(CancellationToken ct);
+    Task<Candidate[]> DueRetentionCandidatesAsync(Guid company, DateOnly businessDate, int take, CancellationToken ct);
+    Task<bool> HasActiveApplicationsAsync(Guid company, Guid[] candidateIds, CancellationToken ct);
+    Task RemoveCandidateProfileDetailsAsync(Guid company, Guid[] candidateIds, DateTime now, CancellationToken ct);
+    Task<CandidateFileDeletion[]> PendingFileDeletionsAsync(DateTime now, int take, CancellationToken ct);
+    Task CompleteFileDeletionAsync(Guid id, CancellationToken ct);
+    Task RetryFileDeletionAsync(Guid id, DateTime now, CancellationToken ct);
     Task<CandidateFile[]> FilesAsync(Guid company, Guid candidate, CancellationToken ct);
     Task<CandidateFile?> FileAsync(Guid company, Guid id, CancellationToken ct);
     Task<CandidateNote[]> NotesAsync(Guid company, Guid candidate, bool confidential, CancellationToken ct);
@@ -54,6 +61,8 @@ public interface ICandidateRepository
     void Add(CandidateFile file);
     void Add(CandidateNote note);
     void Add(CandidateEvent entry);
+    void Add(ApplicantCommunication communication);
+    void Add(CandidateFileDeletion deletion);
     void Add(JobApplication application);
     Task<T> WriteAsync<T>(Func<Task<T>> action, CancellationToken ct);
 }

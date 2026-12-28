@@ -22,6 +22,8 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
     public DbSet<CandidateNote> CandidateNotes => Set<CandidateNote>();
     public DbSet<CandidateEvent> CandidateEvents => Set<CandidateEvent>();
     public DbSet<CandidateFile> CandidateFiles => Set<CandidateFile>();
+    public DbSet<CandidateFileDeletion> CandidateFileDeletions => Set<CandidateFileDeletion>();
+    public DbSet<ApplicantCommunication> ApplicantCommunications => Set<ApplicantCommunication>();
     public DbSet<JobApplication> JobApplications => Set<JobApplication>();
     public DbSet<ApplicationActivity> ApplicationActivities => Set<ApplicationActivity>();
     public DbSet<VacancyScreening> VacancyScreenings => Set<VacancyScreening>();
@@ -127,6 +129,40 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
         });
         VacancyModel.Configure(builder);
         CandidateModel.Configure(builder);
+        builder.Entity<ApplicantCommunication>(communication =>
+        {
+            communication.ToTable("ApplicantCommunications", table =>
+            {
+                table.HasCheckConstraint("CK_ApplicantCommunications_Type", "[Type] BETWEEN 1 AND 6");
+                table.HasCheckConstraint("CK_ApplicantCommunications_References",
+                    "(([Type] BETWEEN 1 AND 3 AND [InterviewId] IS NULL AND [InterviewStartsAtUtc] IS NULL) OR ([Type] BETWEEN 4 AND 6 AND [InterviewId] IS NOT NULL AND [InterviewStartsAtUtc] IS NOT NULL)) AND ([Type] <> 2 OR [StageCode] IS NOT NULL)");
+                table.HasCheckConstraint("CK_ApplicantCommunications_State",
+                    "[Attempts] >= 0 AND ([SentAtUtc] IS NULL OR ([SuppressedAtUtc] IS NULL AND [FailedAtUtc] IS NULL AND [LeaseUntilUtc] IS NULL)) AND ([SuppressedAtUtc] IS NULL OR ([FailedAtUtc] IS NULL AND [LeaseUntilUtc] IS NULL)) AND ([FailedAtUtc] IS NULL OR [LeaseUntilUtc] IS NULL)");
+            });
+            communication.HasAlternateKey(x => new { x.CompanyId, x.Id });
+            communication.HasIndex(x => x.NextAttemptAtUtc)
+                .HasFilter("[SentAtUtc] IS NULL AND [SuppressedAtUtc] IS NULL AND [FailedAtUtc] IS NULL");
+            communication.HasIndex(x => new { x.CompanyId, x.InterviewId, x.CreatedAtUtc });
+            communication.Property(x => x.RowVersion).IsRowVersion();
+            communication.Property(x => x.StageCode).HasMaxLength(30).IsUnicode(false);
+            communication.HasOne<Candidate>().WithMany()
+                .HasForeignKey(x => new { x.CompanyId, x.CandidateId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            communication.HasOne<JobApplication>().WithMany()
+                .HasForeignKey(x => new { x.CompanyId, x.ApplicationId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            communication.HasOne<Interview>().WithMany()
+                .HasForeignKey(x => new { x.CompanyId, x.InterviewId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<CandidateFileDeletion>(deletion =>
+        {
+            deletion.ToTable("CandidateFileDeletions");
+            deletion.HasIndex(x => new { x.CompanyId, x.StorageKey }).IsUnique();
+            deletion.HasIndex(x => x.NextAttemptAtUtc);
+            deletion.Property(x => x.StorageKey).HasMaxLength(300).IsUnicode(false);
+            deletion.Property(x => x.RowVersion).IsRowVersion();
+        });
         CareersModel.Configure(builder);
         ApplicationPipelineModel.Configure(builder);
         InterviewModel.Configure(builder);

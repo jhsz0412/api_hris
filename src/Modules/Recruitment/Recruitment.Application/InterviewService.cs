@@ -155,6 +155,8 @@ public sealed class InterviewService(
             interviews.Add(item);
             foreach (var employee in ids) interviews.Add(new InterviewParticipant(actor.CompanyId, item.Id, employee));
             Record(actor, item, "Interview scheduled", input.Round.ToString());
+            NotifyApplicant(actor.CompanyId, applicationRow.Candidate, application, item,
+                ApplicantCommunicationType.InterviewScheduled);
             return item;
         }, ct);
         var detail = await interviews.DetailAsync(actor.CompanyId, row.Id, ct) ?? throw new InvalidOperationException("The scheduled interview could not be reloaded.");
@@ -181,6 +183,10 @@ public sealed class InterviewService(
                 throw new InvalidOperationException("An interviewer already has an overlapping interview.");
             item.Reschedule(starts, ends, zone.Id, input.Location, input.MeetingUrl, input.Instructions, actor.UserId);
             Record(actor, item, "Interview rescheduled", null);
+            var application = await applications.LoadDetailAsync(actor.CompanyId, item.ApplicationId, ct);
+            if (application is not null)
+                NotifyApplicant(actor.CompanyId, application.Candidate, application.Application, item,
+                    ApplicantCommunicationType.InterviewRescheduled);
             return item;
         }, ct);
         return await DescribeAsync(actor.CompanyId, row, ct);
@@ -196,6 +202,10 @@ public sealed class InterviewService(
             CheckVersion(item.RowVersion, input.RowVersion);
             item.Cancel(actor.UserId);
             Record(actor, item, "Interview cancelled", note);
+            var application = await applications.LoadDetailAsync(actor.CompanyId, item.ApplicationId, ct);
+            if (application is not null)
+                NotifyApplicant(actor.CompanyId, application.Candidate, application.Application, item,
+                    ApplicantCommunicationType.InterviewCancelled);
             return true;
         }, ct);
     }
@@ -357,4 +367,13 @@ public sealed class InterviewService(
 
     private void Record(RecruitmentActor actor, Interview item, string action, string? note) =>
         interviews.Add(new InterviewHistory(Guid.NewGuid(), actor.CompanyId, item.Id, action, note, actor.UserId, Now));
+
+    private void NotifyApplicant(Guid company, Candidate candidate, JobApplication application, Interview interview,
+        ApplicantCommunicationType type)
+    {
+        if (application.IsActive && candidate.EmployeeId is null && candidate.RecruitmentConsent &&
+            candidate.EmailVerifiedAtUtc.HasValue)
+            interviews.Add(new ApplicantCommunication(company, candidate.Id, application.Id, interview.Id, type,
+                null, interview.StartsAtUtc.UtcDateTime, Now));
+    }
 }

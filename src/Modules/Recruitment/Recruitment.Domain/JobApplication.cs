@@ -193,4 +193,15 @@ public sealed class JobApplication
             throw new InvalidOperationException("Choose an active candidate in the same company.");
         CandidateId = target.Id;
     }
+
+    public void RedactCandidateData()
+    {
+        if (ScreeningJson is null) return;
+        var snapshot = JsonSerializer.Deserialize<ScreeningSnapshot>(ScreeningJson, Json);
+        if (snapshot is not null)
+            ScreeningJson = JsonSerializer.Serialize(snapshot with
+            {
+                Answers = snapshot.Answers.Select(answer => answer with { Answer = null }).ToArray()
+            }, Json);
+    }
 }

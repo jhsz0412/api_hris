@@ -11,10 +11,12 @@ internal static class CandidateModel
         {
             candidate.ToTable("Candidates", table =>
             {
-                table.HasCheckConstraint("CK_Candidates_Disposition", "[Disposition] BETWEEN 1 AND 3 AND (([Disposition] = 3 AND [MergedIntoId] IS NOT NULL AND [MergedIntoId] <> [Id]) OR ([Disposition] <> 3 AND [MergedIntoId] IS NULL))");
-                table.HasCheckConstraint("CK_Candidates_Identity", "([EmployeeId] IS NULL AND [FirstName] IS NOT NULL AND [LastName] IS NOT NULL AND ([NormalizedEmail] IS NOT NULL OR [NormalizedPhone] IS NOT NULL)) OR ([EmployeeId] IS NOT NULL AND [FirstName] IS NULL AND [LastName] IS NULL AND [NormalizedEmail] IS NULL AND [NormalizedPhone] IS NULL AND [Email] IS NULL AND [Phone] IS NULL AND [Address] IS NULL)");
+                table.HasCheckConstraint("CK_Candidates_Disposition", "[Disposition] BETWEEN 1 AND 4 AND ([Disposition] <> 4 OR [DataDisposed] = 1) AND (([Disposition] = 3 AND [MergedIntoId] IS NOT NULL AND [MergedIntoId] <> [Id]) OR ([Disposition] <> 3 AND [MergedIntoId] IS NULL))");
+                table.HasCheckConstraint("CK_Candidates_Identity", "([DataDisposed] = 1 AND [FirstName] IS NULL AND [LastName] IS NULL AND [NormalizedEmail] IS NULL AND [Email] IS NULL AND [Phone] IS NULL AND [NormalizedPhone] IS NULL AND [Address] IS NULL AND [EmployeeId] IS NULL) OR ([DataDisposed] = 0 AND [EmployeeId] IS NULL AND [FirstName] IS NOT NULL AND [LastName] IS NOT NULL AND ([NormalizedEmail] IS NOT NULL OR [NormalizedPhone] IS NOT NULL)) OR ([DataDisposed] = 0 AND [EmployeeId] IS NOT NULL AND [FirstName] IS NULL AND [LastName] IS NULL AND [NormalizedEmail] IS NULL AND [Email] IS NULL AND [Phone] IS NULL AND [Address] IS NULL)");
                 table.HasCheckConstraint("CK_Candidates_TalentConsent", "[TalentCategoryId] IS NULL OR [TalentPoolConsent] = 1");
                 table.HasCheckConstraint("CK_Candidates_Json", "ISJSON([BackgroundJson]) = 1 AND ISJSON([TagsJson]) = 1");
+                table.HasCheckConstraint("CK_Candidates_Disposed", "[DataDisposed] = 0 OR ([RecruitmentConsent] = 0 AND [TalentPoolConsent] = 0 AND [TalentCategoryId] IS NULL)");
+                table.HasCheckConstraint("CK_Candidates_VerifiedEmail", "[EmailVerifiedAtUtc] IS NULL OR ([EmployeeId] IS NULL AND [NormalizedEmail] IS NOT NULL)");
             });
             candidate.HasAlternateKey(x => new { x.CompanyId, x.Id });
             candidate.HasIndex(x => new { x.CompanyId, x.CreationKey }).IsUnique();
@@ -23,6 +25,7 @@ internal static class CandidateModel
             candidate.HasIndex(x => new { x.CompanyId, x.NormalizedEmail }).HasFilter("[NormalizedEmail] IS NOT NULL");
             candidate.HasIndex(x => new { x.CompanyId, x.NormalizedPhone }).HasFilter("[NormalizedPhone] IS NOT NULL");
             candidate.HasIndex(x => new { x.CompanyId, x.Disposition, x.CreatedAtUtc });
+            candidate.HasIndex(x => new { x.CompanyId, x.RetainUntil }).HasFilter("[RetainUntil] IS NOT NULL AND [LegalHold] = 0 AND [DataDisposed] = 0");
             candidate.Property(x => x.Number).HasMaxLength(30).IsUnicode(false);
             candidate.Property(x => x.FirstName).HasMaxLength(100);
             candidate.Property(x => x.LastName).HasMaxLength(100);

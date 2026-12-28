@@ -97,6 +97,14 @@ public sealed class Interview
         UpdatedByUserId = actorId;
     }
 
+    public void RedactCandidateData(DateTime now)
+    {
+        Location = "Details removed";
+        MeetingUrl = null;
+        Instructions = null;
+        UpdatedAtUtc = now;
+    }
+
     private void SetSchedule(DateTimeOffset startsAt, DateTimeOffset endsAt, string timeZoneId,
         string? location, string? meetingUrl, string? instructions)
     {
@@ -218,5 +226,11 @@ public sealed class InterviewEvaluation
             Status = InterviewEvaluationStatus.Submitted;
             SubmittedAtUtc = now;
         }
+    }
+
+    public void RedactCandidateData()
+    {
+        RatingsJson = JsonSerializer.Serialize(Ratings().Select(rating => rating with { Comment = null }).ToArray(), Json);
+        Summary = null;
     }
 }

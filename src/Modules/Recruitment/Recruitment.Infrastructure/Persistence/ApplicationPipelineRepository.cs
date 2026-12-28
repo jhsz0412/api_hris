@@ -56,6 +56,7 @@ internal sealed class ApplicationPipelineRepository(
             .SingleOrDefaultAsync(item => item.CompanyId == company && item.VacancyId == vacancy, ct);
 
     public void Add(ApplicationActivity activity) => db.ApplicationActivities.Add(activity);
+    public void Add(ApplicantCommunication communication) => db.ApplicantCommunications.Add(communication);
     public void Add(VacancyScreening screening) => db.VacancyScreenings.Add(screening);
     public Task<T> WriteAsync<T>(Func<Task<T>> action, CancellationToken ct) => transaction.RunAsync(action, ct);
 

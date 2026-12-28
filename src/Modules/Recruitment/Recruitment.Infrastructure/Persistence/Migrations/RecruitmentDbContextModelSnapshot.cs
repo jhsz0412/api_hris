@@ -60,6 +60,88 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
                     b.ToTable("AuditLogs", "recruitment");
                 });
 
+            modelBuilder.Entity("Recruitment.Domain.ApplicantCommunication", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("CandidateId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("FailedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("InterviewId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("InterviewStartsAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("LeaseUntilUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("NextAttemptAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("SentAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("StageCode")
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<DateTime?>("SuppressedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CompanyId", "Id");
+
+                    b.HasIndex("NextAttemptAtUtc")
+                        .HasFilter("[SentAtUtc] IS NULL AND [SuppressedAtUtc] IS NULL AND [FailedAtUtc] IS NULL");
+
+                    b.HasIndex("CompanyId", "ApplicationId");
+
+                    b.HasIndex("CompanyId", "CandidateId");
+
+                    b.HasIndex("CompanyId", "InterviewId", "CreatedAtUtc");
+
+                    b.ToTable("ApplicantCommunications", "recruitment", t =>
+                        {
+                            t.HasCheckConstraint("CK_ApplicantCommunications_References", "(([Type] BETWEEN 1 AND 3 AND [InterviewId] IS NULL AND [InterviewStartsAtUtc] IS NULL) OR ([Type] BETWEEN 4 AND 6 AND [InterviewId] IS NOT NULL AND [InterviewStartsAtUtc] IS NOT NULL)) AND ([Type] <> 2 OR [StageCode] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_ApplicantCommunications_State", "[Attempts] >= 0 AND ([SentAtUtc] IS NULL OR ([SuppressedAtUtc] IS NULL AND [FailedAtUtc] IS NULL AND [LeaseUntilUtc] IS NULL)) AND ([SuppressedAtUtc] IS NULL OR ([FailedAtUtc] IS NULL AND [LeaseUntilUtc] IS NULL)) AND ([FailedAtUtc] IS NULL OR [LeaseUntilUtc] IS NULL)");
+
+                            t.HasCheckConstraint("CK_ApplicantCommunications_Type", "[Type] BETWEEN 1 AND 6");
+                        });
+                });
+
             modelBuilder.Entity("Recruitment.Domain.ApplicationActivity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -138,12 +220,18 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("CreationKey")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("DataDisposed")
+                        .HasColumnType("bit");
+
                     b.Property<int>("Disposition")
                         .HasColumnType("int");
 
                     b.Property<string>("Email")
                         .HasMaxLength(254)
                         .HasColumnType("nvarchar(254)");
+
+                    b.Property<DateTime?>("EmailVerifiedAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<Guid?>("EmployeeId")
                         .HasColumnType("uniqueidentifier");
@@ -235,6 +323,9 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
                     b.HasIndex("CompanyId", "Number")
                         .IsUnique();
 
+                    b.HasIndex("CompanyId", "RetainUntil")
+                        .HasFilter("[RetainUntil] IS NOT NULL AND [LegalHold] = 0 AND [DataDisposed] = 0");
+
                     b.HasIndex("CompanyId", "SourceId");
 
                     b.HasIndex("CompanyId", "TalentCategoryId");
@@ -243,13 +334,17 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
 
                     b.ToTable("Candidates", "recruitment", t =>
                         {
-                            t.HasCheckConstraint("CK_Candidates_Disposition", "[Disposition] BETWEEN 1 AND 3 AND (([Disposition] = 3 AND [MergedIntoId] IS NOT NULL AND [MergedIntoId] <> [Id]) OR ([Disposition] <> 3 AND [MergedIntoId] IS NULL))");
+                            t.HasCheckConstraint("CK_Candidates_Disposed", "[DataDisposed] = 0 OR ([RecruitmentConsent] = 0 AND [TalentPoolConsent] = 0 AND [TalentCategoryId] IS NULL)");
 
-                            t.HasCheckConstraint("CK_Candidates_Identity", "([EmployeeId] IS NULL AND [FirstName] IS NOT NULL AND [LastName] IS NOT NULL AND ([NormalizedEmail] IS NOT NULL OR [NormalizedPhone] IS NOT NULL)) OR ([EmployeeId] IS NOT NULL AND [FirstName] IS NULL AND [LastName] IS NULL AND [NormalizedEmail] IS NULL AND [NormalizedPhone] IS NULL AND [Email] IS NULL AND [Phone] IS NULL AND [Address] IS NULL)");
+                            t.HasCheckConstraint("CK_Candidates_Disposition", "[Disposition] BETWEEN 1 AND 4 AND ([Disposition] <> 4 OR [DataDisposed] = 1) AND (([Disposition] = 3 AND [MergedIntoId] IS NOT NULL AND [MergedIntoId] <> [Id]) OR ([Disposition] <> 3 AND [MergedIntoId] IS NULL))");
+
+                            t.HasCheckConstraint("CK_Candidates_Identity", "([DataDisposed] = 1 AND [FirstName] IS NULL AND [LastName] IS NULL AND [NormalizedEmail] IS NULL AND [Email] IS NULL AND [Phone] IS NULL AND [NormalizedPhone] IS NULL AND [Address] IS NULL AND [EmployeeId] IS NULL) OR ([DataDisposed] = 0 AND [EmployeeId] IS NULL AND [FirstName] IS NOT NULL AND [LastName] IS NOT NULL AND ([NormalizedEmail] IS NOT NULL OR [NormalizedPhone] IS NOT NULL)) OR ([DataDisposed] = 0 AND [EmployeeId] IS NOT NULL AND [FirstName] IS NULL AND [LastName] IS NULL AND [NormalizedEmail] IS NULL AND [Email] IS NULL AND [Phone] IS NULL AND [Address] IS NULL)");
 
                             t.HasCheckConstraint("CK_Candidates_Json", "ISJSON([BackgroundJson]) = 1 AND ISJSON([TagsJson]) = 1");
 
                             t.HasCheckConstraint("CK_Candidates_TalentConsent", "[TalentCategoryId] IS NULL OR [TalentPoolConsent] = 1");
+
+                            t.HasCheckConstraint("CK_Candidates_VerifiedEmail", "[EmailVerifiedAtUtc] IS NULL OR ([EmployeeId] IS NULL AND [NormalizedEmail] IS NOT NULL)");
                         });
                 });
 
@@ -505,6 +600,49 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.ToTable("CandidateFiles", "recruitment");
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.CandidateFileDeletion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Attempts")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("NextAttemptAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("StorageKey")
+                        .IsRequired()
+                        .HasMaxLength(300)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(300)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("NextAttemptAtUtc");
+
+                    b.HasIndex("CompanyId", "StorageKey")
+                        .IsUnique();
+
+                    b.ToTable("CandidateFileDeletions", "recruitment");
                 });
 
             modelBuilder.Entity("Recruitment.Domain.CandidateNote", b =>
@@ -2323,6 +2461,29 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("CK_VacancyScreenings_TargetDays", "[StageTargetDays] BETWEEN 1 AND 365");
                         });
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.ApplicantCommunication", b =>
+                {
+                    b.HasOne("Recruitment.Domain.JobApplication", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ApplicationId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Recruitment.Domain.Candidate", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "CandidateId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Recruitment.Domain.Interview", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "InterviewId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Recruitment.Domain.ApplicationActivity", b =>

@@ -99,6 +99,7 @@ internal sealed class InterviewRepository(RecruitmentDbContext db, RecruitmentWr
     public void Add(Interview interview) => db.Interviews.Add(interview);
     public void Add(InterviewParticipant participant) => db.InterviewParticipants.Add(participant);
     public void Add(InterviewHistory history) => db.InterviewHistories.Add(history);
+    public void Add(ApplicantCommunication communication) => db.ApplicantCommunications.Add(communication);
     public void Add(InterviewEvaluation evaluation) => db.InterviewEvaluations.Add(evaluation);
     public void Add(InterviewScorecardTemplate template) => db.InterviewScorecardTemplates.Add(template);
     public Task<T> WriteAsync<T>(Func<Task<T>> action, CancellationToken ct) => transaction.RunAsync(action, ct);

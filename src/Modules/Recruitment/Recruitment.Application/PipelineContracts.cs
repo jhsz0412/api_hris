@@ -30,6 +30,7 @@ public interface IApplicationPipelineRepository
     Task<ApplicationActivity[]> ActivityAsync(Guid company, Guid application, CancellationToken ct);
     Task<VacancyScreening?> ScreeningAsync(Guid company, Guid vacancy, bool track, CancellationToken ct);
     void Add(ApplicationActivity activity);
+    void Add(ApplicantCommunication communication);
     void Add(VacancyScreening screening);
     Task<T> WriteAsync<T>(Func<Task<T>> action, CancellationToken ct);
 }

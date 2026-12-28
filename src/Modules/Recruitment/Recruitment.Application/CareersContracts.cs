@@ -43,6 +43,7 @@ public interface ICareerEmail
 {
     bool Enabled { get; }
     Task SendVerificationAsync(string email, string company, Guid postingId, string code, CancellationToken ct);
+    Task<bool> SendApplicantUpdateAsync(string email, string subject, string message, CancellationToken ct);
     Task<bool> SendOfferAsync(string email, string company, string offerNumber, DateOnly validThrough,
         string accessCode, CancellationToken ct);
 }

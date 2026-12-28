@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace Recruitment.Domain;
 
 public enum CandidateAvailability { Unknown = 1, Available, OpenToContact, Unavailable }
-public enum CandidateDisposition { Active = 1, Archived, Merged }
+public enum CandidateDisposition { Active = 1, Archived, Merged, Disposed }
 
 public record CandidateEducation(string? Institution, string? Qualification, string? Field, int? CompletionYear);
 public record CandidateEmployment(string? Employer, string? Role, DateOnly? StartedOn, DateOnly? EndedOn);
@@ -39,6 +39,7 @@ public sealed class Candidate
     public string? LastName { get; private set; }
     public string? Email { get; private set; }
     public string? NormalizedEmail { get; private set; }
+    public DateTime? EmailVerifiedAtUtc { get; private set; }
     public string? Phone { get; private set; }
     public string? NormalizedPhone { get; private set; }
     public string? Address { get; private set; }
@@ -52,6 +53,7 @@ public sealed class Candidate
     public bool LegalHold { get; private set; }
     public bool RecruitmentConsent { get; private set; }
     public bool TalentPoolConsent { get; private set; }
+    public bool DataDisposed { get; private set; }
     public int Revision { get; private set; } = 1;
     public DateTime CreatedAtUtc { get; private set; }
     public DateTime? UpdatedAtUtc { get; private set; }
@@ -67,17 +69,29 @@ public sealed class Candidate
         RequireActive();
         if (EmployeeId is null)
         {
+            var previousEmail = NormalizedEmail;
             FirstName = Vacancy.Text(input.FirstName, 100, "First name", true);
             LastName = Vacancy.Text(input.LastName, 100, "Last name", true);
             Email = Vacancy.Text(input.Email, 254, "Email address");
             Phone = Vacancy.Text(input.Phone, 40, "Phone number");
             if (Email is null && Phone is null) throw new ArgumentException("Provide an email address or phone number.");
             NormalizedEmail = NormalizeEmail(Email);
+            if (!StringComparer.Ordinal.Equals(previousEmail, NormalizedEmail)) EmailVerifiedAtUtc = null;
             NormalizedPhone = NormalizePhone(Phone);
             Address = Vacancy.Text(input.Address, 600, "Address");
         }
         SourceId = input.SourceId;
         BackgroundJson = JsonSerializer.Serialize(CleanBackground(input.Background), Json);
+        Revision++;
+    }
+
+    public void ConfirmEmail(string email, DateTime verifiedAtUtc)
+    {
+        RequireActive();
+        if (verifiedAtUtc.Kind != DateTimeKind.Utc ||
+            !StringComparer.Ordinal.Equals(NormalizedEmail, NormalizeEmail(email)))
+            throw new InvalidOperationException("Only the candidate's currently recorded email can be verified.");
+        EmailVerifiedAtUtc = verifiedAtUtc;
         Revision++;
     }
 
@@ -141,7 +155,8 @@ public sealed class Candidate
 
     public void SetRetention(DateOnly? retainUntil, bool legalHold)
     {
-        if (Disposition == CandidateDisposition.Merged) throw new InvalidOperationException("Use the canonical candidate for new privacy actions.");
+        if (Disposition == CandidateDisposition.Disposed || DataDisposed)
+            throw new InvalidOperationException("Disposed candidate data cannot receive new privacy changes.");
         RetainUntil = retainUntil;
         LegalHold = legalHold;
         Revision++;
@@ -149,8 +164,37 @@ public sealed class Candidate
 
     public void SetArchive(bool archived)
     {
-        if (Disposition == CandidateDisposition.Merged) throw new InvalidOperationException("Merged candidates cannot be restored as separate profiles.");
+        if (Disposition is CandidateDisposition.Merged or CandidateDisposition.Disposed)
+            throw new InvalidOperationException("Merged or disposed candidates cannot be restored as separate profiles.");
         Disposition = archived ? CandidateDisposition.Archived : CandidateDisposition.Active;
+        Revision++;
+    }
+
+    public void DisposePersonalData()
+    {
+        if (LegalHold || EmployeeId.HasValue || Disposition == CandidateDisposition.Disposed)
+            throw new InvalidOperationException("This candidate is on legal hold, linked to an HRIS employment, or already disposed.");
+        FirstName = null;
+        LastName = null;
+        Email = null;
+        NormalizedEmail = null;
+        EmailVerifiedAtUtc = null;
+        Phone = null;
+        NormalizedPhone = null;
+        Address = null;
+        SourceId = null;
+        BackgroundJson = "{}";
+        TalentCategoryId = null;
+        TagsJson = "[]";
+        Availability = CandidateAvailability.Unknown;
+        RecruitmentConsent = false;
+        TalentPoolConsent = false;
+        DataDisposed = true;
+        if (Disposition != CandidateDisposition.Merged)
+        {
+            Disposition = CandidateDisposition.Disposed;
+            MergedIntoId = null;
+        }
         Revision++;
     }
 
@@ -194,9 +238,12 @@ public sealed class Candidate
         Revision++;
     }
 
+    public void ClearEmailVerification() => EmailVerifiedAtUtc = null;
+
     public void RequireActive()
     {
-        if (Disposition != CandidateDisposition.Active) throw new InvalidOperationException("Only active candidates can be changed.");
+        if (Disposition != CandidateDisposition.Active || DataDisposed)
+            throw new InvalidOperationException("Only active candidates with retained profile data can be changed.");
     }
 }
 

@@ -133,7 +133,11 @@ public sealed class ApplicationPipelineService(IRecruitmentAccess access, IAppli
     private Task<bool> ApplyAsync(RecruitmentActor actor, Guid? assigned, Guid id, PipelineTransitionInput input, bool next, CancellationToken ct) =>
         pipeline.WriteAsync(async () =>
         {
-            var item = await LoadAsync(actor, assigned, id, input.RowVersion, ct);
+            var row = await pipeline.LoadDetailAsync(actor.CompanyId, id, ct);
+            if (row is null || assigned.HasValue && row.Application.RecruiterEmployeeId != assigned)
+                throw new KeyNotFoundException();
+            var item = row.Application;
+            CheckVersion(item.RowVersion, input.RowVersion);
             var from = item.CurrentStageId;
             var note = Note(input.Note);
             if (input.Outcome is { } outcome)
@@ -149,6 +153,7 @@ public sealed class ApplicationPipelineService(IRecruitmentAccess access, IAppli
                     throw new ArgumentException("Select an active reason for the selected outcome.");
                 item.End(outcome, reason, Now);
                 Record(actor, item, "Application closed", from, null, note);
+                NotifyApplicant(actor.CompanyId, row.Candidate, item, ApplicantCommunicationType.ApplicationClosed, null);
             }
             else
             {
@@ -157,6 +162,8 @@ public sealed class ApplicationPipelineService(IRecruitmentAccess access, IAppli
                 if (!to.HasValue) throw new ArgumentException("Choose a destination stage.");
                 item.Advance(to.Value, Now);
                 Record(actor, item, "Stage changed", from, to, note);
+                NotifyApplicant(actor.CompanyId, row.Candidate, item, ApplicantCommunicationType.ApplicationStageUpdated,
+                    item.CurrentStage().Code);
             }
             return true;
         }, ct);
@@ -208,6 +215,13 @@ public sealed class ApplicationPipelineService(IRecruitmentAccess access, IAppli
     private void Record(RecruitmentActor actor, JobApplication application, string action, Guid? from, Guid? to, string? note) =>
         pipeline.Add(new ApplicationActivity(Guid.NewGuid(), actor.CompanyId, application.Id, action, from, to,
             application.Outcome, application.OutcomeReasonId, application.RecruiterEmployeeId, note, actor.UserId, Now));
+
+    private void NotifyApplicant(Guid company, Candidate candidate, JobApplication application,
+        ApplicantCommunicationType type, string? stageCode)
+    {
+        if (candidate.EmployeeId is null && candidate.RecruitmentConsent && candidate.EmailVerifiedAtUtc.HasValue)
+            pipeline.Add(new ApplicantCommunication(company, candidate.Id, application.Id, null, type, stageCode, null, Now));
+    }
 
     private static ScreeningResponse Describe(VacancyScreening? screening) => screening is null ? new([], [], 7, false, null)
         : new(screening.Questions(), screening.Criteria(), screening.StageTargetDays, screening.AllowReapplication, screening.RowVersion);

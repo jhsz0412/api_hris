@@ -59,6 +59,7 @@ public interface IInterviewRepository
     void Add(Interview interview);
     void Add(InterviewParticipant participant);
     void Add(InterviewHistory history);
+    void Add(ApplicantCommunication communication);
     void Add(InterviewEvaluation evaluation);
     void Add(InterviewScorecardTemplate template);
     Task<T> WriteAsync<T>(Func<Task<T>> action, CancellationToken ct);

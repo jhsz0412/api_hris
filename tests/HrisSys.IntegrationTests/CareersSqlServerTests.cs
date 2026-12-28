@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Recruitment.Application;
 using Recruitment.Domain;
 using Recruitment.Infrastructure;
@@ -21,13 +22,14 @@ public sealed class CareersSqlServerTests
         var directory = new Directory();
         var mail = new Mail();
         var clock = new Clock();
-        await using var provider = new ServiceCollection().AddRecruitmentInfrastructure(config).AddSingleton<ICareersDirectory>(directory)
+        await using var provider = new ServiceCollection().AddLogging().AddRecruitmentInfrastructure(config).AddSingleton<ICareersDirectory>(directory)
             .AddSingleton<IRecruitmentAccess>(directory).AddSingleton<ICareerEmail>(mail).AddSingleton<TimeProvider>(clock)
             .AddSingleton<ICareersPolicy, Policy>().AddSingleton<ICandidateFileStorage, TestFiles>()
             .AddSingleton<IEmployeeApplicationDocumentSource>(directory).BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var sp = scope.ServiceProvider;
         var db = sp.GetRequiredService<RecruitmentDbContext>();
+        var hostedServices = sp.GetServices<IHostedService>().ToArray();
         try
         {
             await db.Database.MigrateAsync();
@@ -71,6 +73,15 @@ public sealed class CareersSqlServerTests
             var application = await careers.PublicApplyAsync("EXAMPLE", publicJob.Id, input, default);
             var retry = await careers.PublicApplyAsync("EXAMPLE", publicJob.Id, input, default);
             Assert.Equal(application.Reference, retry.Reference);
+            var receivedNotice = Assert.Single(await db.ApplicantCommunications.ToArrayAsync());
+            Assert.Equal(ApplicantCommunicationType.ApplicationReceived, receivedNotice.Type);
+            var verifiedCandidate = await db.Candidates.SingleAsync(x => x.Id == receivedNotice.CandidateId);
+            Assert.True(verifiedCandidate.RecruitmentConsent);
+            Assert.NotNull(verifiedCandidate.EmailVerifiedAtUtc);
+            await Task.WhenAll(hostedServices.Select(service => service.StartAsync(default)));
+            Assert.Equal("Application received", await mail.ApplicantUpdateSent.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+            db.ChangeTracker.Clear();
+            Assert.NotNull((await db.ApplicantCommunications.SingleAsync()).SentAtUtc);
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => careers.TrackAsync("EXAMPLE", new(application.AccessCode), default));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => careers.TrackAsync("OTHER", new(retry.AccessCode), default));
             Assert.Equal("Received", (await careers.TrackAsync("EXAMPLE", new(retry.AccessCode), default)).Status);
@@ -81,6 +92,7 @@ public sealed class CareersSqlServerTests
                 input with { VerificationCode = mail.Sent.Last(), SubmissionKey = Guid.NewGuid() }, default);
             Assert.Equal("Received", (await careers.TrackAsync("EXAMPLE", new(duplicate.AccessCode), default)).Status);
             Assert.Equal(1, await db.JobApplications.CountAsync());
+            Assert.Single(await db.ApplicantCommunications.ToArrayAsync());
             Assert.Equal(1, await db.Candidates.CountAsync());
             var externalApplication = await db.JobApplications.SingleAsync();
             await Assert.ThrowsAsync<InvalidOperationException>(() => careers.UploadPreEmploymentDocumentAsync(
@@ -97,6 +109,7 @@ public sealed class CareersSqlServerTests
 
             var employeeResult = await careers.InternalApplyAsync(internalJob.Id, new(Guid.NewGuid(), "v1", true, [directory.DocumentId]), default);
             Assert.Equal(employeeResult.Id, Assert.Single(await careers.MyApplicationsAsync(default)).Id);
+            Assert.Single(await db.ApplicantCommunications.ToArrayAsync());
             var link = await db.EmployeeApplicationDocuments.SingleAsync();
             Assert.Equal(directory.Employee, link.EmployeeId);
             Assert.Equal(directory.DocumentId, link.DocumentId);
@@ -125,7 +138,12 @@ public sealed class CareersSqlServerTests
             clock.Advance(TimeSpan.FromDays(31));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => careers.TrackAsync("EXAMPLE", new(duplicate.AccessCode), default));
         }
-        finally { await db.Database.EnsureDeletedAsync(); }
+        finally
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            foreach (var service in hostedServices.Reverse()) await service.StopAsync(timeout.Token);
+            await db.Database.EnsureDeletedAsync();
+        }
     }
 
     private sealed class Directory : ICareersDirectory, IRecruitmentAccess, IEmployeeApplicationDocumentSource
@@ -185,10 +203,19 @@ public sealed class CareersSqlServerTests
     {
         public bool Enabled => true;
         public List<string> Sent { get; } = [];
+        public List<string> ApplicantUpdates { get; } = [];
+        public TaskCompletionSource<string> ApplicantUpdateSent { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
         public Task SendVerificationAsync(string email, string company, Guid postingId, string code, CancellationToken ct)
         {
             Sent.Add(code);
             return Task.CompletedTask;
+        }
+        public Task<bool> SendApplicantUpdateAsync(string email, string subject, string message, CancellationToken ct)
+        {
+            ApplicantUpdates.Add(subject);
+            ApplicantUpdateSent.TrySetResult(subject);
+            return Task.FromResult(true);
         }
         public Task<bool> SendOfferAsync(string email, string company, string offerNumber, DateOnly validThrough,
             string accessCode, CancellationToken ct)

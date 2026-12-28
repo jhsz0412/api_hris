@@ -62,6 +62,15 @@ public sealed class JobOffer
     public byte[] RowVersion { get; private set; } = [];
 
     public bool ReservesHeadcount => HeadcountReserved;
+
+    public void RedactCandidateData()
+    {
+        BenefitsSummary = "[redacted]";
+        Terms = "[redacted]";
+        DocumentStorageKey = null;
+        DocumentChecksum = null;
+    }
+
     public void MarkHeadcountReserved()
     {
         if (HeadcountReserved) throw new InvalidOperationException("The offer already holds its vacancy reservation.");

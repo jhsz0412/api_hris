@@ -226,6 +226,9 @@ public sealed class CandidateService(IRecruitmentAccess access, ICandidateReposi
                 throw new InvalidOperationException("Reapplication to this vacancy is not enabled.");
             var item = await registration.CreateAsync(candidate, vacancy, null, input.SubmissionKey, actor.UserId, today, Now, ct);
             repository.Add(item);
+            if (candidate.EmployeeId is null && candidate.RecruitmentConsent && candidate.EmailVerifiedAtUtc.HasValue)
+                repository.Add(new ApplicantCommunication(actor.CompanyId, candidate.Id, item.Id, null,
+                    ApplicantCommunicationType.ApplicationReceived, null, null, Now));
             Record(actor, candidate, "Application registered");
             return Describe(item, vacancy.Title);
         }, ct);

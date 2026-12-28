@@ -71,6 +71,7 @@ public sealed class CareersService(ICareersDirectory directory, ICareersPolicy p
             var earlier = await EarlierCandidateAsync(employer.Id, verification.NormalizedEmail, input.EarlierAccessCode, ct);
             var profile = earlier ?? new Candidate(employer.Id, Guid.NewGuid(), null, now);
             if (earlier is null) profile.Configure(new CandidateProfile(input.FirstName, input.LastName, verification.Email, input.Phone, null, null, null));
+            profile.ConfirmEmail(verification.Email, now);
             JobApplication? application = null;
             // A verified inbox is a duplicate signal. It does not authorize access to an earlier application.
             var activeApplication = await careers.ActiveEmailApplicationAsync(employer.Id, published.Vacancy.Id, verification.NormalizedEmail, ct);
@@ -83,6 +84,8 @@ public sealed class CareersService(ICareersDirectory directory, ICareersPolicy p
                 RecordConsent(profile, Guid.Empty, policy.Version, "Verified external applicant", now);
                 application = await registration.CreateAsync(profile, published.Vacancy, published.Posting, input.SubmissionKey, Guid.Empty, Today(employer), now, ct);
                 candidates.Add(application);
+                candidates.Add(new ApplicantCommunication(employer.Id, profile.Id, application.Id, null,
+                    ApplicantCommunicationType.ApplicationReceived, null, null, now));
             }
             var reference = $"REC-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..12].ToUpperInvariant()}";
             var grant = new CareerAccessGrant(employer.Id, posting, input.SubmissionKey, application?.Id,

@@ -21,6 +21,9 @@ public static class DependencyInjection
         services.AddScoped<VacancyService>();
         services.AddScoped<ICandidateRepository, CandidateRepository>();
         services.AddScoped<CandidateService>();
+        services.AddScoped<CandidateDataDisposalProcessor>();
+        services.AddHostedService<CandidateDataDisposalWorker>();
+        services.AddHostedService<ApplicantCommunicationWorker>();
         services.AddScoped<IApplicationPipelineRepository, ApplicationPipelineRepository>();
         services.AddScoped<ApplicationPipelineService>();
         services.AddScoped<IInterviewRepository, InterviewRepository>();
