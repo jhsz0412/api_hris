@@ -13,6 +13,7 @@ public sealed class EmployeeDocumentTypeConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.Name).HasMaxLength(100);
         builder.Property(x => x.Description).HasMaxLength(500);
         builder.Property(x => x.Category).HasMaxLength(30).HasDefaultValue("OTHER");
+        builder.Property(x => x.GracePeriodDays).HasDefaultValue(0);
         builder.Property(x => x.RequiresExpiration).HasDefaultValue(false);
         builder.Property(x => x.AllowedExtensions).HasMaxLength(100)
             .HasDefaultValue(EmployeeDocumentRules.DefaultAllowedExtensions);
@@ -22,5 +23,13 @@ public sealed class EmployeeDocumentTypeConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.HasIndex(x => x.NormalizedCode).IsUnique();
         builder.HasIndex(x => x.Name).IsUnique();
+        builder.HasOne<Department>().WithMany().HasForeignKey(x => x.RequiredDepartmentId)
+            .OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<Position>().WithMany().HasForeignKey(x => x.RequiredPositionId)
+            .OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<EmploymentType>().WithMany().HasForeignKey(x => x.RequiredEmploymentTypeId)
+            .OnDelete(DeleteBehavior.NoAction);
+        builder.HasOne<EmploymentStatus>().WithMany().HasForeignKey(x => x.RequiredEmploymentStatusId)
+            .OnDelete(DeleteBehavior.NoAction);
     }
 }

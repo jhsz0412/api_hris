@@ -10,6 +10,13 @@ public sealed class EmployeeDocumentTypeRequest
     [MaxLength(500)] public string? Description { get; init; }
     [Required, MaxLength(30)] public string Category { get; init; } = "OTHER";
     public bool IsRequired { get; init; }
+    public Guid? RequiredDepartmentId { get; init; }
+    public Guid? RequiredPositionId { get; init; }
+    public Guid? RequiredEmploymentTypeId { get; init; }
+    public Guid? RequiredEmploymentStatusId { get; init; }
+    [Range(0, 36500)] public int? DueWithinDays { get; init; }
+    [Range(0, 36500)] public int GracePeriodDays { get; init; }
+    public bool AllowsExemption { get; init; }
     public bool RequiresExpiration { get; init; }
     [Range(1, 36500)] public int? ValidityPeriodDays { get; init; }
     [Range(1, 104857600)] public long? MaxFileSizeBytes { get; init; }
@@ -26,6 +33,13 @@ public sealed class EmployeeDocumentTypeRequest
         Description = Description,
         Category = Category,
         IsRequired = IsRequired,
+        RequiredDepartmentId = RequiredDepartmentId,
+        RequiredPositionId = RequiredPositionId,
+        RequiredEmploymentTypeId = RequiredEmploymentTypeId,
+        RequiredEmploymentStatusId = RequiredEmploymentStatusId,
+        DueWithinDays = DueWithinDays,
+        GracePeriodDays = GracePeriodDays,
+        AllowsExemption = AllowsExemption,
         RequiresExpiration = RequiresExpiration,
         ValidityPeriodDays = ValidityPeriodDays,
         MaxFileSizeBytes = MaxFileSizeBytes,
@@ -44,6 +58,13 @@ public sealed record EmployeeDocumentTypeResponse(
     string? Description,
     string Category,
     bool IsRequired,
+    Guid? RequiredDepartmentId,
+    Guid? RequiredPositionId,
+    Guid? RequiredEmploymentTypeId,
+    Guid? RequiredEmploymentStatusId,
+    int? DueWithinDays,
+    int GracePeriodDays,
+    bool AllowsExemption,
     bool RequiresExpiration,
     int? ValidityPeriodDays,
     long? MaxFileSizeBytes,
@@ -97,6 +118,24 @@ public sealed record EmployeeDocumentVerificationHistoryResponse(
     string? Reason,
     Guid ActorUserId,
     DateTime OccurredAtUtc);
+
+public sealed class EmployeeDocumentRequirementExemptionRequest
+{
+    [Required, MaxLength(1000)] public string Reason { get; init; } = string.Empty;
+    public DateOnly? ExpiresOn { get; init; }
+}
+
+public sealed record EmployeeDocumentRequirementExemptionResponse(
+    Guid Id,
+    Guid EmployeeId,
+    Guid DocumentTypeId,
+    string Reason,
+    DateOnly? ExpiresOn,
+    string Status,
+    DateTime CreatedAtUtc,
+    byte[] RowVersion);
+
+public sealed record EmployeeDocumentRequirementExemptionStatusRequest([Required] byte[] RowVersion);
 
 public sealed record EmployeeDocumentResponse(
     Guid Id,

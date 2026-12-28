@@ -62,6 +62,24 @@ public sealed class EmployeeDocumentsController(EmployeeDocumentService service)
         EmployeeDocumentVerificationRequest request, CancellationToken ct) =>
         service.ReviewAsync(employeeId, documentId, request, ActorId(), ct);
 
+    [HttpPut("requirements/{documentTypeId:guid}/exemption")]
+    [Authorize(Policy = "permission:employees.read")]
+    [Authorize(Policy = "permission:employees.documents.requirements.manage")]
+    public Task<EmployeeDocumentRequirementExemptionResponse> ExemptRequirement(Guid employeeId,
+        Guid documentTypeId, EmployeeDocumentRequirementExemptionRequest request, CancellationToken ct) =>
+        service.CreateRequirementExemptionAsync(employeeId, documentTypeId, request, ActorId(), ct);
+
+    [HttpDelete("requirements/exemptions/{exemptionId:guid}")]
+    [Authorize(Policy = "permission:employees.read")]
+    [Authorize(Policy = "permission:employees.documents.requirements.manage")]
+    public async Task<IActionResult> RevokeRequirementExemption(Guid employeeId, Guid exemptionId,
+        EmployeeDocumentRequirementExemptionStatusRequest request, CancellationToken ct)
+    {
+        await service.RevokeRequirementExemptionAsync(employeeId, exemptionId, request.RowVersion,
+            ActorId(), ct);
+        return NoContent();
+    }
+
     [HttpDelete("{documentId:guid}"), Authorize(Policy = "permission:employees.documents.manage")]
     public async Task<IActionResult> ArchiveLegacyDelete(Guid employeeId, Guid documentId,
         [FromBody] EmployeeDocumentDeleteRequest request, CancellationToken ct)

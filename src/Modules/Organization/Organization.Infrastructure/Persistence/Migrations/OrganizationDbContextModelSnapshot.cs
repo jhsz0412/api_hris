@@ -821,6 +821,60 @@ namespace Organization.Infrastructure.Persistence.Migrations
                     b.ToTable("EmployeeDocuments", "Organization");
                 });
 
+            modelBuilder.Entity("Organization.Domain.Entities.EmployeeDocumentRequirementExemption", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .IsConcurrencyToken()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DocumentTypeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("ExpiresOn")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("RevokedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "DocumentTypeId");
+
+                    b.HasIndex("CompanyId", "EmployeeId", "DocumentTypeId");
+
+                    b.ToTable("EmployeeDocumentRequirementExemptions", "Organization");
+                });
+
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeDocumentType", b =>
                 {
                     b.Property<Guid>("Id")
@@ -833,6 +887,9 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)")
                         .HasDefaultValue(".pdf,.jpg,.jpeg,.png,.docx");
+
+                    b.Property<bool>("AllowsExemption")
+                        .HasColumnType("bit");
 
                     b.Property<string>("Category")
                         .IsRequired()
@@ -862,6 +919,14 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<int?>("DueWithinDays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("GracePeriodDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(0);
+
                     b.Property<bool>("IsActive")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("bit")
@@ -882,6 +947,18 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid?>("RequiredDepartmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RequiredEmploymentStatusId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RequiredEmploymentTypeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RequiredPositionId")
+                        .HasColumnType("uniqueidentifier");
 
                     b.Property<bool>("RequiresExpiration")
                         .ValueGeneratedOnAdd()
@@ -915,6 +992,14 @@ namespace Organization.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CompanyId", "NormalizedCode")
                         .IsUnique();
+
+                    b.HasIndex("CompanyId", "RequiredDepartmentId");
+
+                    b.HasIndex("CompanyId", "RequiredEmploymentStatusId");
+
+                    b.HasIndex("CompanyId", "RequiredEmploymentTypeId");
+
+                    b.HasIndex("CompanyId", "RequiredPositionId");
 
                     b.ToTable("EmployeeDocumentTypes", "Organization");
                 });
@@ -2345,6 +2430,29 @@ namespace Organization.Infrastructure.Persistence.Migrations
                     b.Navigation("DocumentType");
                 });
 
+            modelBuilder.Entity("Organization.Domain.Entities.EmployeeDocumentRequirementExemption", b =>
+                {
+                    b.HasOne("Organization.Domain.Entities.Company", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Organization.Domain.Entities.EmployeeDocumentType", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "DocumentTypeId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("Organization.Domain.Entities.Employee", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "EmployeeId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeDocumentType", b =>
                 {
                     b.HasOne("Organization.Domain.Entities.Company", null)
@@ -2352,6 +2460,30 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+
+                    b.HasOne("Organization.Domain.Entities.Department", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "RequiredDepartmentId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Organization.Domain.Entities.EmploymentStatus", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "RequiredEmploymentStatusId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Organization.Domain.Entities.EmploymentType", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "RequiredEmploymentTypeId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction);
+
+                    b.HasOne("Organization.Domain.Entities.Position", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "RequiredPositionId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("Organization.Domain.Entities.EmployeeDocumentVerificationHistory", b =>

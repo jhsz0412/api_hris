@@ -59,6 +59,13 @@ public sealed class EmployeeDocumentType : ICompanyOwned
     public string? Description { get; set; }
     public string Category { get; set; } = "OTHER";
     public bool IsRequired { get; set; }
+    public Guid? RequiredDepartmentId { get; set; }
+    public Guid? RequiredPositionId { get; set; }
+    public Guid? RequiredEmploymentTypeId { get; set; }
+    public Guid? RequiredEmploymentStatusId { get; set; }
+    public int? DueWithinDays { get; set; }
+    public int GracePeriodDays { get; set; }
+    public bool AllowsExemption { get; set; }
     public bool RequiresExpiration { get; set; }
     public int? ValidityPeriodDays { get; set; }
     public long? MaxFileSizeBytes { get; set; }
@@ -96,6 +103,14 @@ public sealed class EmployeeDocumentType : ICompanyOwned
             throw new ArgumentException("Document category is not supported.");
         if (ValidityPeriodDays is <= 0 or > 36500)
             throw new ArgumentException("Validity period must be between 1 and 36500 days.");
+        if (DueWithinDays is < 0 or > 36500)
+            throw new ArgumentException("Requirement due period must be between 0 and 36500 days.");
+        if (GracePeriodDays is < 0 or > 36500)
+            throw new ArgumentException("Requirement grace period must be between 0 and 36500 days.");
+        if (!IsRequired && (RequiredDepartmentId.HasValue || RequiredPositionId.HasValue ||
+                RequiredEmploymentTypeId.HasValue || RequiredEmploymentStatusId.HasValue ||
+                DueWithinDays.HasValue || GracePeriodDays > 0 || AllowsExemption))
+            throw new ArgumentException("Requirement scope, deadlines and exemptions require a required document type.");
         if (ValidityPeriodDays.HasValue && !RequiresExpiration)
             throw new ArgumentException("A validity period requires expiration tracking.");
         if (MaxFileSizeBytes is <= 0 or > 104857600)
@@ -108,6 +123,49 @@ public sealed class EmployeeDocumentType : ICompanyOwned
         if (!Code.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.') || !char.IsLetterOrDigit(Code[0]))
             throw new ArgumentException("Document type code may contain only letters, digits, hyphens, underscores or dots, and must start with a letter or digit.");
         if (SortOrder is < 0 or > 100000) throw new ArgumentException("Sort order must be between 0 and 100000.");
+    }
+}
+
+public sealed class EmployeeDocumentRequirementExemption : ICompanyOwned
+{
+    public Guid CompanyId { get; set; }
+    public Guid Id { get; init; } = Guid.NewGuid();
+    public Guid EmployeeId { get; set; }
+    public Guid DocumentTypeId { get; set; }
+    public string Reason { get; set; } = string.Empty;
+    public DateOnly? ExpiresOn { get; set; }
+    public bool IsActive { get; set; } = true;
+    public Guid CreatedByUserId { get; set; }
+    public DateTime CreatedAtUtc { get; set; }
+    public Guid? RevokedByUserId { get; set; }
+    public DateTime? RevokedAtUtc { get; set; }
+    public byte[] RowVersion { get; private set; } = [];
+
+    public void Validate()
+    {
+        Reason = Reason.Trim();
+        if (EmployeeId == Guid.Empty || DocumentTypeId == Guid.Empty)
+            throw new ArgumentException("Employee and document type are required for an exemption.");
+        if (string.IsNullOrWhiteSpace(Reason) || Reason.Length > 1000)
+            throw new ArgumentException("An exemption reason is required and must be at most 1000 characters.");
+        if (CreatedByUserId == Guid.Empty || CreatedAtUtc == default)
+            throw new ArgumentException("Exemption actor and date are required.");
+        if (ExpiresOn.HasValue && ExpiresOn.Value == default)
+            throw new ArgumentException("Exemption expiration date is not valid.");
+        if (IsActive && (RevokedByUserId.HasValue || RevokedAtUtc.HasValue))
+            throw new ArgumentException("An active exemption cannot have revocation details.");
+        if (!IsActive && (!RevokedByUserId.HasValue || !RevokedAtUtc.HasValue))
+            throw new ArgumentException("A revoked exemption must record its actor and date.");
+    }
+
+    public void Revoke(Guid actorUserId, DateTime now)
+    {
+        if (!IsActive) throw new InvalidOperationException("The exemption is already revoked.");
+        if (actorUserId == Guid.Empty) throw new ArgumentException("An exemption revoker is required.");
+        IsActive = false;
+        RevokedByUserId = actorUserId;
+        RevokedAtUtc = now;
+        Validate();
     }
 }
 

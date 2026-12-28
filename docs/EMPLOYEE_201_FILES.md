@@ -28,6 +28,9 @@ The existing Employee Profile route remains the Employee 201 workspace. Its Docu
 - New submissions and replacement versions enter `Pending` verification. Authorized reviewers can mark them `Verified`, `Rejected` or `NeedsCorrection`; rejection/correction requires a reason, and a replacement records a resubmission while preserving prior decisions.
 - Verification uses the existing document workflow, `employees.documents.verify`, company/employee scope checks, uploader and subject self-review checks, row-version concurrency, and an append-only decision history. Only users with verification scope receive decision reasons; general document readers see statuses and history events without the reasons.
 - Existing document rows retain the database default `Verified`. The additive `AddEmployeeDocumentVerification` migration adds that status and a company-owned history table; it does not change existing files or identifiers. Verification is document compliance review, not a separate centralized approval workflow.
+- Required document types can now be scoped by department, position, employment type and employment status; configured filters are combined, and current employee attributes determine coverage dynamically. The existing Employee 201 Requirements tab derives Upcoming, GracePeriod, Overdue, Missing, PendingVerification, Rejected, NeedsCorrection, Compliant, Expiring, Expired and Exempt states from the existing documents and employment record.
+- Requirement deadlines are anchored to the employee's current employment start date, with an inclusive grace-period end date. Authorized users with `employees.documents.requirements.manage` can grant reasoned, optionally expiring exemptions and revoke them; exemption actor, timestamps and row versions are retained. New exemptions can be granted after an earlier exemption expires or is revoked.
+- The additive `AddEmployeeDocumentRequirementCompliance` migration adds requirement scope/deadline policy fields and exemption history; legacy required flags and document records are preserved. Existing requirements with no scope remain applicable to all eligible employees, and no additional default mandatory types are introduced.
 - No production database was modified. Generate and review the Organization migration SQL and apply it through the normal DatabaseSetup process during a planned deployment.
 
 ## Data reconciliation
@@ -36,8 +39,7 @@ No record or file was merged, moved or removed. A reliable duplicate scan requir
 
 ## Remaining limitations
 
-- Document types support a required flag, and the existing completeness query reports missing configured types, but requirements are not targeted by department, position, employment type or status; there are no grace periods or exemptions.
-- Document requirements are not targeted by department, position, employment type or status; there are no grace periods or exemptions. Company-local renewal reminders are not configured.
+- Requirement deadline comparisons currently use the UTC business date, and due dates use current employment start date as the policy anchor; confirm these policy assumptions before deployment. Company-local reminders and renewal notifications are not configured.
 - Document confidentiality classification and stricter read permissions for medical and government documents are not implemented.
 - Legacy file versions have no checksum until they are replaced; no automatic cross-record merges or historical-file deduplication was attempted.
 - Expiration warnings use the existing fixed 30-day UTC calculation; company-local reminder policies and renewal notifications are not configured.

@@ -30,6 +30,7 @@ public sealed class EmployeeDocumentTypeService(IEmployeeDocumentRepository repo
         {
             var candidate = request.ToCandidate(id ?? Guid.NewGuid());
             candidate.Validate();
+            await repository.ValidateRequirementScopeAsync(candidate, ct);
             EmployeeDocumentType? existing = null;
             if (id.HasValue)
             {
@@ -50,6 +51,13 @@ public sealed class EmployeeDocumentTypeService(IEmployeeDocumentRepository repo
             existing.Description = candidate.Description;
             existing.Category = candidate.Category;
             existing.IsRequired = candidate.IsRequired;
+            existing.RequiredDepartmentId = candidate.RequiredDepartmentId;
+            existing.RequiredPositionId = candidate.RequiredPositionId;
+            existing.RequiredEmploymentTypeId = candidate.RequiredEmploymentTypeId;
+            existing.RequiredEmploymentStatusId = candidate.RequiredEmploymentStatusId;
+            existing.DueWithinDays = candidate.DueWithinDays;
+            existing.GracePeriodDays = candidate.GracePeriodDays;
+            existing.AllowsExemption = candidate.AllowsExemption;
             existing.RequiresExpiration = candidate.RequiresExpiration;
             existing.ValidityPeriodDays = candidate.ValidityPeriodDays;
             existing.MaxFileSizeBytes = candidate.MaxFileSizeBytes;
@@ -92,7 +100,10 @@ public sealed class EmployeeDocumentTypeService(IEmployeeDocumentRepository repo
     }
 
     private static EmployeeDocumentTypeResponse Map(EmployeeDocumentType type, int documentCount) =>
-        new(type.Id, type.Code, type.Name, type.Description, type.Category, type.IsRequired, type.RequiresExpiration,
+        new(type.Id, type.Code, type.Name, type.Description, type.Category, type.IsRequired,
+            type.RequiredDepartmentId, type.RequiredPositionId, type.RequiredEmploymentTypeId,
+            type.RequiredEmploymentStatusId, type.DueWithinDays, type.GracePeriodDays, type.AllowsExemption,
+            type.RequiresExpiration,
             type.ValidityPeriodDays, type.MaxFileSizeBytes, type.AllowedExtensions, type.IsActive, type.SortOrder,
             documentCount, type.CreatedAtUtc, type.UpdatedAtUtc, type.RowVersion);
 }
@@ -379,6 +390,63 @@ public sealed class EmployeeDocumentService(
         return await GetAsync(employeeId, documentId, ct);
     }
 
+    public async Task<EmployeeDocumentRequirementExemptionResponse> CreateRequirementExemptionAsync(
+        Guid employeeId, Guid documentTypeId, EmployeeDocumentRequirementExemptionRequest request,
+        Guid? actor, CancellationToken ct)
+    {
+        if (!await organization.IsInScopeAsync(employeeId, ReadScope("employees.read"), ct))
+            throw new KeyNotFoundException();
+        var employee = await organization.GetScopedAsync(employeeId,
+            ReadScope("employees.documents.requirements.manage"), ct);
+        var actorId = RequireActor(actor);
+        var type = await documents.GetDocumentTypeEntityAsync(documentTypeId, ct);
+        if (!type.IsActive || !type.IsRequired || !type.AllowsExemption)
+            throw new InvalidOperationException("This document requirement does not allow exemptions.");
+        if (!RequirementApplies(type, employee))
+            throw new InvalidOperationException("This document requirement does not apply to the employee.");
+        if (request.ExpiresOn.HasValue && request.ExpiresOn.Value < Today())
+            throw new ArgumentException("Exemption expiration must be today or a future business date.");
+        var exemption = new EmployeeDocumentRequirementExemption
+        {
+            EmployeeId = employeeId,
+            DocumentTypeId = documentTypeId,
+            Reason = request.Reason,
+            ExpiresOn = request.ExpiresOn,
+            CreatedByUserId = actorId,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+        exemption.Validate();
+        var saved = await documents.WriteRequirementExemptionAsync(async () =>
+        {
+            var today = Today();
+            var existing = await documents.ReadRequirementExemptionsAsync(employeeId, ct);
+            if (existing.Any(x => x.DocumentTypeId == documentTypeId && x.IsActive &&
+                    (!x.ExpiresOn.HasValue || x.ExpiresOn.Value >= today)))
+                throw new InvalidOperationException("An active exemption already exists for this requirement.");
+            documents.AddRequirementExemption(exemption);
+            return exemption;
+        }, ct);
+        return MapExemption(saved, Today());
+    }
+
+    public async Task RevokeRequirementExemptionAsync(Guid employeeId, Guid exemptionId,
+        byte[]? rowVersion, Guid? actor, CancellationToken ct)
+    {
+        if (!await organization.IsInScopeAsync(employeeId, ReadScope("employees.read"), ct))
+            throw new KeyNotFoundException();
+        await organization.GetScopedAsync(employeeId,
+            ReadScope("employees.documents.requirements.manage"), ct);
+        var actorId = RequireActor(actor);
+        await documents.WriteRequirementExemptionAsync(async () =>
+        {
+            var exemption = await documents.FindRequirementExemptionForUpdateAsync(employeeId, exemptionId, ct)
+                ?? throw new KeyNotFoundException();
+            CheckVersion(exemption.RowVersion, rowVersion);
+            exemption.Revoke(actorId, DateTime.UtcNow);
+            return exemption;
+        }, ct);
+    }
+
     public async Task ArchiveAsync(Guid employeeId, Guid documentId, byte[]? rowVersion, Guid? actor,
         CancellationToken ct)
     {
@@ -410,6 +478,19 @@ public sealed class EmployeeDocumentService(
 
     private Task<bool> HasVerificationAccessAsync(Guid employeeId, CancellationToken ct) =>
         organization.IsInScopeAsync(employeeId, ReadScope("employees.documents.verify"), ct);
+
+    private static bool RequirementApplies(EmployeeDocumentType type, Employee employee) =>
+        (!type.RequiredDepartmentId.HasValue || type.RequiredDepartmentId.Value == employee.DepartmentId) &&
+        (!type.RequiredPositionId.HasValue || type.RequiredPositionId.Value == employee.PositionId) &&
+        (!type.RequiredEmploymentTypeId.HasValue || type.RequiredEmploymentTypeId.Value == employee.EmploymentTypeId) &&
+        (!type.RequiredEmploymentStatusId.HasValue || type.RequiredEmploymentStatusId.Value == employee.EmploymentStatusId);
+
+    private static EmployeeDocumentRequirementExemptionResponse MapExemption(
+        EmployeeDocumentRequirementExemption exemption, DateOnly today) =>
+        new(exemption.Id, exemption.EmployeeId, exemption.DocumentTypeId, exemption.Reason, exemption.ExpiresOn,
+            !exemption.IsActive ? "Revoked" :
+            exemption.ExpiresOn.HasValue && exemption.ExpiresOn.Value < today ? "Expired" : "Active",
+            exemption.CreatedAtUtc, exemption.RowVersion);
 
     private async Task LoadWritableEmployeeAsync(Guid employeeId, CancellationToken ct)
     {

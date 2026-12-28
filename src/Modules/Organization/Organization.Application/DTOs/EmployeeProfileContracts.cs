@@ -565,10 +565,22 @@ public sealed record EmployeeCompletenessSectionResponse(
     int RequiredCount,
     string[] MissingItems);
 
+public sealed record EmployeeDocumentRequirementComplianceResponse(
+    Guid DocumentTypeId,
+    string DocumentTypeName,
+    string Status,
+    bool AllowsExemption,
+    DateOnly? DueDate,
+    DateOnly? GraceEndsOn,
+    DateOnly? ExpirationDate,
+    Guid? ExemptionId,
+    byte[]? ExemptionRowVersion);
+
 public sealed record EmployeeCompletenessResponse(
     Guid EmployeeId,
     int Percentage,
     bool PrivateAccess,
     bool HistoryAccess,
     bool DocumentsAccess,
-    EmployeeCompletenessSectionResponse[] Sections);
+    EmployeeCompletenessSectionResponse[] Sections,
+    EmployeeDocumentRequirementComplianceResponse[]? DocumentRequirements = null);

@@ -368,4 +368,92 @@ public sealed class EmployeeDocumentApiTests : WebApplicationFactory<Program>
             }
         }
     }
+
+    [Fact]
+    public async Task DocumentRequirementsResolveScopeDeadlinesAndAuthorizedExemptions()
+    {
+        using var admin = await StartAsync();
+        var employee = await CreateEmployeeAsync(admin, "DOC-REQ-API-01", OrganizationSeeder.HrDepartmentId);
+        var typeResponse = await admin.PostAsJsonAsync("/api/organization/document-types", new
+        {
+            code = "HR-REQUIREMENT",
+            name = "HR Department Certificate",
+            isRequired = true,
+            requiredDepartmentId = OrganizationSeeder.HrDepartmentId,
+            dueWithinDays = 0,
+            gracePeriodDays = 0,
+            allowsExemption = true,
+            requiresExpiration = false,
+            allowedExtensions = ".pdf",
+            isActive = true,
+            sortOrder = 40
+        });
+        typeResponse.EnsureSuccessStatusCode();
+        var type = (await typeResponse.Content.ReadFromJsonAsync<EmployeeDocumentTypeResponse>())!;
+        Assert.Equal(OrganizationSeeder.HrDepartmentId, type.RequiredDepartmentId);
+
+        var permissions = (await admin.GetFromJsonAsync<PermissionResponse[]>("/api/permissions"))!;
+        var readOnlyRole = await CreateRoleAsync(admin, "RequirementReadOnly",
+            permissions.Single(p => p.Code == "employees.read").Id,
+            permissions.Single(p => p.Code == "employees.documents.read").Id);
+        var readOnlyUser = await CreateUserAsync(admin, "requirement.readonly", employee.Id);
+        await AssignRoleAsync(admin, readOnlyUser, readOnlyRole.Id);
+        using var readOnlyClient = CreateBrowserClient();
+        await LoginAsync(readOnlyClient, "requirement.readonly", password);
+        Assert.Equal(HttpStatusCode.Forbidden, (await readOnlyClient.PutAsJsonAsync(
+            $"/api/organization/employees/{employee.Id}/documents/requirements/{type.Id}/exemption",
+            new { reason = "Unauthorized exemption", expiresOn = (string?)null })).StatusCode);
+
+        var outOfScopeType = await admin.PostAsJsonAsync("/api/organization/document-types", new
+        {
+            code = "ADMIN-REQUIREMENT",
+            name = "Administration Certificate",
+            isRequired = true,
+            requiredDepartmentId = OrganizationSeeder.AdminDepartmentId,
+            allowsExemption = true,
+            requiresExpiration = false,
+            allowedExtensions = ".pdf",
+            isActive = true,
+            sortOrder = 41
+        });
+        outOfScopeType.EnsureSuccessStatusCode();
+
+        var baseUrl = $"/api/organization/employees/{employee.Id}/documents";
+        var completenessUrl = $"/api/organization/employees/{employee.Id}/completeness";
+        var initial = (await admin.GetFromJsonAsync<EmployeeCompletenessResponse>(completenessUrl))!;
+        var requirement = Assert.Single(initial.DocumentRequirements!, x => x.DocumentTypeId == type.Id);
+        Assert.Equal("Overdue", requirement.Status);
+        Assert.DoesNotContain(initial.DocumentRequirements!, x =>
+            x.DocumentTypeName == "Administration Certificate");
+
+        var exemptionResponse = await admin.PutAsJsonAsync(
+            $"{baseUrl}/requirements/{type.Id}/exemption",
+            new { reason = "Employee is assigned temporarily", expiresOn = (string?)null });
+        exemptionResponse.EnsureSuccessStatusCode();
+        var exemption = (await exemptionResponse.Content.ReadFromJsonAsync<
+            EmployeeDocumentRequirementExemptionResponse>())!;
+        Assert.Equal("Active", exemption.Status);
+
+        var duplicate = await admin.PutAsJsonAsync($"{baseUrl}/requirements/{type.Id}/exemption",
+            new { reason = "Duplicate waiver", expiresOn = (string?)null });
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        var exempted = (await admin.GetFromJsonAsync<EmployeeCompletenessResponse>(completenessUrl))!;
+        Assert.Equal("Exempt", Assert.Single(exempted.DocumentRequirements!, x =>
+            x.DocumentTypeId == type.Id).Status);
+
+        var revoke = await admin.SendAsync(new HttpRequestMessage(HttpMethod.Delete,
+            $"{baseUrl}/requirements/exemptions/{exemption.Id}")
+        {
+            Content = JsonContent.Create(new { rowVersion = exemption.RowVersion })
+        });
+        Assert.Equal(HttpStatusCode.NoContent, revoke.StatusCode);
+        var afterRevoke = (await admin.GetFromJsonAsync<EmployeeCompletenessResponse>(completenessUrl))!;
+        Assert.Equal("Overdue", Assert.Single(afterRevoke.DocumentRequirements!, x =>
+            x.DocumentTypeId == type.Id).Status);
+
+        var renewedExemption = await admin.PutAsJsonAsync(
+            $"{baseUrl}/requirements/{type.Id}/exemption",
+            new { reason = "Renewed temporary assignment", expiresOn = (string?)null });
+        renewedExemption.EnsureSuccessStatusCode();
+    }
 }

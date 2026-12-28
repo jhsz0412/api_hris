@@ -397,6 +397,7 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
         var historyAccess = await IsInScopeAsync(employeeId, historyScope, ct);
 
         var sections = new List<EmployeeCompletenessSectionResponse>();
+        EmployeeDocumentRequirementComplianceResponse[]? documentRequirements = null;
 
         // 1. Personal information (requires employees.private within scope)
         if (privateAccess)
@@ -468,46 +469,109 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
         {
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
             var requiredDocTypes = await db.EmployeeDocumentTypes.AsNoTracking()
-                .Where(t => t.IsActive && t.IsRequired)
+                .Where(t => t.IsActive && t.IsRequired &&
+                    (!t.RequiredDepartmentId.HasValue || t.RequiredDepartmentId == employee.DepartmentId) &&
+                    (!t.RequiredPositionId.HasValue || t.RequiredPositionId == employee.PositionId) &&
+                    (!t.RequiredEmploymentTypeId.HasValue || t.RequiredEmploymentTypeId == employee.EmploymentTypeId) &&
+                    (!t.RequiredEmploymentStatusId.HasValue || t.RequiredEmploymentStatusId == employee.EmploymentStatusId))
                 .OrderBy(t => t.SortOrder).ThenBy(t => t.Name)
-                .Select(t => new { t.Id, t.Name })
+                .Select(t => new
+                {
+                    t.Id,
+                    t.Name,
+                    t.RequiresExpiration,
+                    t.DueWithinDays,
+                    t.GracePeriodDays,
+                    t.AllowsExemption
+                })
                 .ToListAsync(ct);
 
-            if (requiredDocTypes.Count == 0)
+            var requiredTypeIds = requiredDocTypes.Select(t => t.Id).ToArray();
+            var employeeDocuments = await db.EmployeeDocuments.AsNoTracking()
+                .Where(d => d.EmployeeId == employeeId && requiredTypeIds.Contains(d.DocumentTypeId))
+                .Select(d => new
+                {
+                    d.DocumentTypeId,
+                    d.Status,
+                    d.VerificationStatus,
+                    d.ExpirationDate,
+                    d.UploadedAtUtc
+                })
+                .ToListAsync(ct);
+            var exemptions = await db.EmployeeDocumentRequirementExemptions.AsNoTracking()
+                .Where(x => x.EmployeeId == employeeId && x.IsActive &&
+                    (!x.ExpiresOn.HasValue || x.ExpiresOn.Value >= today))
+                .OrderByDescending(x => x.CreatedAtUtc)
+                .ToListAsync(ct);
+
+            var complianceItems = requiredDocTypes.Select(type =>
             {
-                sections.Add(new EmployeeCompletenessSectionResponse(
-                    "documents",
-                    "Supporting documents",
-                    true,
-                    0,
-                    0,
-                    []));
-            }
-            else
-            {
-                var presentTypeIds = await db.EmployeeDocuments.AsNoTracking()
-                    .Where(d => d.EmployeeId == employeeId
-                        && d.Status == EmployeeDocumentStatus.Active
-                        && d.VerificationStatus == EmployeeDocumentVerificationStatus.Verified
-                        && (!d.ExpirationDate.HasValue || d.ExpirationDate.Value >= today))
-                    .Select(d => d.DocumentTypeId)
-                    .Distinct()
-                    .ToListAsync(ct);
-                var presentSet = presentTypeIds.ToHashSet();
-                var docMissing = requiredDocTypes
-                    .Where(t => !presentSet.Contains(t.Id))
-                    .Select(t => t.Name)
-                    .ToArray();
-                var docRequired = requiredDocTypes.Count;
-                var docCompleted = docRequired - docMissing.Length;
-                sections.Add(new EmployeeCompletenessSectionResponse(
-                    "documents",
-                    "Supporting documents",
-                    docMissing.Length == 0,
-                    docCompleted,
-                    docRequired,
-                    docMissing));
-            }
+                var typeDocuments = employeeDocuments.Where(d => d.DocumentTypeId == type.Id &&
+                    d.Status == EmployeeDocumentStatus.Active).OrderByDescending(d => d.UploadedAtUtc).ToArray();
+                var exemption = type.AllowsExemption
+                    ? exemptions.FirstOrDefault(x => x.DocumentTypeId == type.Id)
+                    : null;
+                var validVerified = typeDocuments.Where(d =>
+                        d.VerificationStatus == EmployeeDocumentVerificationStatus.Verified &&
+                        (!type.RequiresExpiration || d.ExpirationDate.HasValue) &&
+                        (!d.ExpirationDate.HasValue || d.ExpirationDate.Value >= today))
+                    .OrderByDescending(d => d.ExpirationDate ?? DateOnly.MaxValue)
+                    .FirstOrDefault();
+                var pending = typeDocuments.Any(d =>
+                    d.VerificationStatus == EmployeeDocumentVerificationStatus.Pending);
+                var expired = typeDocuments.Any(d =>
+                    d.VerificationStatus == EmployeeDocumentVerificationStatus.Verified &&
+                    d.ExpirationDate.HasValue && d.ExpirationDate.Value < today);
+                var rejected = typeDocuments.FirstOrDefault(d =>
+                    d.VerificationStatus is EmployeeDocumentVerificationStatus.Rejected or
+                        EmployeeDocumentVerificationStatus.NeedsCorrection);
+                var dueDate = type.DueWithinDays.HasValue
+                    ? employee.CurrentEmploymentStartDate.AddDays(type.DueWithinDays.Value)
+                    : (DateOnly?)null;
+                var graceEndsOn = dueDate?.AddDays(type.GracePeriodDays);
+                var status = exemption is not null ? "Exempt" :
+                    validVerified is not null
+                        ? validVerified.ExpirationDate.HasValue &&
+                          validVerified.ExpirationDate.Value <= today.AddDays(EmployeeDocumentRules.ExpiringSoonDays)
+                            ? "Expiring" : "Compliant"
+                    : pending ? "PendingVerification"
+                    : expired ? "Expired"
+                    : rejected?.VerificationStatus == EmployeeDocumentVerificationStatus.NeedsCorrection
+                        ? "NeedsCorrection"
+                    : rejected is not null ? "Rejected"
+                    : dueDate.HasValue && today < dueDate.Value ? "Upcoming"
+                    : graceEndsOn.HasValue && today <= graceEndsOn.Value ? "GracePeriod"
+                    : dueDate.HasValue ? "Overdue" : "Missing";
+                var currentExemption = exemption;
+                return new EmployeeDocumentRequirementComplianceResponse(
+                    type.Id,
+                    type.Name,
+                    status,
+                    type.AllowsExemption,
+                    dueDate,
+                    graceEndsOn,
+                    validVerified?.ExpirationDate ?? typeDocuments
+                        .Where(d => d.VerificationStatus == EmployeeDocumentVerificationStatus.Verified)
+                        .Select(d => d.ExpirationDate)
+                        .OrderBy(d => d)
+                        .FirstOrDefault(),
+                    currentExemption?.Id,
+                    currentExemption?.RowVersion);
+            }).ToArray();
+            var compliant = complianceItems.Count(item =>
+                item.Status is "Compliant" or "Expiring" or "Exempt");
+            var missing = complianceItems
+                .Where(item => item.Status is not ("Compliant" or "Expiring" or "Exempt"))
+                .Select(item => $"{item.DocumentTypeName} ({item.Status})")
+                .ToArray();
+            sections.Add(new EmployeeCompletenessSectionResponse(
+                "documents",
+                "Supporting documents",
+                missing.Length == 0,
+                compliant,
+                complianceItems.Length,
+                missing));
+            documentRequirements = complianceItems;
         }
 
         var totalRequired = sections.Sum(s => s.RequiredCount);
@@ -517,7 +581,8 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
             : (int)Math.Round(totalCompleted * 100.0 / totalRequired, MidpointRounding.AwayFromZero);
 
         return new EmployeeCompletenessResponse(
-            employeeId, percentage, privateAccess, historyAccess, documentsAccess, sections.ToArray());
+            employeeId, percentage, privateAccess, historyAccess, documentsAccess, sections.ToArray(),
+            documentRequirements);
     }
 
     public Task<EmployeePersonalInformation?> GetPersonalInformationAsync(Guid employeeId, CancellationToken ct) =>
