@@ -31,6 +31,9 @@ The existing Employee Profile route remains the Employee 201 workspace. Its Docu
 - Required document types can now be scoped by department, position, employment type and employment status; configured filters are combined, and current employee attributes determine coverage dynamically. The existing Employee 201 Requirements tab derives Upcoming, GracePeriod, Overdue, Missing, PendingVerification, Rejected, NeedsCorrection, Compliant, Expiring, Expired and Exempt states from the existing documents and employment record.
 - Requirement deadlines are anchored to the employee's current employment start date, with an inclusive grace-period end date. Authorized users with `employees.documents.requirements.manage` can grant reasoned, optionally expiring exemptions and revoke them; exemption actor, timestamps and row versions are retained. New exemptions can be granted after an earlier exemption expires or is revoked.
 - The additive `AddEmployeeDocumentRequirementCompliance` migration adds requirement scope/deadline policy fields and exemption history; legacy required flags and document records are preserved. Existing requirements with no scope remain applicable to all eligible employees, and no additional default mandatory types are introduced.
+- Each document type can configure its expiration reminder window from 0 to 3650 days before expiry; existing and new types default to 30 days. Employee Files expiration flags and the Employee 201 compliance projection calculate against the owning company's configured time zone.
+- The existing Employee Files view provides local-date Expiring soon and Expired filters and counts for verified active records. Renewal uses the existing Replace action, which creates a new version, retains prior files/history, and sends the replacement through document verification. Requirements and document statuses refresh from the source records; no duplicate reminder records are persisted.
+- No notification implementation exists in the Notifications module, so reminders are shown in the existing Employee Files view rather than sent as email or push notifications. The additive `AddEmployeeDocumentExpirationReminderDays` migration adds the reminder-period policy with a 30-day default; it does not alter existing expiration dates or files.
 - No production database was modified. Generate and review the Organization migration SQL and apply it through the normal DatabaseSetup process during a planned deployment.
 
 ## Data reconciliation
@@ -39,7 +42,7 @@ No record or file was merged, moved or removed. A reliable duplicate scan requir
 
 ## Remaining limitations
 
-- Requirement deadline comparisons currently use the UTC business date, and due dates use current employment start date as the policy anchor; confirm these policy assumptions before deployment. Company-local reminders and renewal notifications are not configured.
+- Requirement due dates use current employment start date as the policy anchor; confirm this policy assumption before deployment. Expiration reminders are in-page only; there is no notification delivery or scheduled reminder job.
 - Document confidentiality classification and stricter read permissions for medical and government documents are not implemented.
 - Legacy file versions have no checksum until they are replaced; no automatic cross-record merges or historical-file deduplication was attempted.
 - Expiration warnings use the existing fixed 30-day UTC calculation; company-local reminder policies and renewal notifications are not configured.

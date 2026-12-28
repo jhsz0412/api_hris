@@ -922,6 +922,11 @@ namespace Organization.Infrastructure.Persistence.Migrations
                     b.Property<int?>("DueWithinDays")
                         .HasColumnType("int");
 
+                    b.Property<int>("ExpirationReminderDays")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(30);
+
                     b.Property<int>("GracePeriodDays")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("int")

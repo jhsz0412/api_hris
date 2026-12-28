@@ -45,6 +45,7 @@ public interface IOrganizationRepository
         EmployeeReadScope readScope, EmployeeReadScope privateScope, EmployeeReadScope documentsScope,
         EmployeeReadScope historyScope, CancellationToken ct);
     Task<bool> IsInScopeAsync(Guid employeeId, EmployeeReadScope scope, CancellationToken ct);
+    Task<DateOnly> BusinessDateAsync(Guid employeeId, EmployeeReadScope scope, CancellationToken ct);
     Task RecordAccessAuditAsync(string entity, string recordKey, string action, string? fields, CancellationToken ct);
     Task<EmployeePersonalInformation?> GetPersonalInformationAsync(Guid employeeId, CancellationToken ct);
     Task<EmployeeContactInformation?> GetContactInformationAsync(Guid employeeId, CancellationToken ct);

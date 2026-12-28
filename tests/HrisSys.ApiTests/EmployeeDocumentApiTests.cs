@@ -456,4 +456,39 @@ public sealed class EmployeeDocumentApiTests : WebApplicationFactory<Program>
             new { reason = "Renewed temporary assignment", expiresOn = (string?)null });
         renewedExemption.EnsureSuccessStatusCode();
     }
+
+    [Fact]
+    public async Task DocumentExpirationUsesConfiguredReminderAndCompanyBusinessDate()
+    {
+        using var admin = await StartAsync();
+        var employee = await CreateEmployeeAsync(admin, "DOC-EXPIRY-API-01", OrganizationSeeder.HrDepartmentId);
+        var typeResponse = await admin.PostAsJsonAsync("/api/organization/document-types", new
+        {
+            code = "EXPIRING-CERT",
+            name = "Expiring Certificate",
+            category = "GOVERNMENT",
+            isRequired = false,
+            requiresExpiration = true,
+            expirationReminderDays = 7,
+            allowedExtensions = ".pdf",
+            isActive = true,
+            sortOrder = 42
+        });
+        typeResponse.EnsureSuccessStatusCode();
+        var type = (await typeResponse.Content.ReadFromJsonAsync<EmployeeDocumentTypeResponse>())!;
+        Assert.Equal(7, type.ExpirationReminderDays);
+
+        var companyZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Manila");
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, companyZone));
+        var baseUrl = $"/api/organization/employees/{employee.Id}/documents";
+        foreach (var (offset, expectedExpiring) in new[] { (7, true), (8, false) })
+        {
+            var upload = await admin.PostAsync(baseUrl, Form(Pdf($"expiry-{offset}"),
+                $"expiry-{offset}.pdf", "application/pdf", type.Id, today.AddDays(offset).ToString("yyyy-MM-dd")));
+            upload.EnsureSuccessStatusCode();
+            var document = (await upload.Content.ReadFromJsonAsync<EmployeeDocumentResponse>())!;
+            Assert.Equal(expectedExpiring, document.IsExpiringSoon);
+            Assert.False(document.IsExpired);
+        }
+    }
 }

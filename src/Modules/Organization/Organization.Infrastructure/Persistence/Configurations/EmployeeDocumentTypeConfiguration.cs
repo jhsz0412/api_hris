@@ -14,6 +14,8 @@ public sealed class EmployeeDocumentTypeConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.Description).HasMaxLength(500);
         builder.Property(x => x.Category).HasMaxLength(30).HasDefaultValue("OTHER");
         builder.Property(x => x.GracePeriodDays).HasDefaultValue(0);
+        builder.Property(x => x.ExpirationReminderDays)
+            .HasDefaultValue(EmployeeDocumentRules.ExpiringSoonDays);
         builder.Property(x => x.RequiresExpiration).HasDefaultValue(false);
         builder.Property(x => x.AllowedExtensions).HasMaxLength(100)
             .HasDefaultValue(EmployeeDocumentRules.DefaultAllowedExtensions);

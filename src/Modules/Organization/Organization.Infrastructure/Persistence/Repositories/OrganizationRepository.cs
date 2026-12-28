@@ -356,6 +356,16 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
         ApplyEmployeeReadScope(db.Employees.AsNoTracking(), scope)
             .AnyAsync(e => e.Id == employeeId, ct);
 
+    public async Task<DateOnly> BusinessDateAsync(Guid employeeId, EmployeeReadScope scope, CancellationToken ct)
+    {
+        var timeZone = await ApplyEmployeeReadScope(db.Employees.AsNoTracking(), scope)
+            .Where(e => e.Id == employeeId)
+            .Join(db.Companies.AsNoTracking(), e => e.CompanyId, c => c.Id, (_, company) => company.TimeZone)
+            .SingleOrDefaultAsync(ct) ?? throw new KeyNotFoundException();
+        var companyTimeZone = TimeZoneInfo.FindSystemTimeZoneById(timeZone);
+        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, companyTimeZone));
+    }
+
     public async Task RecordAccessAuditAsync(string entity, string recordKey, string action, string? fields,
         CancellationToken ct)
     {
@@ -467,7 +477,7 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
         // 3. Supporting documents (requires employees.documents.read within scope)
         if (documentsAccess)
         {
-            var today = DateOnly.FromDateTime(DateTime.UtcNow);
+            var today = await BusinessDateAsync(employeeId, documentsScope, ct);
             var requiredDocTypes = await db.EmployeeDocumentTypes.AsNoTracking()
                 .Where(t => t.IsActive && t.IsRequired &&
                     (!t.RequiredDepartmentId.HasValue || t.RequiredDepartmentId == employee.DepartmentId) &&
@@ -482,7 +492,8 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
                     t.RequiresExpiration,
                     t.DueWithinDays,
                     t.GracePeriodDays,
-                    t.AllowsExemption
+                    t.AllowsExemption,
+                    t.ExpirationReminderDays
                 })
                 .ToListAsync(ct);
 
@@ -532,7 +543,7 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
                 var status = exemption is not null ? "Exempt" :
                     validVerified is not null
                         ? validVerified.ExpirationDate.HasValue &&
-                          validVerified.ExpirationDate.Value <= today.AddDays(EmployeeDocumentRules.ExpiringSoonDays)
+                          validVerified.ExpirationDate.Value <= today.AddDays(type.ExpirationReminderDays)
                             ? "Expiring" : "Compliant"
                     : pending ? "PendingVerification"
                     : expired ? "Expired"

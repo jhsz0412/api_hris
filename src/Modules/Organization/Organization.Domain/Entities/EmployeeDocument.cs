@@ -38,9 +38,9 @@ public static class EmployeeDocumentRules
     public static bool IsExpired(DateOnly? expirationDate, DateOnly today) =>
         expirationDate.HasValue && expirationDate.Value < today;
 
-    public static bool IsExpiringSoon(DateOnly? expirationDate, DateOnly today) =>
+    public static bool IsExpiringSoon(DateOnly? expirationDate, DateOnly today, int reminderDays = ExpiringSoonDays) =>
         expirationDate.HasValue && expirationDate.Value >= today &&
-        expirationDate.Value <= today.AddDays(ExpiringSoonDays);
+        expirationDate.Value <= today.AddDays(reminderDays);
 
     public static void ValidateExpiration(DateOnly? expirationDate)
     {
@@ -67,6 +67,7 @@ public sealed class EmployeeDocumentType : ICompanyOwned
     public int GracePeriodDays { get; set; }
     public bool AllowsExemption { get; set; }
     public bool RequiresExpiration { get; set; }
+    public int ExpirationReminderDays { get; set; } = EmployeeDocumentRules.ExpiringSoonDays;
     public int? ValidityPeriodDays { get; set; }
     public long? MaxFileSizeBytes { get; set; }
     public string AllowedExtensions { get; set; } = EmployeeDocumentRules.DefaultAllowedExtensions;
@@ -107,6 +108,8 @@ public sealed class EmployeeDocumentType : ICompanyOwned
             throw new ArgumentException("Requirement due period must be between 0 and 36500 days.");
         if (GracePeriodDays is < 0 or > 36500)
             throw new ArgumentException("Requirement grace period must be between 0 and 36500 days.");
+        if (ExpirationReminderDays is < 0 or > 3650)
+            throw new ArgumentException("Expiration reminder period must be between 0 and 3650 days.");
         if (!IsRequired && (RequiredDepartmentId.HasValue || RequiredPositionId.HasValue ||
                 RequiredEmploymentTypeId.HasValue || RequiredEmploymentStatusId.HasValue ||
                 DueWithinDays.HasValue || GracePeriodDays > 0 || AllowsExemption))

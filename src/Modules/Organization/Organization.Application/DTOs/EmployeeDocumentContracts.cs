@@ -18,6 +18,7 @@ public sealed class EmployeeDocumentTypeRequest
     [Range(0, 36500)] public int GracePeriodDays { get; init; }
     public bool AllowsExemption { get; init; }
     public bool RequiresExpiration { get; init; }
+    [Range(0, 3650)] public int ExpirationReminderDays { get; init; } = EmployeeDocumentRules.ExpiringSoonDays;
     [Range(1, 36500)] public int? ValidityPeriodDays { get; init; }
     [Range(1, 104857600)] public long? MaxFileSizeBytes { get; init; }
     [Required, MaxLength(100)] public string AllowedExtensions { get; init; } = EmployeeDocumentRules.DefaultAllowedExtensions;
@@ -41,6 +42,7 @@ public sealed class EmployeeDocumentTypeRequest
         GracePeriodDays = GracePeriodDays,
         AllowsExemption = AllowsExemption,
         RequiresExpiration = RequiresExpiration,
+        ExpirationReminderDays = ExpirationReminderDays,
         ValidityPeriodDays = ValidityPeriodDays,
         MaxFileSizeBytes = MaxFileSizeBytes,
         AllowedExtensions = AllowedExtensions,
@@ -66,6 +68,7 @@ public sealed record EmployeeDocumentTypeResponse(
     int GracePeriodDays,
     bool AllowsExemption,
     bool RequiresExpiration,
+    int ExpirationReminderDays,
     int? ValidityPeriodDays,
     long? MaxFileSizeBytes,
     string AllowedExtensions,
@@ -187,7 +190,8 @@ public sealed record EmployeeDocumentResponse(
                 includeVerificationReasons ? h.Reason : null, h.ActorUserId, h.OccurredAtUtc)).ToArray(),
         document.Status.ToString(),
         EmployeeDocumentRules.IsExpired(document.ExpirationDate, today),
-        EmployeeDocumentRules.IsExpiringSoon(document.ExpirationDate, today),
+        EmployeeDocumentRules.IsExpiringSoon(document.ExpirationDate, today,
+            document.DocumentType?.ExpirationReminderDays ?? EmployeeDocumentRules.ExpiringSoonDays),
         document.Versions.Count,
         document.Versions.OrderByDescending(v => v.VersionNumber).Select(v => v.Id).FirstOrDefault(),
         document.Versions.OrderByDescending(v => v.VersionNumber)

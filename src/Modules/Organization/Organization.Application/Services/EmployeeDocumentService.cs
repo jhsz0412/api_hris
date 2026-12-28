@@ -59,6 +59,7 @@ public sealed class EmployeeDocumentTypeService(IEmployeeDocumentRepository repo
             existing.GracePeriodDays = candidate.GracePeriodDays;
             existing.AllowsExemption = candidate.AllowsExemption;
             existing.RequiresExpiration = candidate.RequiresExpiration;
+            existing.ExpirationReminderDays = candidate.ExpirationReminderDays;
             existing.ValidityPeriodDays = candidate.ValidityPeriodDays;
             existing.MaxFileSizeBytes = candidate.MaxFileSizeBytes;
             existing.AllowedExtensions = candidate.AllowedExtensions;
@@ -103,7 +104,7 @@ public sealed class EmployeeDocumentTypeService(IEmployeeDocumentRepository repo
         new(type.Id, type.Code, type.Name, type.Description, type.Category, type.IsRequired,
             type.RequiredDepartmentId, type.RequiredPositionId, type.RequiredEmploymentTypeId,
             type.RequiredEmploymentStatusId, type.DueWithinDays, type.GracePeriodDays, type.AllowsExemption,
-            type.RequiresExpiration,
+            type.RequiresExpiration, type.ExpirationReminderDays,
             type.ValidityPeriodDays, type.MaxFileSizeBytes, type.AllowedExtensions, type.IsActive, type.SortOrder,
             documentCount, type.CreatedAtUtc, type.UpdatedAtUtc, type.RowVersion);
 }
@@ -121,13 +122,14 @@ public sealed class EmployeeDocumentService(
 
     private EmployeeReadScope ReadScope(string permission = "employees.documents.read") =>
         scopeResolver?.Resolve(permission) ?? EmployeeReadScope.Global;
-    private static DateOnly Today() => DateOnly.FromDateTime(DateTime.UtcNow);
+    private Task<DateOnly> BusinessDateAsync(Guid employeeId, CancellationToken ct) =>
+        organization.BusinessDateAsync(employeeId, ReadScope("employees.read"), ct);
 
     public async Task<EmployeeDocumentResponse[]> ListAsync(Guid employeeId, CancellationToken ct)
     {
         await LoadVisibleEmployeeAsync(employeeId, ct);
         var list = await documents.ReadEmployeeDocumentsAsync(employeeId, ct);
-        var today = Today();
+        var today = await BusinessDateAsync(employeeId, ct);
         var includeVerificationReasons = await HasVerificationAccessAsync(employeeId, ct);
         return list.OrderByDescending(d => d.UploadedAtUtc)
             .ThenBy(d => d.OriginalFileName, StringComparer.OrdinalIgnoreCase)
@@ -140,7 +142,8 @@ public sealed class EmployeeDocumentService(
         var document = await documents.ReadDocumentAsync(employeeId, documentId, ct)
             ?? throw new KeyNotFoundException();
         var includeVerificationReasons = await HasVerificationAccessAsync(employeeId, ct);
-        return EmployeeDocumentResponse.From(document, Today(), includeVerificationReasons);
+        return EmployeeDocumentResponse.From(document, await BusinessDateAsync(employeeId, ct),
+            includeVerificationReasons);
     }
 
     public async Task<EmployeeDocumentResponse> UploadAsync(Guid employeeId, EmployeeDocumentFileInput file,
@@ -404,7 +407,8 @@ public sealed class EmployeeDocumentService(
             throw new InvalidOperationException("This document requirement does not allow exemptions.");
         if (!RequirementApplies(type, employee))
             throw new InvalidOperationException("This document requirement does not apply to the employee.");
-        if (request.ExpiresOn.HasValue && request.ExpiresOn.Value < Today())
+        var businessDate = await BusinessDateAsync(employeeId, ct);
+        if (request.ExpiresOn.HasValue && request.ExpiresOn.Value < businessDate)
             throw new ArgumentException("Exemption expiration must be today or a future business date.");
         var exemption = new EmployeeDocumentRequirementExemption
         {
@@ -418,7 +422,7 @@ public sealed class EmployeeDocumentService(
         exemption.Validate();
         var saved = await documents.WriteRequirementExemptionAsync(async () =>
         {
-            var today = Today();
+            var today = businessDate;
             var existing = await documents.ReadRequirementExemptionsAsync(employeeId, ct);
             if (existing.Any(x => x.DocumentTypeId == documentTypeId && x.IsActive &&
                     (!x.ExpiresOn.HasValue || x.ExpiresOn.Value >= today)))
@@ -426,7 +430,7 @@ public sealed class EmployeeDocumentService(
             documents.AddRequirementExemption(exemption);
             return exemption;
         }, ct);
-        return MapExemption(saved, Today());
+        return MapExemption(saved, businessDate);
     }
 
     public async Task RevokeRequirementExemptionAsync(Guid employeeId, Guid exemptionId,
