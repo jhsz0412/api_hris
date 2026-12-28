@@ -37,6 +37,16 @@ public sealed class JobOffersController(JobOfferService service) : ControllerBas
     public Task<JobOfferDetail> Issue(Guid id, JobOfferActionInput input, CancellationToken ct) =>
         service.IssueAsync(id, input, ct);
 
+    [HttpGet("{id:guid}/hiring-options"), Authorize(Policy = "permission:" + RecruitmentPermissions.OffersManage),
+     Authorize(Policy = "permission:employees.read")]
+    public Task<JobOfferHiringOptions> HiringOptions(Guid id, CancellationToken ct) =>
+        service.HiringOptionsAsync(id, ct);
+
+    [HttpPost("{id:guid}/complete-hiring"), Authorize(Policy = "permission:" + RecruitmentPermissions.OffersManage),
+     Authorize(Policy = "permission:employees.read")]
+    public Task<JobOfferHiringResult> CompleteHiring(Guid id, JobOfferHireInput input, CancellationToken ct) =>
+        service.CompleteHiringAsync(id, input, ct);
+
     [HttpPost("{id:guid}/resend"), Authorize(Policy = "permission:" + RecruitmentPermissions.OffersManage)]
     public Task<JobOfferDetail> Resend(Guid id, CancellationToken ct) => service.ResendAsync(id, ct);
 

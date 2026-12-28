@@ -68,6 +68,15 @@ public sealed class Vacancy
         ReservedHeadcount--;
     }
 
+    public void CompleteReservedHire()
+    {
+        if (ReservedHeadcount <= 0 || HiredHeadcount >= Headcount || Status is VacancyStatus.Cancelled or VacancyStatus.Filled)
+            throw new InvalidOperationException("A valid vacancy reservation is required to complete a hire.");
+        ReservedHeadcount--;
+        HiredHeadcount++;
+        if (HiredHeadcount == Headcount) Status = VacancyStatus.Filled;
+    }
+
     public void Configure(VacancyContent content)
     {
         if (Status is VacancyStatus.Cancelled or VacancyStatus.Filled)

@@ -156,5 +156,6 @@ internal sealed class JobOfferRepository(RecruitmentDbContext db, RecruitmentWri
     public void Add(JobOfferHistory history) => db.JobOfferHistories.Add(history);
     public void Add(JobOfferOutcomeReceipt receipt) => db.JobOfferReceipts.Add(receipt);
     public void Add(ApplicationActivity activity) => db.ApplicationActivities.Add(activity);
+    public void Add(CandidateEvent entry) => db.CandidateEvents.Add(entry);
     public Task<T> WriteAsync<T>(Func<Task<T>> action, CancellationToken ct) => transaction.RunAsync(action, ct);
 }

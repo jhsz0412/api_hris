@@ -6,6 +6,7 @@ public sealed record JobOfferInput(Guid ApplicationId, DateOnly ProposedStartDat
     string? BenefitsSummary, string? Terms, DateOnly ValidThrough, byte[]? RowVersion);
 public sealed record JobOfferFilter(Guid? VacancyId, int Offset);
 public sealed record JobOfferActionInput(byte[]? RowVersion);
+public sealed record JobOfferHireInput(Guid EmployeeId, bool IdentityVerified, string? IdentityVerificationReason, byte[]? RowVersion);
 public sealed record JobOfferResponseInput(string? AccessCode, bool Accept, Guid? DeclineReasonId);
 public sealed record JobOfferAccessInput(string? AccessCode);
 public sealed record JobOfferItem(Guid Id, Guid ApplicationId, Guid CandidateId, Guid VacancyId, string Number,
@@ -14,6 +15,10 @@ public sealed record JobOfferItem(Guid Id, Guid ApplicationId, Guid CandidateId,
     string Terms, DateOnly ValidThrough, string Status, DateTime? IssuedAtUtc, DateTime? RespondedAtUtc,
     Guid? ApprovalRequestId, Guid? DeclineReasonId, string? LastApprovalError, byte[] RowVersion);
 public sealed record JobOfferDetail(JobOfferItem Offer, JobOfferHistory[] History, Approvals.Application.ApprovalConsumerStatus? Approval);
+public sealed record JobOfferHiringOptions(Guid ApplicationId, string ApplicationStage, Guid? EmployeeId,
+    bool IsInternalCandidate, bool IsComplete, CandidateEmploymentOption[] Employees);
+public sealed record JobOfferHiringResult(Guid ApplicationId, Guid CandidateId, Guid EmployeeId, string ApplicationStage,
+    string VacancyStatus);
 public sealed record JobOfferResponseReceipt(string Reference, string Status, DateTime RespondedAtUtc);
 public sealed record JobOfferAccessRow(JobOffer Offer, CareerAccessGrant Grant);
 public sealed record JobOfferCandidateOption(Guid ApplicationId, Guid CandidateId, string CandidateName,
@@ -44,5 +49,6 @@ public interface IJobOfferRepository
     void Add(JobOfferHistory history);
     void Add(JobOfferOutcomeReceipt receipt);
     void Add(ApplicationActivity activity);
+    void Add(CandidateEvent entry);
     Task<T> WriteAsync<T>(Func<Task<T>> action, CancellationToken ct);
 }

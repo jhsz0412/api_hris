@@ -176,6 +176,17 @@ public sealed class Candidate
 
     public void Touch() => Revision++;
 
+    public void LinkEmployment(Guid employeeId)
+    {
+        RequireActive();
+        if (employeeId == Guid.Empty) throw new ArgumentException("Select an employment in the current company.");
+        if (EmployeeId is Guid existing && existing != employeeId)
+            throw new InvalidOperationException("A candidate cannot be linked to a different HRIS employment.");
+        if (EmployeeId == employeeId) return;
+        EmployeeId = employeeId;
+        Revision++;
+    }
+
     public void RequireActive()
     {
         if (Disposition != CandidateDisposition.Active) throw new InvalidOperationException("Only active candidates can be changed.");

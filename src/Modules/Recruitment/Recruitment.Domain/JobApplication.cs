@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Recruitment.Domain;
 
 public record ApplicationStage(Guid StageId, string Code, string Name, int Position, int? TargetDays = null);
-public enum ApplicationOutcome { Rejected = 1, Withdrawn, OfferDeclined, OfferExpired }
+public enum ApplicationOutcome { Rejected = 1, Withdrawn, OfferDeclined, OfferExpired, Hired }
 
 public sealed class JobApplication
 {
@@ -133,6 +133,17 @@ public sealed class JobApplication
         if (!IsActive || CurrentStage().Code != "JOB_OFFER")
             throw new InvalidOperationException("Only an active job offer can expire.");
         Outcome = ApplicationOutcome.OfferExpired;
+        OutcomeAtUtc = now;
+        IsActive = false;
+    }
+
+    public void CompleteHiring(DateTime now)
+    {
+        if (!IsActive || CurrentStage().Code != "PRE_EMPLOYMENT" || NextStage() is not { Code: "HIRED" } next)
+            throw new InvalidOperationException("Hiring can only complete from Pre-employment into the configured Hired stage.");
+        CurrentStageId = next.StageId;
+        StageEnteredAtUtc = now;
+        Outcome = ApplicationOutcome.Hired;
         OutcomeAtUtc = now;
         IsActive = false;
     }

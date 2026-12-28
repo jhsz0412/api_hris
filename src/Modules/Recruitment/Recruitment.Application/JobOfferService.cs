@@ -180,6 +180,67 @@ public sealed class JobOfferService(IRecruitmentAccess access, IJobOfferReposito
         return await GetAsync(id, ct);
     }
 
+    public async Task<JobOfferHiringOptions> HiringOptionsAsync(Guid id, CancellationToken ct)
+    {
+        var (actor, assigned) = Require(RecruitmentPermissions.OffersManage, true);
+        var row = await offers.LoadAsync(actor.CompanyId, id, false, ct) ?? throw new KeyNotFoundException();
+        RequireScope(assigned, row);
+        var stage = row.Application.CurrentStage().Code;
+        if (row.Offer.Status != JobOfferStatus.Accepted || stage is not ("PRE_EMPLOYMENT" or "HIRED"))
+            throw new InvalidOperationException("Hiring can only be completed for an accepted offer in Pre-employment.");
+        var complete = stage == "HIRED";
+        var internalCandidate = row.Candidate.EmployeeId.HasValue;
+        var roster = !complete && !internalCandidate
+            ? (await employees.EmployeesAsync(actor.CompanyId, null, ct)).Where(item => item.Eligible).ToArray()
+            : [];
+        return new(row.Application.Id, stage, row.Candidate.EmployeeId, internalCandidate, complete, roster);
+    }
+
+    public async Task<JobOfferHiringResult> CompleteHiringAsync(Guid id, JobOfferHireInput input, CancellationToken ct)
+    {
+        var (actor, assigned) = Require(RecruitmentPermissions.OffersManage, true);
+        var reason = input.IdentityVerificationReason?.Trim();
+        if (input.EmployeeId == Guid.Empty || !input.IdentityVerified || reason is not { Length: >= 20 and <= 500 })
+            throw new ArgumentException("Select an HRIS employment, confirm the identity match, and provide a verification reason of 20 to 500 characters.");
+
+        return await offers.WriteAsync<JobOfferHiringResult>(async () =>
+        {
+            var row = await offers.LoadAsync(actor.CompanyId, id, true, ct) ?? throw new KeyNotFoundException();
+            RequireScope(assigned, row);
+            var stage = row.Application.CurrentStage().Code;
+            if (stage == "HIRED" && row.Candidate.EmployeeId == input.EmployeeId &&
+                row.Offer.Status == JobOfferStatus.Accepted && !row.Offer.HeadcountReserved)
+                return new(row.Application.Id, row.Candidate.Id, input.EmployeeId, stage, row.Vacancy.Status.ToString());
+            CheckVersion(row.Offer.RowVersion, input.RowVersion);
+            if (row.Offer.Status != JobOfferStatus.Accepted || stage != "PRE_EMPLOYMENT" ||
+                !row.Offer.HeadcountReserved)
+                throw new InvalidOperationException("Hiring requires an accepted offer, an active Pre-employment application, and its reserved vacancy slot.");
+            if (row.Candidate.EmployeeId.HasValue)
+                throw new InvalidOperationException("Internal employee applications must be completed through the Personnel movement workflow.");
+            if (row.Candidate.Disposition != CandidateDisposition.Active || !row.Candidate.RecruitmentConsent)
+                throw new InvalidOperationException("The candidate must remain active and consented to complete hiring.");
+            if ((await employees.EmployeesAsync(actor.CompanyId, [input.EmployeeId], ct))
+                .SingleOrDefault(item => item.Id == input.EmployeeId) is not { Eligible: true })
+                throw new ArgumentException("Select an eligible HRIS employment in the current company.");
+
+            var previousStage = row.Application.CurrentStageId;
+            row.Candidate.LinkEmployment(input.EmployeeId);
+            row.Application.CompleteHiring(Now);
+            row.Offer.CompleteHiring(Now, actor.UserId);
+            row.Vacancy.CompleteReservedHire();
+            var grant = await offers.AccessGrantForApplicationAsync(actor.CompanyId, row.Application.Id, true, ct);
+            grant?.Revoke(Now);
+            Record(actor, row.Offer, "Hiring completed", reason);
+            offers.Add(new CandidateEvent(Guid.NewGuid(), actor.CompanyId, row.Candidate.Id, actor.UserId,
+                "HRIS employment linked after identity verification", reason, null, null, null, null, Now));
+            offers.Add(new ApplicationActivity(Guid.NewGuid(), actor.CompanyId, row.Application.Id,
+                "Hiring completed", previousStage, row.Application.CurrentStageId, ApplicationOutcome.Hired, null,
+                row.Application.RecruiterEmployeeId, row.Offer.Number, actor.UserId, Now));
+            return new(row.Application.Id, row.Candidate.Id, input.EmployeeId,
+                row.Application.CurrentStage().Code, row.Vacancy.Status.ToString());
+        }, ct);
+    }
+
     public async Task<JobOfferDetail> ResendAsync(Guid id, CancellationToken ct)
     {
         var (actor, assigned) = Require(RecruitmentPermissions.OffersManage, true);

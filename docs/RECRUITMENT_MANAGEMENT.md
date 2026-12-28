@@ -33,7 +33,8 @@ Hiring must resolve an existing person and company employment before any create,
 | 10 | `eafc06b` | `3779d0b` | Complete: job offers and candidate responses |
 | 11 | `e78c4f6` | `9ae9102` | Complete: Employee Files access during pre-employment |
 | 12 | `2ae5142` | `b6cbfa9` | Complete: external pre-employment document intake |
-| 13–15 | Pending | Pending | Continue with HRIS employee conversion and onboarding |
+| 13 | In progress | In progress | Hiring conversion to explicit HRIS employment link |
+| 14–15 | Pending | Pending | Continue with Employee Files source references and connected onboarding |
 
 ## Phase 1 — Company settings
 
@@ -156,3 +157,11 @@ After an external applicant accepts an offer, they can upload scanned, size-limi
 Verification: API build passed; all 58 unit tests passed; the focused Careers SQL Server integration test passed, covering pre-employment gating, attachment persistence, and normal application access. Frontend production build and targeted ESLint passed.
 
 Phase 12 commits: backend `2ae5142`; frontend `b6cbfa9`.
+
+## Phase 13 — Hiring conversion to HRIS employment
+
+An accepted offer can complete hiring only from the application's snapshotted Pre-employment stage with its vacancy reservation intact. The recruiter selects an eligible employment from the current company's Organization directory, confirms the identity match with a reason, and links the candidate to that exact HRIS employment. Matching never uses candidate email or name. The endpoint requires both Recruitment offer-management and `employees.read` permission. Candidate, application, offer, vacancy counts, audit history, and external access-grant revocation commit in one Recruitment transaction; a retry for the same completed employment is idempotent. Completing the final reserved slot marks the vacancy Filled. Internal applicants are directed to Personnel's movement workflow. Recruitment does not create employee records; if a new employment is needed, it must first be established through Organization.
+
+Candidate Files remain Recruitment-owned in this phase and are not copied into Employee Files. A governed Employee Files source-reference flow and the remaining onboarding integration are still pending in Phase 14–15.
+
+Verification: API build passed with zero warnings; four focused hiring domain tests passed; the Recruitment SQL Server integration test passed; frontend production build and targeted ESLint passed.

@@ -80,6 +80,16 @@ public sealed class JobOffer
         HeadcountReserved = false;
         return reserved;
     }
+
+    public void CompleteHiring(DateTime now, Guid actorUserId)
+    {
+        if (Status != JobOfferStatus.Accepted || !HeadcountReserved || actorUserId == Guid.Empty)
+            throw new InvalidOperationException("An accepted offer with a reserved vacancy slot is required to complete hiring.");
+        HeadcountReserved = false;
+        UpdatedAtUtc = now;
+        UpdatedByUserId = actorUserId;
+    }
+
     public void SetVersion(int version)
     {
         if (version < 1 || Status != JobOfferStatus.Draft) throw new ArgumentOutOfRangeException(nameof(version));
