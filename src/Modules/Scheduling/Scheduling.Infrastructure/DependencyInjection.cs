@@ -15,6 +15,7 @@ public static class DependencyInjection
         services.AddScoped<PatternService>();
         services.AddScoped<EmployeeScheduleService>();
         services.AddScoped<IEmployeeScheduleCalendar, EmployeeScheduleCalendar>();
+        services.AddScoped<ICompanyCalendarConfiguration, CompanyCalendarService>();
         return services;
     }
 }

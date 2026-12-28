@@ -8,6 +8,7 @@ public sealed class EmployeeScheduleAssignment
     public Guid PatternVersionId { get; private set; }
     public DateOnly CycleAnchorDate { get; private set; }
     public DateOnly EffectiveFrom { get; private set; }
+    public DateOnly? FirstEffectiveFrom { get; private set; }
     public DateOnly? EffectiveTo { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
     public DateTime CreatedAtUtc { get; private set; }
@@ -22,13 +23,14 @@ public sealed class EmployeeScheduleAssignment
         PatternVersionId = patternVersionId;
         CycleAnchorDate = anchor;
         EffectiveFrom = from;
+        if (FirstEffectiveFrom == null || from < FirstEffectiveFrom) FirstEffectiveFrom = from;
         EffectiveTo = to;
     }
 
     public bool Covers(DateOnly date) => EffectiveFrom <= date && (EffectiveTo == null || date <= EffectiveTo);
 }
 
-public enum ScheduleDayStatus { Missing = 0, Working = 1, Rest = 2 }
+public enum ScheduleDayStatus { Missing = 0, Working = 1, Rest = 2, Holiday = 3 }
 
 public sealed class EmployeeScheduleDay
 {
@@ -41,6 +43,7 @@ public sealed class EmployeeScheduleDay
     public string? ShiftName { get; init; }
     public int Revision { get; init; } = 1;
     public bool IsCurrent { get; private set; } = true;
+    public bool HolidayWorkAuthorized { get; init; }
     public string TimeZoneId { get; init; } = "";
     public DateTimeOffset? StartsAt { get; init; }
     public DateTimeOffset? EndsAt { get; init; }

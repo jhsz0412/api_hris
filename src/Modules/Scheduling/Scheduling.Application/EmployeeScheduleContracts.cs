@@ -16,13 +16,16 @@ public sealed record AssignmentDetails(Guid Id, Guid EmployeeId, Guid PatternVer
 public sealed record SchedulePublishInput([Required] Guid[] EmployeeIds, DateOnly From, DateOnly To);
 public sealed record ScheduleDayView(Guid EmployeeId, DateOnly WorkDate, ScheduleDayStatus Status,
     bool IsPublished, Guid? RevisionId, int? Revision, Guid? PatternVersionId, Guid? ShiftRevisionId, string? ShiftName,
-    string? TimeZoneId, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, int ExpectedMinutes, IReadOnlyList<ResolvedBreak> Breaks);
+    string? TimeZoneId, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, int ExpectedMinutes, IReadOnlyList<ResolvedBreak> Breaks,
+    IReadOnlyList<ShiftInterval>? WorkingIntervals = null, string? CalendarRevision = null,
+    string? HolidayName = null, bool IsLegacy = false);
 public sealed record SchedulePublication(ScheduleDayView[] Days, string[] Errors, int Created);
 
 /// <summary>Read-only published schedule access for consumers that already authorized their source operation.</summary>
 public interface IEmployeeScheduleCalendar
 {
     Task<ScheduleDayView[]> ReadAsync(Guid companyId, Guid employeeId, DateOnly from, DateOnly to, CancellationToken ct);
+    Task<ScheduleDayView[]> ReadPublishedAsync(Guid companyId, Guid employeeId, DateOnly from, DateOnly to, CancellationToken ct);
 }
 
 public partial interface ISchedulingStore

@@ -22,6 +22,14 @@ Publish up to 93 days for up to 100 employments at a time. A publication preview
 
 **Workspace → My Schedule** uses `scheduling.mine.read` with Own or Organization scope and reads only the signed-in employment in the selected company. Both the page and the `IEmployeeScheduleCalendar` contract distinguish work, rest and missing coverage.
 
+## Calendar ownership and holidays
+
+Scheduling owns the working calendar. **Administration → Working Calendar** is the single management page. Existing Leave calendar links redirect to it and the legacy API delegates reads and writes to Scheduling using the existing `leave.calendar.read` and `leave.calendar.manage` permissions.
+
+The additive migration copies workweeks and company holidays from Leave, preserving holiday IDs and audit data. The insert checks natural keys so it can be repeated without duplicating rows. Legacy tables are retained for history and protected from writes. Stop old API instances before applying the migration. DatabaseSetup applies Leave migrations before Scheduling; start the updated API after setup succeeds.
+
+Company holidays override published work unless a work exception explicitly authorizes it. Before an employment's first scheduling effective date, the legacy workweek can supply day-only coverage. Starting on that date, unpublished days report missing coverage. Published days always take precedence over the legacy workweek. The effective calendar contract provides working intervals excluding unpaid breaks, time zone, expected minutes, and source revision where available. Legacy workweeks have no shift intervals or expected minutes. Holiday status carries no payroll treatment.
+
 DatabaseSetup applies the additive Scheduling migrations after Leave. Use Windows CMD from the backend checkout for model verification and setup against your intended target.
 
 ```cmd

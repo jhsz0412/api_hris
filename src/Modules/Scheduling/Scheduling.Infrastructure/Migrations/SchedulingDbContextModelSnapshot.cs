@@ -85,6 +85,9 @@ namespace Scheduling.Infrastructure.Migrations
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateOnly?>("FirstEffectiveFrom")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("PatternVersionId")
                         .HasColumnType("uniqueidentifier");
 
@@ -139,6 +142,9 @@ namespace Scheduling.Infrastructure.Migrations
 
                     b.Property<int>("ExpectedMinutes")
                         .HasColumnType("int");
+
+                    b.Property<bool>("HolidayWorkAuthorized")
+                        .HasColumnType("bit");
 
                     b.Property<bool>("IsCurrent")
                         .HasColumnType("bit");
@@ -273,6 +279,101 @@ namespace Scheduling.Infrastructure.Migrations
                     b.ToTable("SchedulePatternDays", "Scheduling", t =>
                         {
                             t.HasCheckConstraint("CK_SchedulePatternDays_DayNumber", "[DayNumber] BETWEEN 1 AND 56");
+                        });
+                });
+
+            modelBuilder.Entity("Scheduling.Domain.SchedulingHoliday", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("Date")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "Date")
+                        .IsUnique();
+
+                    b.ToTable("CompanyHolidays", "Scheduling");
+                });
+
+            modelBuilder.Entity("Scheduling.Domain.SchedulingWorkweek", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Friday")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("Monday")
+                        .HasColumnType("bit");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<bool>("Saturday")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("Sunday")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("Thursday")
+                        .HasColumnType("bit");
+
+                    b.Property<bool>("Tuesday")
+                        .HasColumnType("bit");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("Wednesday")
+                        .HasColumnType("bit");
+
+                    b.HasKey("CompanyId");
+
+                    b.ToTable("CompanyWorkweeks", "Scheduling", t =>
+                        {
+                            t.HasCheckConstraint("CK_SchedulingWorkweek_Days", "[Monday] = 1 OR [Tuesday] = 1 OR [Wednesday] = 1 OR [Thursday] = 1 OR [Friday] = 1 OR [Saturday] = 1 OR [Sunday] = 1");
                         });
                 });
 
@@ -463,6 +564,24 @@ namespace Scheduling.Infrastructure.Migrations
                         .HasForeignKey("CompanyId", "ShiftRevisionId")
                         .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction);
+                });
+
+            modelBuilder.Entity("Scheduling.Domain.SchedulingHoliday", b =>
+                {
+                    b.HasOne("Scheduling.Infrastructure.SchedulingCompany", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Scheduling.Domain.SchedulingWorkweek", b =>
+                {
+                    b.HasOne("Scheduling.Infrastructure.SchedulingCompany", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Scheduling.Domain.ShiftBreak", b =>

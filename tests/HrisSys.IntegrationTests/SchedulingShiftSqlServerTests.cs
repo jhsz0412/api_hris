@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Leave.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Organization.Application.Interfaces;
@@ -32,6 +33,7 @@ public sealed class SchedulingShiftSqlServerTests
         var sp = scope.ServiceProvider;
         var organization = sp.GetRequiredService<OrganizationDbContext>();
         var database = sp.GetRequiredService<SchedulingDbContext>();
+        await using var legacy = new LeaveDbContext(new DbContextOptionsBuilder<LeaveDbContext>().UseSqlServer(connection).Options);
 
         try
         {
@@ -43,7 +45,16 @@ public sealed class SchedulingShiftSqlServerTests
                 organization.Companies.Add(second);
                 await organization.SaveChangesAsync();
             }
+            await legacy.Database.MigrateAsync();
+            legacy.CompanyWorkweeks.Add(Leave.Domain.CompanyWorkweek.Default(Company.DefaultId));
+            var oldHoliday = new Leave.Domain.LeaveHoliday { CompanyId = Company.DefaultId, Date = new(2027, 3, 1), Name = "Legacy holiday" };
+            legacy.LeaveHolidays.Add(oldHoliday);
+            await legacy.SaveChangesAsync();
             await database.Database.MigrateAsync();
+            var configurationService = sp.GetRequiredService<ICompanyCalendarConfiguration>();
+            var migrated = await configurationService.ReadAsync(Company.DefaultId, default);
+            Assert.True(migrated.Workweek!.Days.Monday);
+            Assert.Equal(oldHoliday.Id, Assert.Single(migrated.Holidays).Id);
             var service = sp.GetRequiredService<ShiftService>();
             var input = new ShiftInput("night", "Night shift", new(22, 0), new(6, 0), 1, true, [new(120, 150, false)], null);
             var created = await service.SaveAsync(null, input, default);
@@ -86,6 +97,7 @@ public sealed class SchedulingShiftSqlServerTests
             var days = await calendar.ReadAsync(Company.DefaultId, employee, anchor, anchor.AddDays(2), default);
             Assert.Equal(new[] { ScheduleDayStatus.Working, ScheduleDayStatus.Rest, ScheduleDayStatus.Missing }, days.Select(day => day.Status));
             Assert.Equal(latest.RevisionId, days[0].ShiftRevisionId);
+            Assert.True(Assert.Single(await calendar.ReadAsync(Company.DefaultId, employee, anchor.AddDays(-1), anchor.AddDays(-1), default)).IsLegacy);
             var longShift = await service.SaveAsync(null, input with { Code = "LONG", StartTime = new(23, 30), EndTime = new(23, 0) }, default);
             var longPattern = await patterns.SaveAsync(null,
                 new("LONG", "Long rotation", SchedulePatternKind.Rotating, 1, true, [new(1, longShift.RevisionId, false)], null), default);
@@ -94,6 +106,11 @@ public sealed class SchedulingShiftSqlServerTests
             var conflict = new SchedulePublishInput([employee], previous, previous);
             Assert.Contains("overlapping", Assert.Single((await schedules.PublishAsync(conflict, true, default)).Errors));
             await Assert.ThrowsAsync<InvalidOperationException>(() => schedules.PublishAsync(conflict, false, default));
+            await configurationService.SaveHolidayAsync(Company.DefaultId, null, anchor, "Company holiday", null, default);
+            var holiday = Assert.Single(await calendar.ReadAsync(Company.DefaultId, employee, anchor, anchor, default));
+            Assert.Equal(ScheduleDayStatus.Holiday, holiday.Status);
+            Assert.Empty(holiday.WorkingIntervals!);
+            Assert.NotNull((await database.PublishedDays.SingleAsync(day => day.Id == days[0].RevisionId)).StartsAt);
 
             sp.GetRequiredService<TestScope>().Selected = second.Id;
             Assert.Empty(await service.ListAsync(default));

@@ -73,7 +73,7 @@ Both pages use the portal company selector and clear cached data when the select
 
 ### Limitations
 
-- Scheduling is not implemented; fixed company workweeks and holiday dates are the only calendar source. Rotating, overnight or per-employee schedules require Scheduling.
+- Scheduling owns the working calendar and holiday data. Leave's calendar routes use a compatibility adapter. The fixed workweek still drives Leave calculations until the employee schedule integration is enabled.
 - Minimum notice days are counted as calendar days prior to the start date in the company time zone; working-day notice rules are not supported.
 
 ## Phase 2 — Manual entitlements and ledger

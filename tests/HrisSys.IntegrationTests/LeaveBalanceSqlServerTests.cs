@@ -8,6 +8,7 @@ using Organization.Application.Interfaces;
 using Organization.Domain.Entities;
 using Organization.Infrastructure;
 using Organization.Infrastructure.Persistence;
+using Scheduling.Infrastructure;
 
 namespace HrisSys.IntegrationTests;
 
@@ -23,6 +24,7 @@ public sealed class LeaveBalanceSqlServerTests
         var services = new ServiceCollection();
         services.AddOrganizationInfrastructure(configuration);
         services.AddLeaveInfrastructure(configuration);
+        services.AddSchedulingInfrastructure(configuration);
         services.AddSingleton<ICompanyContext, TestCompany>();
         services.AddSingleton<ILeaveAccess, TestAccess>();
         services.AddSingleton(TimeProvider.System);

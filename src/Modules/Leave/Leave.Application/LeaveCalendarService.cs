@@ -1,103 +1,45 @@
-using Leave.Domain;
+using Scheduling.Application;
 
 namespace Leave.Application;
 
-public sealed class LeaveCalendarService(ILeaveAccess access, ILeavePolicyRepository repository,
+// Keep the existing Leave calendar API and permissions while Scheduling owns the data.
+public sealed class LeaveCalendarService(ILeaveAccess access, ICompanyCalendarConfiguration configuration,
     ILeaveCalendarProvider calendars)
 {
     public async Task<LeaveCalendarResponse> GetAsync(CancellationToken ct)
     {
         var actor = access.RequireCompany(LeavePermissions.CalendarRead, write: false);
         var clock = await calendars.GetClockAsync(actor.CompanyId, ct);
-        var workweek = await repository.GetWorkweekAsync(actor.CompanyId, track: false, ct);
-        var holidays = await repository.HolidaysAsync(actor.CompanyId, ct);
-        return new(workweek is null ? null : ToResponse(workweek), holidays.Select(ToResponse).ToArray(),
+        var calendar = await configuration.ReadAsync(actor.CompanyId, ct);
+        return new(calendar.Workweek is null ? null : ToResponse(calendar.Workweek), calendar.Holidays.Select(ToResponse).ToArray(),
             clock.TimeZoneId, clock.LocalToday);
     }
 
     public async Task<LeaveWorkweekResponse> SaveWorkweekAsync(LeaveWorkweekInput input, CancellationToken ct)
     {
-        ArgumentNullException.ThrowIfNull(input);
         var actor = access.RequireCompany(LeavePermissions.CalendarManage, write: true);
-        var saved = await repository.WriteAsync(actor.CompanyId, LeaveWriteResources.Calendar, async () =>
-        {
-            var existing = await repository.GetWorkweekAsync(actor.CompanyId, track: true, ct);
-            if (existing is null)
-            {
-                if (input.RowVersion is { Length: > 0 })
-                    throw new InvalidOperationException("Record changed. Reload and try again.");
-                var created = CompanyWorkweek.Default(actor.CompanyId);
-                created.Update(input.Monday, input.Tuesday, input.Wednesday, input.Thursday, input.Friday,
-                    input.Saturday, input.Sunday);
-                repository.AddWorkweek(created);
-                return created;
-            }
-
-            LeavePolicyService.CheckVersion(existing.RowVersion, input.RowVersion);
-            existing.Update(input.Monday, input.Tuesday, input.Wednesday, input.Thursday, input.Friday,
-                input.Saturday, input.Sunday);
-            return existing;
-        }, ct);
-        return ToResponse(saved);
+        return ToResponse(await configuration.SaveWorkweekAsync(actor.CompanyId,
+            new(input.Monday, input.Tuesday, input.Wednesday, input.Thursday, input.Friday, input.Saturday, input.Sunday),
+            input.RowVersion, ct));
     }
 
-    public async Task<LeaveHolidayResponse> AddHolidayAsync(LeaveHolidayInput input, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(input);
-        var actor = access.RequireCompany(LeavePermissions.CalendarManage, write: true);
-        var saved = await repository.WriteAsync(actor.CompanyId, LeaveWriteResources.Calendar, async () =>
-        {
-            var holiday = new LeaveHoliday
-            {
-                CompanyId = actor.CompanyId,
-                Date = input.Date ?? throw new ArgumentException("A holiday date is required."),
-                Name = input.Name
-            };
-            holiday.Validate();
-            if (await repository.HolidayDateExistsAsync(actor.CompanyId, holiday.Date, null, ct))
-                throw new InvalidOperationException("A holiday already exists on that date.");
-            repository.AddHoliday(holiday);
-            return holiday;
-        }, ct);
-        return ToResponse(saved);
-    }
+    public Task<LeaveHolidayResponse> AddHolidayAsync(LeaveHolidayInput input, CancellationToken ct) => SaveAsync(null, input, ct);
 
-    public async Task<LeaveHolidayResponse> UpdateHolidayAsync(Guid id, LeaveHolidayInput input, CancellationToken ct)
-    {
-        ArgumentNullException.ThrowIfNull(input);
-        var actor = access.RequireCompany(LeavePermissions.CalendarManage, write: true);
-        var saved = await repository.WriteAsync(actor.CompanyId, LeaveWriteResources.Calendar, async () =>
-        {
-            var holiday = await repository.GetHolidayAsync(actor.CompanyId, id, track: true, ct)
-                ?? throw new KeyNotFoundException("Holiday not found.");
-            LeavePolicyService.CheckVersion(holiday.RowVersion, input.RowVersion);
-            holiday.Date = input.Date ?? throw new ArgumentException("A holiday date is required.");
-            holiday.Name = input.Name;
-            holiday.Validate();
-            if (await repository.HolidayDateExistsAsync(actor.CompanyId, holiday.Date, id, ct))
-                throw new InvalidOperationException("A holiday already exists on that date.");
-            return holiday;
-        }, ct);
-        return ToResponse(saved);
-    }
+    public Task<LeaveHolidayResponse> UpdateHolidayAsync(Guid id, LeaveHolidayInput input, CancellationToken ct) => SaveAsync(id, input, ct);
 
-    public Task<bool> DeleteHolidayAsync(Guid id, byte[]? rowVersion, CancellationToken ct)
+    public Task<bool> DeleteHolidayAsync(Guid id, byte[]? rowVersion, CancellationToken ct) =>
+        configuration.DeleteHolidayAsync(access.RequireCompany(LeavePermissions.CalendarManage, write: true).CompanyId, id, rowVersion, ct);
+
+    private async Task<LeaveHolidayResponse> SaveAsync(Guid? id, LeaveHolidayInput input, CancellationToken ct)
     {
         var actor = access.RequireCompany(LeavePermissions.CalendarManage, write: true);
-        return repository.WriteAsync(actor.CompanyId, LeaveWriteResources.Calendar, async () =>
-        {
-            var holiday = await repository.GetHolidayAsync(actor.CompanyId, id, track: true, ct)
-                ?? throw new KeyNotFoundException("Holiday not found.");
-            LeavePolicyService.CheckVersion(holiday.RowVersion, rowVersion);
-            repository.RemoveHoliday(holiday);
-            return true;
-        }, ct);
+        return ToResponse(await configuration.SaveHolidayAsync(actor.CompanyId, id,
+            input.Date ?? throw new ArgumentException("A holiday date is required."), input.Name, input.RowVersion, ct));
     }
 
-    private static LeaveWorkweekResponse ToResponse(CompanyWorkweek workweek) =>
-        new(workweek.Monday, workweek.Tuesday, workweek.Wednesday, workweek.Thursday, workweek.Friday,
-            workweek.Saturday, workweek.Sunday, workweek.RowVersion);
+    private static LeaveWorkweekResponse ToResponse(WorkweekSnapshot week) => new(week.Days.Monday, week.Days.Tuesday, week.Days.Wednesday,
+        week.Days.Thursday, week.Days.Friday, week.Days.Saturday, week.Days.Sunday, week.RowVersion);
 
-    private static LeaveHolidayResponse ToResponse(LeaveHoliday holiday) =>
+    private static LeaveHolidayResponse ToResponse(HolidaySnapshot holiday) =>
         new(holiday.Id, holiday.Date, holiday.Name, holiday.CreatedAtUtc, holiday.UpdatedAtUtc, holiday.RowVersion);
 }

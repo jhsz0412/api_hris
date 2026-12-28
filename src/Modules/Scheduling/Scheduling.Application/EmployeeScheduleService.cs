@@ -75,7 +75,7 @@ public sealed class EmployeeScheduleService(ISchedulingAccess access, ISchedulin
     public async Task<ScheduleDayView[]> MineAsync(DateOnly from, DateOnly to, CancellationToken ct)
     {
         var actor = access.Require(SchedulingPermissions.MyScheduleRead, false);
-        return await calendar.ReadAsync(actor.CompanyId,
+        return await calendar.ReadPublishedAsync(actor.CompanyId,
             actor.EmployeeId ?? throw new UnauthorizedAccessException("Link an active company employment to read your schedule."), from, to, ct);
     }
 

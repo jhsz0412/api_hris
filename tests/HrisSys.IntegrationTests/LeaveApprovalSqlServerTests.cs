@@ -12,6 +12,7 @@ using Organization.Application.Interfaces;
 using Organization.Domain.Entities;
 using Organization.Infrastructure;
 using Organization.Infrastructure.Persistence;
+using Scheduling.Infrastructure;
 
 namespace HrisSys.IntegrationTests;
 
@@ -29,6 +30,7 @@ public sealed class LeaveApprovalSqlServerTests
         services.AddOrganizationInfrastructure(config);
         services.AddApprovalsInfrastructure(config);
         services.AddLeaveInfrastructure(config);
+        services.AddSchedulingInfrastructure(config);
         services.AddLeaveApprovalIntegration<TestCompany>();
         services.AddSingleton<ICompanyContext, TestCompany>();
         services.AddSingleton<ILeaveAccess, TestAccess>();
@@ -53,6 +55,7 @@ public sealed class LeaveApprovalSqlServerTests
             await new OrganizationSeeder(organization).SeedAsync();
             await approvals.Database.MigrateAsync();
             await db.Database.MigrateAsync();
+            await sp.GetRequiredService<SchedulingDbContext>().Database.MigrateAsync();
             var type = await sp.GetRequiredService<LeavePolicyService>().SaveAsync(null,
                 new("VAC", "Vacation", null, true, true, false, 0, null, true, true, null, null), default);
             await sp.GetRequiredService<LeaveCalendarService>().SaveWorkweekAsync(new(true, true, true, true, true, false, false, null), default);

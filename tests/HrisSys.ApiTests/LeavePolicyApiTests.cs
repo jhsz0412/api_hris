@@ -20,6 +20,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Organization.Domain.Entities;
 using Organization.Infrastructure.Persistence;
+using Scheduling.Infrastructure;
 
 namespace HrisSys.ApiTests;
 
@@ -44,6 +45,8 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
             services.AddDbContext<IdentityDbContext>(o => o.UseInMemoryDatabase(database + "-identity"));
             services.RemoveAll<IDbContextOptionsConfiguration<LeaveDbContext>>();
             services.AddDbContext<LeaveDbContext>(o => o.UseInMemoryDatabase(database + "-leave"));
+            services.RemoveAll<IDbContextOptionsConfiguration<SchedulingDbContext>>();
+            services.AddDbContext<SchedulingDbContext>(o => o.UseInMemoryDatabase(database + "-scheduling"));
             services.RemoveAll<IDbContextOptionsConfiguration<ApprovalsDbContext>>();
             services.AddDbContext<ApprovalsDbContext>(o => o.UseInMemoryDatabase(database + "-approvals"));
             services.RemoveAll<TimeProvider>();
@@ -222,8 +225,8 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
         byte[] version = [1, 2, 3, 4, 5, 6, 7, 8];
         await using (var stamp = Services.CreateAsyncScope())
         {
-            var stampDb = stamp.ServiceProvider.GetRequiredService<LeaveDbContext>();
-            var storedHoliday = await stampDb.LeaveHolidays.SingleAsync(x => x.Id == holiday.Id);
+            var stampDb = stamp.ServiceProvider.GetRequiredService<SchedulingDbContext>();
+            var storedHoliday = await stampDb.Holidays.SingleAsync(x => x.Id == holiday.Id);
             stampDb.Entry(storedHoliday).Property(x => x.RowVersion).CurrentValue = version;
             await stampDb.SaveChangesAsync();
         }
@@ -241,7 +244,7 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
 
         await using var inspect = Services.CreateAsyncScope();
         var leaveDb = inspect.ServiceProvider.GetRequiredService<LeaveDbContext>();
-        Assert.Equal(1, await leaveDb.CompanyWorkweeks.CountAsync());
+        Assert.Empty(await leaveDb.CompanyWorkweeks.ToArrayAsync());
         Assert.Equal(0, await leaveDb.LeaveHolidays.CountAsync());
     }
 
@@ -581,6 +584,7 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
         if (linkEmployee) await seeder.LinkAdministratorEmployeeAsync(OrganizationSeeder.DefaultEmployeeId);
         Assert.Equal(13, await identity.Permissions.CountAsync(x => x.Code.StartsWith("leave.")));
         await scope.ServiceProvider.GetRequiredService<LeaveDbContext>().Database.EnsureCreatedAsync();
+        await scope.ServiceProvider.GetRequiredService<SchedulingDbContext>().Database.EnsureCreatedAsync();
         await scope.ServiceProvider.GetRequiredService<ApprovalsDbContext>().Database.EnsureCreatedAsync();
         var client = await LoginAsync();
         Select(client, Company.DefaultId);

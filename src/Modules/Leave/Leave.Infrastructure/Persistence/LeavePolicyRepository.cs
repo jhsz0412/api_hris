@@ -30,31 +30,4 @@ internal sealed class LeavePolicyRepository(LeaveDbContext db, LeaveWriteTransac
     public void AddEligibility(LeaveTypeEligibility eligibility) => db.LeaveTypeEligibilities.Add(eligibility);
 
     public void RemoveEligibility(LeaveTypeEligibility eligibility) => db.LeaveTypeEligibilities.Remove(eligibility);
-
-    public Task<CompanyWorkweek?> GetWorkweekAsync(Guid companyId, bool track, CancellationToken ct)
-    {
-        IQueryable<CompanyWorkweek> query = db.CompanyWorkweeks;
-        if (!track) query = query.AsNoTracking();
-        return query.SingleOrDefaultAsync(x => x.CompanyId == companyId, ct);
-    }
-
-    public void AddWorkweek(CompanyWorkweek workweek) => db.CompanyWorkweeks.Add(workweek);
-
-    public Task<LeaveHoliday[]> HolidaysAsync(Guid companyId, CancellationToken ct) =>
-        db.LeaveHolidays.AsNoTracking().Where(x => x.CompanyId == companyId).OrderBy(x => x.Date).ToArrayAsync(ct);
-
-    public Task<LeaveHoliday?> GetHolidayAsync(Guid companyId, Guid id, bool track, CancellationToken ct)
-    {
-        IQueryable<LeaveHoliday> query = db.LeaveHolidays;
-        if (!track) query = query.AsNoTracking();
-        return query.SingleOrDefaultAsync(x => x.CompanyId == companyId && x.Id == id, ct);
-    }
-
-    public Task<bool> HolidayDateExistsAsync(Guid companyId, DateOnly date, Guid? exceptId, CancellationToken ct) =>
-        db.LeaveHolidays.AnyAsync(x => x.CompanyId == companyId && x.Date == date &&
-            (exceptId == null || x.Id != exceptId), ct);
-
-    public void AddHoliday(LeaveHoliday holiday) => db.LeaveHolidays.Add(holiday);
-
-    public void RemoveHoliday(LeaveHoliday holiday) => db.LeaveHolidays.Remove(holiday);
 }

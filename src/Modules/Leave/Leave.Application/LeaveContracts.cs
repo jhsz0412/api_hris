@@ -54,13 +54,6 @@ public interface ILeavePolicyRepository
     void AddEligibility(LeaveTypeEligibility eligibility);
     void RemoveEligibility(LeaveTypeEligibility eligibility);
 
-    Task<CompanyWorkweek?> GetWorkweekAsync(Guid companyId, bool track, CancellationToken ct);
-    void AddWorkweek(CompanyWorkweek workweek);
-    Task<LeaveHoliday[]> HolidaysAsync(Guid companyId, CancellationToken ct);
-    Task<LeaveHoliday?> GetHolidayAsync(Guid companyId, Guid id, bool track, CancellationToken ct);
-    Task<bool> HolidayDateExistsAsync(Guid companyId, DateOnly date, Guid? exceptId, CancellationToken ct);
-    void AddHoliday(LeaveHoliday holiday);
-    void RemoveHoliday(LeaveHoliday holiday);
 }
 
 public interface ILeaveBalanceRepository
