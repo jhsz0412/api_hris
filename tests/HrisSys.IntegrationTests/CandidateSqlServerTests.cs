@@ -85,6 +85,9 @@ public sealed class CandidateSqlServerTests
             active = await candidates.GetAsync(active.Summary.Id, default);
             await candidates.RetentionAsync(active.Summary.Id,
                 new(today, false, "Retention date reached.", active.Summary.RowVersion), default);
+            var pipelineRows = await sp.GetRequiredService<IApplicationPipelineRepository>().ListAsync(
+                access.Company, null, new(null, null, null, null, null, null, false, 0), null, null, default);
+            Assert.Contains(pipelineRows, row => row.Application.CandidateId == active.Summary.Id);
 
             var linkedSource = await Create("Linked source", "linked-source@example.invalid");
             linkedSource = await candidates.RetentionAsync(linkedSource.Summary.Id,

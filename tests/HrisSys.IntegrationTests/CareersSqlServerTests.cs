@@ -22,9 +22,10 @@ public sealed class CareersSqlServerTests
         var directory = new Directory();
         var mail = new Mail();
         var clock = new Clock();
+        var policy = new Policy();
         await using var provider = new ServiceCollection().AddLogging().AddRecruitmentInfrastructure(config).AddSingleton<ICareersDirectory>(directory)
             .AddSingleton<IRecruitmentAccess>(directory).AddSingleton<ICareerEmail>(mail).AddSingleton<TimeProvider>(clock)
-            .AddSingleton<ICareersPolicy, Policy>().AddSingleton<ICandidateFileStorage, TestFiles>()
+            .AddSingleton<ICareersPolicy>(policy).AddSingleton<ICandidateFileStorage, TestFiles>()
             .AddSingleton<IEmployeeApplicationDocumentSource>(directory).BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var sp = scope.ServiceProvider;
@@ -61,6 +62,14 @@ public sealed class CareersSqlServerTests
             await Assert.ThrowsAsync<KeyNotFoundException>(() => careers.PublicJobAsync("EXAMPLE", draft.Id, default));
             await Assert.ThrowsAsync<KeyNotFoundException>(() => careers.PublicJobAsync("OTHER", publicJob.Id, default));
             Assert.Equal(internalJob.Id, Assert.Single((await careers.InternalJobsAsync(null, null, 0, default)).Jobs).PostingId);
+            policy.Enabled = false;
+            Assert.Equal(internalJob.Id, Assert.Single((await careers.InternalJobsAsync(null, null, 0, default)).Jobs).PostingId);
+            Assert.Empty(await careers.MyApplicationsAsync(default));
+            await careers.InternalOptionsAsync(default);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => careers.InternalJobAsync(internalJob.Id, default));
+            await Assert.ThrowsAsync<InvalidOperationException>(() => careers.InternalApplyAsync(internalJob.Id,
+                new(Guid.NewGuid(), "v1", true, []), default));
+            policy.Enabled = true;
 
             const string emailAddress = "candidate@example.invalid";
             await careers.StartVerificationAsync("EXAMPLE", publicJob.Id, emailAddress, default);
@@ -196,7 +205,8 @@ public sealed class CareersSqlServerTests
 
     private sealed class Policy : ICareersPolicy
     {
-        public CareerPolicy? ForCompany(string companyCode) => new("v1", "Fixture privacy notice", true);
+        public bool Enabled { get; set; } = true;
+        public CareerPolicy? ForCompany(string companyCode) => Enabled ? new("v1", "Fixture privacy notice", true) : null;
     }
 
     private sealed class Mail : ICareerEmail

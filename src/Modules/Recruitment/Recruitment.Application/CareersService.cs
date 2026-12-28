@@ -209,32 +209,34 @@ public sealed class CareersService(ICareersDirectory directory, ICareersPolicy p
 
     public async Task<CareerJobList> InternalJobsAsync(string? search, WorkArrangement? arrangement, int offset, CancellationToken ct)
     {
-        var (_, employer, _) = await InternalEmployerAsync(false, ct);
+        var (_, employer) = await InternalEmployerAsync(false, ct);
         return await ListAsync(employer, PostingAudience.Internal, search, arrangement, offset, ct);
     }
 
     public async Task<CareerOpening> InternalJobAsync(Guid posting, CancellationToken ct)
     {
-        var (_, employer, policy) = await InternalEmployerAsync(false, ct);
+        var (_, employer) = await InternalEmployerAsync(false, ct);
+        var policy = InternalPolicy(employer);
         return await OverviewAsync(employer, policy, posting, PostingAudience.Internal, true, ct);
     }
 
     public async Task<InternalOpportunityOptions> InternalOptionsAsync(CancellationToken ct)
     {
-        var (actor, _, _) = await InternalEmployerAsync(false, ct);
+        var (actor, _) = await InternalEmployerAsync(false, ct);
         return await directory.EmployeeOptionsAsync(actor, ct);
     }
 
     public async Task<CandidateApplicationItem[]> MyApplicationsAsync(CancellationToken ct)
     {
-        var (actor, _, _) = await InternalEmployerAsync(false, ct);
+        var (actor, _) = await InternalEmployerAsync(false, ct);
         var rows = await careers.EmployeeApplicationsAsync(actor.CompanyId, actor.EmployeeId!.Value, ct);
         return rows.Select(x => Describe(x.Application, x.VacancyTitle)).ToArray();
     }
 
     public async Task<CandidateApplicationItem> InternalApplyAsync(Guid posting, InternalApplicationInput input, CancellationToken ct)
     {
-        var (actor, employer, policy) = await InternalEmployerAsync(true, ct);
+        var (actor, employer) = await InternalEmployerAsync(true, ct);
+        var policy = InternalPolicy(employer);
         if (input.SubmissionKey == Guid.Empty) throw new ArgumentException("A submission key is required.");
         RequireConsent(policy, input.PrivacyVersion, input.Consent);
         var employee = actor.EmployeeId!.Value;
@@ -303,14 +305,17 @@ public sealed class CareersService(ICareersDirectory directory, ICareersPolicy p
         return (employer, policy);
     }
 
-    private async Task<(RecruitmentActor Actor, CareerEmployer Employer, CareerPolicy Policy)> InternalEmployerAsync(bool write, CancellationToken ct)
+    private async Task<(RecruitmentActor Actor, CareerEmployer Employer)> InternalEmployerAsync(bool write, CancellationToken ct)
     {
         var actor = access.RequireCompany(InternalPermission, write);
         if (!actor.EmployeeId.HasValue) throw new UnauthorizedAccessException();
         var employer = await directory.EmployeeEmployerAsync(actor.CompanyId, ct) ?? throw new KeyNotFoundException();
-        var policy = policies.ForCompany(employer.Code) ?? throw new InvalidOperationException("An internal application privacy notice is unavailable.");
-        return (actor, employer, policy);
+        return (actor, employer);
     }
+
+    private CareerPolicy InternalPolicy(CareerEmployer employer) =>
+        policies.ForCompany(employer.Code) ??
+        throw new InvalidOperationException($"Configure Recruitment:Careers:Companies:{employer.Code}:PrivacyVersion and PrivacyNotice before showing an application form or accepting an internal application.");
 
     private async Task<CareerListingRow> FindPosting(CareerEmployer employer, Guid posting, PostingAudience audience, CancellationToken ct) =>
         await careers.PublishedAsync(employer.Id, posting, audience, Today(employer), ct) ?? throw new KeyNotFoundException();

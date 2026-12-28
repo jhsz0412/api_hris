@@ -11,7 +11,14 @@ internal sealed class ApplicationPipelineRepository(
     public async Task<PipelineApplicationRow[]> ListAsync(Guid company, Guid? assignedEmployee,
         PipelineFilter filter, DateTime? from, DateTime? until, CancellationToken ct)
     {
-        var query = Rows(company, assignedEmployee);
+        var query = from application in db.JobApplications.AsNoTracking()
+            join candidate in db.Candidates.AsNoTracking() on new { application.CompanyId, Id = application.CandidateId }
+                equals new { candidate.CompanyId, candidate.Id }
+            join vacancy in db.Vacancies.AsNoTracking() on new { application.CompanyId, Id = application.VacancyId }
+                equals new { vacancy.CompanyId, vacancy.Id }
+            where application.CompanyId == company
+            select new { Application = application, Candidate = candidate, Vacancy = vacancy };
+        if (assignedEmployee.HasValue) query = query.Where(row => row.Application.RecruiterEmployeeId == assignedEmployee);
         if (filter.VacancyId.HasValue) query = query.Where(row => row.Vacancy.Id == filter.VacancyId);
         if (filter.RecruiterId.HasValue) query = query.Where(row => row.Application.RecruiterEmployeeId == filter.RecruiterId);
         if (filter.StageId.HasValue) query = query.Where(row => row.Application.CurrentStageId == filter.StageId);
@@ -26,7 +33,14 @@ internal sealed class ApplicationPipelineRepository(
 
     public async Task<PipelineApplicationRow?> DetailAsync(Guid company, Guid id, CancellationToken ct)
     {
-        var row = await Rows(company).SingleOrDefaultAsync(value => value.Application.Id == id, ct);
+        var row = await (from application in db.JobApplications.AsNoTracking()
+            join candidate in db.Candidates.AsNoTracking() on new { application.CompanyId, Id = application.CandidateId }
+                equals new { candidate.CompanyId, candidate.Id }
+            join vacancy in db.Vacancies.AsNoTracking() on new { application.CompanyId, Id = application.VacancyId }
+                equals new { vacancy.CompanyId, vacancy.Id }
+            where application.CompanyId == company && application.Id == id
+            select new { Application = application, Candidate = candidate, Vacancy = vacancy })
+            .SingleOrDefaultAsync(ct);
         return row is null ? null : new(row.Application, row.Candidate, row.Vacancy);
     }
 
