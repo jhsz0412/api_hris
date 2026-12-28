@@ -26,7 +26,7 @@ Hiring must resolve an existing person and company employment before any create,
 | 3 | `54718e3` | `00f8f28` | Approved demand, vacancy allocation and posting channels |
 | 4 | `e16da07` | `93a12f4` | Candidate profiles, applications, duplicate review, consent and talent pool |
 | 5 | Commit introducing careers | `abdefa7` | Public careers, verified external applications, internal opportunities and scoped tracking |
-| 6 | Pending commit | Pending commit | Pipeline transitions, screening snapshots and activity history implemented and verified |
+| 6 | `28ea0f5` | `b5849a6` | Complete: pipeline transitions, screening snapshots, activity history, recruiter assignment and reapplication policy |
 | 7–15 | Pending | Pending | Continue with interviews and evaluations after Phase 6 lands |
 
 ## Phase 1 — Company settings
@@ -92,3 +92,5 @@ Applications now use their captured pipeline stages for sequential, one-stage-at
 Recruitment Pipeline provides an accessible, filterable application list, application details, screening review, reasoned closure, recruiter assignment and vacancy screening configuration. Reapplication is disabled by default and can be enabled in the vacancy screening settings; active duplicate applications remain blocked. The additive `AddPipelineScreening` migration adds application outcome and review fields, immutable activity records, vacancy screening settings, and screening-template JSON validation.
 
 Verification: API build passed; focused screening validation tests passed (3); the Recruitment SQL Server integration test applied all migrations successfully; frontend production build and targeted ESLint passed. EF generated `AddPipelineScreening`, and its idempotent SQL was generated and inspected. Company-scoped repositories and migration mappings were reviewed.
+
+Phase 6 commits: backend `28ea0f5`; frontend `b5849a6`.
