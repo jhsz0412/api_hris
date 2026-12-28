@@ -329,3 +329,72 @@ internal sealed class EmployeeExplanationConfiguration : IEntityTypeConfiguratio
         b.Property(x => x.RowVersion).IsRowVersion();
     }
 }
+
+internal sealed class InvestigationRecordConfiguration : IEntityTypeConfiguration<InvestigationRecord>
+{
+    public void Configure(EntityTypeBuilder<InvestigationRecord> b)
+    {
+        b.ToTable("InvestigationRecords");
+        b.HasKey(x => x.Id);
+        b.HasAlternateKey(x => new { x.CompanyId, x.Id });
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.Scope).HasMaxLength(10000);
+        b.Property(x => x.InterviewNotes).HasMaxLength(20000);
+        b.Property(x => x.Summary).HasMaxLength(20000);
+        b.Property(x => x.Recommendation).HasMaxLength(10000);
+        b.Property(x => x.RowVersion).IsRowVersion();
+        b.HasIndex(x => new { x.CompanyId, x.CaseId, x.StartedDate });
+    }
+}
+
+internal sealed class InvestigationFindingConfiguration : IEntityTypeConfiguration<InvestigationFinding>
+{
+    public void Configure(EntityTypeBuilder<InvestigationFinding> b)
+    {
+        b.ToTable("InvestigationFindings");
+        b.HasKey(x => x.Id);
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<InvestigationRecord>().WithMany(x => x.Findings).HasForeignKey(x => new { x.CompanyId, x.InvestigationId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.Allegation).HasMaxLength(10000);
+        b.Property(x => x.Rationale).HasMaxLength(10000);
+        b.Property(x => x.Status).HasConversion<int>();
+    }
+}
+
+internal sealed class InvestigationEvidenceConfiguration : IEntityTypeConfiguration<InvestigationEvidence>
+{
+    public void Configure(EntityTypeBuilder<InvestigationEvidence> b)
+    {
+        b.ToTable("InvestigationEvidence");
+        b.HasKey(x => x.Id);
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<InvestigationRecord>().WithMany(x => x.Evidence).HasForeignKey(x => new { x.CompanyId, x.InvestigationId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.Title).HasMaxLength(200);
+        b.Property(x => x.Description).HasMaxLength(4000);
+        b.Property(x => x.StorageKey).HasMaxLength(500);
+    }
+}
+
+internal sealed class NoticeOfDecisionConfiguration : IEntityTypeConfiguration<NoticeOfDecision>
+{
+    public void Configure(EntityTypeBuilder<NoticeOfDecision> b)
+    {
+        b.ToTable("NoticesOfDecision", t =>
+        {
+            t.HasCheckConstraint("CK_NOD_Number", "LEN([DecisionNumber]) > 0");
+            t.HasCheckConstraint("CK_NOD_Text", "LEN([DecisionText]) > 0");
+        });
+        b.HasKey(x => x.Id);
+        b.HasOne<EmployeeRelationsCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.DecisionNumber).HasMaxLength(50);
+        b.Property(x => x.NormalizedDecisionNumber).HasMaxLength(50);
+        b.Property(x => x.DecisionText).HasMaxLength(20000);
+        b.Property(x => x.OutcomeRemarks).HasMaxLength(4000);
+        b.Property(x => x.Status).HasConversion<int>();
+        b.Property(x => x.RowVersion).IsRowVersion();
+        b.HasIndex(x => new { x.CompanyId, x.NormalizedDecisionNumber }).IsUnique();
+        b.HasIndex(x => new { x.CompanyId, x.CaseId, x.Status });
+    }
+}

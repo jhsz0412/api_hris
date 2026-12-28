@@ -25,6 +25,8 @@ public static class DependencyInjection
         services.AddScoped<DisciplinaryCaseService>();
         services.AddScoped<INoticeToExplainRepository, NoticeToExplainRepository>();
         services.AddScoped<NoticeToExplainService>();
+        services.AddScoped<IInvestigationRepository, InvestigationRepository>();
+        services.AddScoped<InvestigationService>();
         return services;
     }
 }

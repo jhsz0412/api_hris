@@ -63,6 +63,14 @@ Phase 5 adds NTE notices, service records and employee explanations.
 - Employees submit explanations only through their own-notice permission and identity-matched respondent scope.
 - Missing explanations do not establish guilt.
 
+## Phase 6 — Investigations and Notices of Decision
+
+Phase 6 adds investigation records, separate findings and evidence, and Notices of Decision.
+
+- Findings support substantiated, unsubstantiated and inconclusive statuses.
+- Decision drafts are immutable once issued or cancelled.
+- Decision issuance and service remain separate authorized operations.
+
 ## Phase 2 — Code of Conduct
 
 Phase 2 adds `ConductPolicy`, `ConductPolicyVersion`, `ViolationCategory`, and `PolicyOffense`.
