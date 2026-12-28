@@ -4,6 +4,8 @@ HrisSys is a human resource information system built with ASP.NET Core 10, EF Co
 
 Employee 201 and Employee Files are part of Organization. The existing profile workspace reads Organization records and authorized source projections from Personnel Management and Employee Relations without copying their records or files. Its Overview summarizes missing/actionable, pending-verification, expiring and expired document requirements from the authorized completeness projection. Employee document types configure categories, upload policies, employment-scoped requirements and company-local expiration reminders; metadata, checksums, version history, verification, renewal and reasoned exemptions support compliance review without duplicate uploads. See [Employee 201 and Employee Files](docs/EMPLOYEE_201_FILES.md) for ownership boundaries and remaining gaps.
 
+See [Recruitment Management](docs/RECRUITMENT_MANAGEMENT.md) for the ATS implementation status and its integration boundaries.
+
 [First-time setup](#first-time-setup) · [Configuration](#configuration) · [Verification](#verification) · [Deployment](#deployment) · [Architecture](#architecture) · [API reference](#api-reference) · [Troubleshooting](#troubleshooting)
 
 ## Run an initialized checkout
