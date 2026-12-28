@@ -22,7 +22,8 @@ public sealed class ApprovalApplicationType
         Register("a6300077-3285-49aa-a524-1d7c34273205", "EMPLOYMENT_CONTRACT", "Employment Contract", "PersonnelManagement"),
         Register("a6300077-3285-49aa-a524-1d7c34273206", "EMPLOYEE_MOVEMENT", "Employee Movement", "PersonnelManagement"),
         Register("a6300077-3285-49aa-a524-1d7c34273207", "NOTICE_TO_EXPLAIN", "Notice to Explain", "EmployeeRelations"),
-        Register("a6300077-3285-49aa-a524-1d7c34273208", "NOTICE_OF_DECISION", "Notice of Decision", "EmployeeRelations")
+        Register("a6300077-3285-49aa-a524-1d7c34273208", "NOTICE_OF_DECISION", "Notice of Decision", "EmployeeRelations"),
+        Register("a6300077-3285-49aa-a524-1d7c34273209", "MANPOWER_REQUEST", "Manpower Request", "Recruitment")
     });
 
     private static ApprovalApplicationType Register(string id, string code, string name, string module) => new()

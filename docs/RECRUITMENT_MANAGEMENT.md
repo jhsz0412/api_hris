@@ -21,8 +21,9 @@ Hiring must resolve an existing person and company employment before any create,
 | Phase | Backend | Frontend | Status |
 | --- | --- | --- | --- |
 | 0 | `708032e` | Existing scaffold inspected | Architecture and Git baselines verified |
-| 1 | Commit introducing the foundation | `8047f8e` | Company references, pipeline configuration, permissions, menu and schema |
-| 2–15 | Pending | Pending | Start with manpower requests and centralized approval integration |
+| 1 | `baf3475` | `8047f8e` | Company references, pipeline configuration, permissions, menu and schema |
+| 2 | Commit introducing manpower requests | `8d96361` | Request drafts, approval and return, company queue, compensation permissions, attachment access |
+| 3–15 | Pending | Pending | Derive vacancies from approved manpower requests |
 
 ## Phase 1 — Company settings
 
@@ -33,3 +34,15 @@ The API uses a single selected company. `recruitment.settings.read` allows lists
 Each pipeline edit increments its revision. The vacancy/application phases will use this revision to snapshot stage configuration at application creation. The Phase 1 migration is additive and includes only the `recruitment` schema. Its idempotent SQL and model snapshot were checked. Tests used an isolated LocalDB database.
 
 Phase 1 checks passed for the API and DatabaseSetup builds, seven Recruitment and Navigation integration tests, three Navigation API tests, two architecture tests, and the frontend build, feature lint and module registration test.
+
+## Phase 2 — Manpower requests
+
+Recruitment generates a unique request number and records the requesting company employment. The Organization application layer supplies active departments, position assignments, employment types, replacement options and local business dates. The employee workspace limits new requests to the employee's department. Submission checks Organization's authorized headcount and current occupancy if a cap is configured. A replacement request names an employee in the same assignment and asks for one hire. A documented future separation can free the slot if it precedes the hiring date. Final assignment and vacancy reservations will need to recheck capacity when those features ship.
+
+`/api/recruitment/manpower` serves the company queue and the caller's own requests (`mine=true`). Use `recruitment.manpower.own` with own or company scope for self-service. The company queue requires `recruitment.manpower.read` and writes use `recruitment.manpower.manage`. `recruitment.compensation.read` and `recruitment.compensation.manage` require separate company grants, including for group oversight. File access follows request access and records an audit event. Supporting files use the existing private storage, size limits, format checks and scanner hook. They remain Recruitment records. Production scanning depends on the configured scanner.
+
+`MANPOWER_REQUEST` uses Approvals routing, snapshots, decisions and outcome delivery. Recruitment stores the submission key before calling Approvals and links the returned request. A missing workflow returns the request to the employee with a history entry. A manager return cancels the pending approval cycle, records a reason and allows a corrected submission with a new key. Approval and cancellation races follow the authoritative Approvals outcome. Confirmed approval is the only path to approved headcount. The worker resumes due intents using only the saved company and cycle. It retries with backoff. A unique outcome receipt and the request change commit together.
+
+Migrations `AddManpowerRequests` and `RegisterManpowerApproval` add the four Recruitment tables and the Approvals registry entry. Isolated SQL Server tests cover missing workflow, compensation masking, ownership, request return, resubmission and repeated outcome delivery. Organization remains authoritative for the position establishment and current staffing. Phase 2 has no vacancies or hiring operations.
+
+Phase 2 passed eleven targeted integration tests, seven targeted API tests, the DatabaseSetup build, and the frontend build, feature lint and module registration test. Both EF snapshots are current. The generated idempotent SQL was inspected.

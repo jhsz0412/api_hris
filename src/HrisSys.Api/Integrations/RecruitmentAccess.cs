@@ -11,10 +11,13 @@ internal sealed class RecruitmentAccess(CurrentAccess current, CompanyAccess sco
     {
         if (current.SessionId is null || current.MustChangePassword || scope.CompanyId is not Guid companyId ||
             !(write ? scope.CanWriteCompany(companyId) : scope.CanReadCompany(companyId)) ||
-            !current.Grants.Any(grant => grant.CompanyId == companyId && grant.Permission == permission &&
-                grant.ScopeType == ScopeType.Organization))
+            !HasCompanyPermission(companyId, permission))
             throw new UnauthorizedAccessException();
         if (scope.ReadCompanyIds.Count != 1) throw new ArgumentException("Select one company for Recruitment.");
         return new RecruitmentActor(companyId, current.Id, current.EmployeeByCompany.TryGetValue(companyId, out var employeeId) ? employeeId : null);
     }
+
+    public bool HasCompanyPermission(Guid companyId, string permission) =>
+        current.Grants.Any(grant => grant.CompanyId == companyId && grant.Permission == permission &&
+            (grant.ScopeType == ScopeType.Organization || permission == RecruitmentPermissions.ManpowerOwn && grant.ScopeType == ScopeType.Own));
 }

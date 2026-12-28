@@ -130,6 +130,15 @@ namespace Approvals.Infrastructure.Persistence.Migrations
                             IsEnabled = true,
                             Name = "Notice of Decision",
                             OwningModule = "EmployeeRelations"
+                        },
+                        new
+                        {
+                            Id = new Guid("a6300077-3285-49aa-a524-1d7c34273209"),
+                            Code = "MANPOWER_REQUEST",
+                            IsConsumerAvailable = false,
+                            IsEnabled = true,
+                            Name = "Manpower Request",
+                            OwningModule = "Recruitment"
                         });
                 });
 

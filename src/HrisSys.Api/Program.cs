@@ -65,6 +65,9 @@ if (organizationEnabled)
     services.AddEmployeeRelationsInfrastructure(config);
     services.AddRecruitmentInfrastructure(config);
     services.AddScoped<IRecruitmentAccess, RecruitmentAccess>();
+    services.AddScoped<IManpowerDirectory, ManpowerDirectory>();
+    services.AddScoped<IManpowerFileStorage, ManpowerFileStorage>();
+    services.AddScoped<IManpowerRecoveryCompany, ManpowerRecoveryCompany>();
     services.AddScoped<IEmployeeRelationsAccess, EmployeeRelationsAccess>();
     services.AddScoped<IDisciplinaryActionPersonnelExecutor, DisciplinaryActionPersonnelExecutor>();
     services.AddScoped<IContractBackgroundCompany, PersonnelContractBackgroundCompany>();

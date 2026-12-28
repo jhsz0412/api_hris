@@ -11,6 +11,10 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
 {
     public DbSet<RecruitmentReference> References => Set<RecruitmentReference>();
     public DbSet<RecruitmentPipeline> Pipelines => Set<RecruitmentPipeline>();
+    public DbSet<ManpowerRequest> ManpowerRequests => Set<ManpowerRequest>();
+    public DbSet<ManpowerHistory> ManpowerHistories => Set<ManpowerHistory>();
+    public DbSet<ManpowerAttachment> ManpowerAttachments => Set<ManpowerAttachment>();
+    public DbSet<ManpowerOutcomeReceipt> ManpowerReceipts => Set<ManpowerOutcomeReceipt>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -45,6 +49,54 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
             stage.HasOne<RecruitmentReference>().WithMany().HasForeignKey(x => new { x.CompanyId, Id = x.StageId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
+        builder.Entity<ManpowerRequest>(request =>
+        {
+            request.ToTable("ManpowerRequests", table =>
+            {
+                table.HasCheckConstraint("CK_ManpowerRequests_Headcount", "[RequestedHeadcount] BETWEEN 1 AND 1000 AND ([ApprovedHeadcount] IS NULL OR [ApprovedHeadcount] BETWEEN 1 AND [RequestedHeadcount])");
+                table.HasCheckConstraint("CK_ManpowerRequests_Approval", "([Status] = 4 AND [ApprovedHeadcount] IS NOT NULL AND [ApprovalRequestId] IS NOT NULL) OR ([Status] <> 4 AND [ApprovedHeadcount] IS NULL)");
+                table.HasCheckConstraint("CK_ManpowerRequests_Compensation", "([CompensationMin] IS NULL AND [CompensationMax] IS NULL AND [Currency] IS NULL) OR ([CompensationMin] IS NOT NULL AND [CompensationMax] IS NOT NULL AND [Currency] IS NOT NULL AND [CompensationMin] >= 0 AND [CompensationMax] >= [CompensationMin])");
+            });
+            request.HasKey(x => x.Id);
+            request.HasAlternateKey(x => new { x.CompanyId, x.Id });
+            request.HasIndex(x => new { x.CompanyId, x.Number }).IsUnique();
+            request.HasIndex(x => new { x.CompanyId, x.SubmissionKey }).IsUnique().HasFilter("[SubmissionKey] IS NOT NULL");
+            request.HasIndex(x => new { x.CompanyId, x.CreatedAtUtc });
+            request.HasIndex(x => new { x.CompanyId, x.RequesterEmployeeId, x.CreatedAtUtc });
+            request.HasIndex(x => x.NextAttemptUtc).HasFilter("[NextAttemptUtc] IS NOT NULL");
+            request.Property(x => x.Number).HasMaxLength(30).IsUnicode(false);
+            request.Property(x => x.Currency).HasMaxLength(3).IsUnicode(false);
+            request.Property(x => x.Justification).HasMaxLength(3000);
+            request.Property(x => x.ClosureReason).HasMaxLength(500);
+            request.Property(x => x.CompensationMin).HasPrecision(18, 2);
+            request.Property(x => x.CompensationMax).HasPrecision(18, 2);
+            request.Property(x => x.RowVersion).IsRowVersion();
+        });
+        builder.Entity<ManpowerHistory>(history =>
+        {
+            history.ToTable("ManpowerHistory");
+            history.Property(x => x.Action).HasMaxLength(80);
+            history.Property(x => x.Note).HasMaxLength(500);
+            history.HasIndex(x => new { x.CompanyId, x.RequestId, x.OccurredAtUtc });
+            history.HasOne<ManpowerRequest>().WithMany().HasForeignKey(x => new { x.CompanyId, Id = x.RequestId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<ManpowerAttachment>(attachment =>
+        {
+            attachment.ToTable("ManpowerAttachments");
+            attachment.Property(x => x.StorageKey).HasMaxLength(300);
+            attachment.Property(x => x.FileName).HasMaxLength(260);
+            attachment.Property(x => x.ContentType).HasMaxLength(150);
+            attachment.HasOne<ManpowerRequest>().WithMany().HasForeignKey(x => new { x.CompanyId, Id = x.RequestId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<ManpowerOutcomeReceipt>(receipt =>
+        {
+            receipt.ToTable("ManpowerApprovalReceipts");
+            receipt.HasKey(x => new { x.CompanyId, x.EventId });
+            receipt.HasOne<ManpowerRequest>().WithMany().HasForeignKey(x => new { x.CompanyId, Id = x.RequestId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
     }
 
     private static void ConfigureSetting<T>(EntityTypeBuilder<T> builder) where T : RecruitmentSetting
@@ -54,5 +106,13 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
         builder.Property(x => x.Name).HasMaxLength(100);
         builder.Property(x => x.Description).HasMaxLength(500);
         builder.Property(x => x.RowVersion).IsRowVersion();
+    }
+
+    public override Task<int> SaveChangesAsync(CancellationToken ct = default)
+    {
+        if (ChangeTracker.Entries().Any(x => (x.Entity is ManpowerHistory or ManpowerOutcomeReceipt or AuditEntry) &&
+            x.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Recruitment history and approval receipts are append only.");
+        return base.SaveChangesAsync(ct);
     }
 }

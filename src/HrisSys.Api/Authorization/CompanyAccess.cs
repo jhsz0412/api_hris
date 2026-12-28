@@ -111,8 +111,9 @@ public sealed class CompanyAccess(CurrentAccess current) : ICompanyContext
         if (current.GroupWrite) current.Grants = [.. current.Grants, .. selected.Select(company => new Grant(CompanySecurity.GroupWrite, ScopeType.Organization, null) { CompanyId = company })];
         // Only explicit group oversight expands into the known system read/write permission sets.
         var oversight = AdministrationService.InitialPermissions.Where(code =>
-            current.GroupRead && (code.EndsWith(".read", StringComparison.Ordinal) || code == "employees.private") ||
-            current.GroupWrite && code.EndsWith(".manage", StringComparison.Ordinal));
+            !code.StartsWith("recruitment.compensation.", StringComparison.Ordinal) &&
+            (current.GroupRead && (code.EndsWith(".read", StringComparison.Ordinal) || code == "employees.private") ||
+             current.GroupWrite && code.EndsWith(".manage", StringComparison.Ordinal)));
         current.Grants = [.. current.Grants, .. selected.SelectMany(company => oversight.Select(code => new Grant(code, ScopeType.Organization, null)
             { CompanyId = company }))];
         current.Roles = selected.Length > 0

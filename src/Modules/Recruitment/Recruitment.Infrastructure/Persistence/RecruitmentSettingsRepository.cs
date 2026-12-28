@@ -1,12 +1,10 @@
-using System.Data;
-using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Recruitment.Application;
 using Recruitment.Domain;
 
 namespace Recruitment.Infrastructure.Persistence;
 
-internal sealed class RecruitmentSettingsRepository(RecruitmentDbContext db) : IRecruitmentSettingsRepository
+internal sealed class RecruitmentSettingsRepository(RecruitmentDbContext db, RecruitmentWriteTransaction transaction) : IRecruitmentSettingsRepository
 {
     public Task<RecruitmentReference[]> ListReferencesAsync(Guid companyId, ReferenceKind kind, CancellationToken ct) =>
         db.References.AsNoTracking().Where(x => x.CompanyId == companyId && x.Kind == kind)
@@ -31,20 +29,5 @@ internal sealed class RecruitmentSettingsRepository(RecruitmentDbContext db) : I
     public void Add(RecruitmentReference reference) => db.References.Add(reference);
     public void Add(RecruitmentPipeline pipeline) => db.Pipelines.Add(pipeline);
 
-    public async Task<T> WriteAsync<T>(Func<Task<T>> action, CancellationToken ct)
-    {
-        // Keep validation of active stage references and stage deactivation consistent across concurrent writers.
-        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
-        try
-        {
-            var result = await action();
-            await db.SaveChangesAsync(ct);
-            await transaction.CommitAsync(ct);
-            return result;
-        }
-        catch (Exception error) when (error is SqlException { Number: 1205 } or DbUpdateException { InnerException: SqlException { Number: 1205 } })
-        {
-            throw new InvalidOperationException("Recruitment settings changed concurrently. Reload and try again.", error);
-        }
-    }
+    public Task<T> WriteAsync<T>(Func<Task<T>> action, CancellationToken ct) => transaction.RunAsync(action, ct);
 }

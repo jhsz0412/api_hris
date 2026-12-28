@@ -46,6 +46,8 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
          "employee-relations.actions.read", "employee-relations.actions.manage", "employee-relations.actions.execute",
          "employee-relations.overview.read", "employee-relations.history.read",
          "recruitment.settings.read", "recruitment.settings.manage",
+         "recruitment.manpower.own", "recruitment.manpower.read", "recruitment.manpower.manage",
+         "recruitment.compensation.read", "recruitment.compensation.manage",
          "employment.read", "employment.manage", "companies.read", "companies.manage",
          "navigation.menus.read", "navigation.menus.manage", "navigation.sections.manage",
          "navigation.preview.read", "navigation.audit.read", "identity.group.read", "identity.group.write"];

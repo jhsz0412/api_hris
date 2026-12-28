@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
     <ProjectReference Include="../Recruitment.Domain/Recruitment.Domain.csproj" />
+    <ProjectReference Include="../../Approvals/Approvals.Application/Approvals.Application.csproj" />
   </ItemGroup>
 </Project>

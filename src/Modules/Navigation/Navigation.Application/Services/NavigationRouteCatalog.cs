@@ -40,6 +40,8 @@ public static class NavigationRouteCatalog
         "/personnel/movement-types",
         "/employee-relations/reference-data",
         "/recruitment/settings",
+        "/recruitment/manpower",
+        "/recruitment/my-manpower",
         "/employee-relations/code-of-conduct",
         "/employee-relations/incidents",
         "/employee-relations/cases",

@@ -6,6 +6,11 @@ public static class RecruitmentPermissions
 {
     public const string SettingsRead = "recruitment.settings.read";
     public const string SettingsManage = "recruitment.settings.manage";
+    public const string ManpowerOwn = "recruitment.manpower.own";
+    public const string ManpowerRead = "recruitment.manpower.read";
+    public const string ManpowerManage = "recruitment.manpower.manage";
+    public const string CompensationRead = "recruitment.compensation.read";
+    public const string CompensationManage = "recruitment.compensation.manage";
 }
 
 public record RecruitmentActor(Guid CompanyId, Guid UserId, Guid? EmployeeId);
@@ -13,6 +18,7 @@ public record RecruitmentActor(Guid CompanyId, Guid UserId, Guid? EmployeeId);
 public interface IRecruitmentAccess
 {
     RecruitmentActor RequireCompany(string permission, bool write);
+    bool HasCompanyPermission(Guid companyId, string permission) => false;
 }
 
 public record ReferenceInput(string? Code, string? Name, string? Description, bool IsActive, int SortOrder, byte[]? RowVersion);

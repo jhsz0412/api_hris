@@ -52,6 +52,8 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid EmployeeRelationsOverviewId = new("9f1a0a10-0231-4a01-8a01-000000000231");
     public static readonly Guid EmployeeRelationsCaseHistoryId = new("9f1a0a10-0232-4a01-8a01-000000000232");
     public static readonly Guid RecruitmentSettingsId = new("9f1a0a10-0233-4a01-8a01-000000000233");
+    public static readonly Guid RecruitmentManpowerId = new("9f1a0a10-0234-4a01-8a01-000000000234");
+    public static readonly Guid RecruitmentMyManpowerId = new("9f1a0a10-0235-4a01-8a01-000000000235");
     public static readonly Guid OrganizationGroupId = new("9f1a0a10-0301-4a01-8a01-000000000301");
     public static readonly Guid ApprovalManagementGroupId = new("9f1a0a10-0302-4a01-8a01-000000000302");
     public static readonly Guid LeaveManagementGroupId = new("9f1a0a10-0303-4a01-8a01-000000000303");
@@ -203,6 +205,14 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Configure recruitment reference values and pipelines.", workspace.Id, recruitmentGroup.Id,
             "Settings", "/recruitment/settings", null, MenuType.InternalLink, 100, true, true, true, false, false,
             ["recruitment.settings.read"]);
+        EnsureItem(RecruitmentManpowerId, "recruitment.manpower", "Manage Manpower Requests",
+            "Review and manage company manpower requests.", workspace.Id, recruitmentGroup.Id,
+            "FileText", "/recruitment/manpower", null, MenuType.InternalLink, 10, true, true, true, false, false,
+            ["recruitment.manpower.read"]);
+        EnsureItem(RecruitmentMyManpowerId, "recruitment.manpower.own", "My Manpower Requests",
+            "Submit and track your manpower requests.", workspace.Id, recruitmentGroup.Id,
+            "FileText", "/recruitment/my-manpower", null, MenuType.InternalLink, 11, true, true, true, false, false,
+            ["recruitment.manpower.own"]);
         EnsureItem(EmployeeRelationsReferenceDataId, "employee-relations.references", "Reference Data",
             "Configure Employee Relations incident, violation, severity, action and closure reference values.",
             workspace.Id, employeeRelationsGroup.Id, "Tags", "/employee-relations/reference-data", null,

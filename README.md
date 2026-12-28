@@ -8,6 +8,8 @@ See [Recruitment Management](docs/RECRUITMENT_MANAGEMENT.md) for the ATS impleme
 
 DatabaseSetup initializes the Recruitment schema and adds missing company reference values and the standard pipeline. It also registers the Recruitment Settings menu and grants the system administrator the registered settings permissions.
 
+Manpower requests use the company’s active department and position assignments, employment types, and authorized headcount. Configure and activate a **Manpower Request** workflow in centralized Approvals before enabling submissions for employees.
+
 [First-time setup](#first-time-setup) · [Configuration](#configuration) · [Verification](#verification) · [Deployment](#deployment) · [Architecture](#architecture) · [API reference](#api-reference) · [Troubleshooting](#troubleshooting)
 
 ## Run an initialized checkout

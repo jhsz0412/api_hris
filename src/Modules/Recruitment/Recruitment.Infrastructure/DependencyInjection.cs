@@ -1,3 +1,4 @@
+using Approvals.Application;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,8 +12,17 @@ public static class DependencyInjection
     public static IServiceCollection AddRecruitmentInfrastructure(this IServiceCollection services, IConfiguration config)
     {
         services.AddDbContext<RecruitmentDbContext>(options => options.UseSqlServer(config.GetConnectionString("HrisSys")));
+        services.AddScoped<RecruitmentWriteTransaction>();
         services.AddScoped<IRecruitmentSettingsRepository, RecruitmentSettingsRepository>();
         services.AddScoped<RecruitmentSettingsService>();
+        services.AddScoped<IManpowerRepository, ManpowerRepository>();
+        services.AddScoped<ManpowerService>();
+        services.AddScoped<ManpowerApprovalAttempt>();
+        services.AddScoped<ManpowerApprovalProcessor>();
+        services.AddScoped<IApprovalSubmissionSource, ManpowerApprovalSource>();
+        services.AddScoped<IApprovalOutcomeHandler, ManpowerApprovalOutcomeHandler>();
+        services.AddSingleton<IApprovalConsumerRegistration, ManpowerApprovalRegistration>();
+        services.AddHostedService<ManpowerRecoveryWorker>();
         return services;
     }
 }

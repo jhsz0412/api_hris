@@ -68,7 +68,7 @@ public sealed class ApprovalPersistenceTests
             }
             await db.Database.MigrateAsync();
             var types = await db.ApplicationTypes.ToListAsync();
-            Assert.Equal(8, types.Count);
+            Assert.Equal(9, types.Count);
             Assert.All(types, type =>
             {
                 Assert.True(type.IsEnabled);
