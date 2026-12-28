@@ -26,7 +26,8 @@ Hiring must resolve an existing person and company employment before any create,
 | 3 | `54718e3` | `00f8f28` | Approved demand, vacancy allocation and posting channels |
 | 4 | `e16da07` | `93a12f4` | Candidate profiles, applications, duplicate review, consent and talent pool |
 | 5 | Commit introducing careers | `abdefa7` | Public careers, verified external applications, internal opportunities and scoped tracking |
-| 6–15 | Pending | Pending | Start with pipeline transitions and screening |
+| 6 | Pending commit | Pending commit | Pipeline transitions, screening snapshots and activity history implemented and verified |
+| 7–15 | Pending | Pending | Continue with interviews and evaluations after Phase 6 lands |
 
 ## Phase 1 — Company settings
 
@@ -83,3 +84,11 @@ The verification link is scoped to a company and posting, expires after 30 minut
 Internal users with `recruitment.opportunities.own` apply as their authenticated employment, without reentering identity data. A candidate may link up to ten verified and current Employee Files versions visible through the existing self-service permission. Links carry the employee, document and version IDs. The source record and file stay in Employee Files. Staff file discovery and pre-employment verification will use source authorization in Phase 11. The My Applications route shows only applications owned by the authenticated company employee. External users can attach an optional resume through the existing private storage and validation hook.
 
 Phase 5 passed eight targeted integration tests and five API tests, including public rate limiting and the existing Identity recovery flow. The DatabaseSetup build, frontend build, feature lint and module registration test passed. The additive `AddCareersApplications` SQL and model snapshot were verified. The tests used isolated SQL Server and a mail stub.
+
+## Phase 6 — Recruitment pipeline and screening
+
+Applications now use their captured pipeline stages for sequential, one-stage-at-a-time movement. Screening questions, criteria and stage targets are snapshotted when an application is submitted, so later vacancy edits affect only future applications. Required answers and screening-stage reviews are validated before advancing. Rejection and withdrawal require active company-specific reasons. Each transition, recruiter assignment and screening review adds append-only activity history. Company-scoped queries and assignment-scoped access protect candidate details; row versions guard writes and each bulk item receives its own result.
+
+Recruitment Pipeline provides an accessible, filterable application list, application details, screening review, reasoned closure, recruiter assignment and vacancy screening configuration. Reapplication is disabled by default and can be enabled in the vacancy screening settings; active duplicate applications remain blocked. The additive `AddPipelineScreening` migration adds application outcome and review fields, immutable activity records, vacancy screening settings, and screening-template JSON validation.
+
+Verification: API build passed; focused screening validation tests passed (3); the Recruitment SQL Server integration test applied all migrations successfully; frontend production build and targeted ESLint passed. EF generated `AddPipelineScreening`, and its idempotent SQL was generated and inspected. Company-scoped repositories and migration mappings were reviewed.

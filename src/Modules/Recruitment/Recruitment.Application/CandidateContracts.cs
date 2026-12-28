@@ -48,6 +48,7 @@ public interface ICandidateRepository
     Task<(JobApplication Application, string VacancyTitle)[]> ApplicationsAsync(Guid company, Guid candidate, CancellationToken ct);
     Task<JobApplication[]> TrackedApplicationsAsync(Guid company, Guid candidate, CancellationToken ct);
     Task<JobApplication?> ApplicationReplayAsync(Guid company, Guid key, CancellationToken ct);
+    Task<bool> HasApplicationAsync(Guid company, Guid candidate, Guid vacancy, CancellationToken ct);
     Task<bool> HasActiveApplicationAsync(Guid company, Guid candidate, Guid vacancy, CancellationToken ct);
     void Add(Candidate candidate);
     void Add(CandidateFile file);

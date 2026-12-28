@@ -60,6 +60,7 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid RecruitmentTalentPoolId = new("9f1a0a10-0239-4a01-8a01-000000000239");
     public static readonly Guid RecruitmentOpportunitiesId = new("9f1a0a10-0240-4a01-8a01-000000000240");
     public static readonly Guid RecruitmentMyApplicationsId = new("9f1a0a10-0241-4a01-8a01-000000000241");
+    public static readonly Guid RecruitmentPipelineId = new("9f1a0a10-0242-4a01-8a01-000000000242");
     public static readonly Guid OrganizationGroupId = new("9f1a0a10-0301-4a01-8a01-000000000301");
     public static readonly Guid ApprovalManagementGroupId = new("9f1a0a10-0302-4a01-8a01-000000000302");
     public static readonly Guid LeaveManagementGroupId = new("9f1a0a10-0303-4a01-8a01-000000000303");
@@ -227,6 +228,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Preview and publish vacancy postings by channel.", workspace.Id, recruitmentGroup.Id,
             "FileText", "/recruitment/postings", null, MenuType.InternalLink, 30, true, true, true, false, false,
             ["recruitment.postings.read"]);
+        EnsureItem(RecruitmentPipelineId, "recruitment.pipeline", "Recruitment Pipeline",
+            "Review candidate applications, screening and stage progress.", workspace.Id, recruitmentGroup.Id,
+            "Workflow", "/recruitment/pipeline", null, MenuType.InternalLink, 40, true, true, true, false, false,
+            ["recruitment.pipeline.read"]);
         EnsureItem(RecruitmentCandidatesId, "recruitment.candidates", "Candidates",
             "Manage candidate profiles, their applications and duplicate review.", workspace.Id, recruitmentGroup.Id,
             "Users", "/recruitment/candidates", null, MenuType.InternalLink, 50, true, true, true, false, false,

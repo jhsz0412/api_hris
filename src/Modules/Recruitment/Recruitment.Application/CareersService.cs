@@ -73,12 +73,15 @@ public sealed class CareersService(ICareersDirectory directory, ICareersPolicy p
             if (earlier is null) profile.Configure(new CandidateProfile(input.FirstName, input.LastName, verification.Email, input.Phone, null, null, null));
             JobApplication? application = null;
             // A verified inbox is a duplicate signal. It does not authorize access to an earlier application.
-            if (!await careers.ActiveEmailApplicationAsync(employer.Id, published.Vacancy.Id, verification.NormalizedEmail, ct))
+            var activeApplication = await careers.ActiveEmailApplicationAsync(employer.Id, published.Vacancy.Id, verification.NormalizedEmail, ct);
+            var reapplicationBlocked = !await registration.AllowsReapplicationAsync(employer.Id, published.Vacancy.Id, ct) &&
+                await careers.HasEmailApplicationAsync(employer.Id, published.Vacancy.Id, verification.NormalizedEmail, ct);
+            if (!activeApplication && !reapplicationBlocked)
             {
                 if (earlier is null) candidates.Add(profile);
                 profile.SetConsent(true, profile.TalentPoolConsent);
                 RecordConsent(profile, Guid.Empty, policy.Version, "Verified external applicant", now);
-                application = await registration.CreateAsync(profile, published.Vacancy, published.Posting, input.SubmissionKey, Today(employer), now, ct);
+                application = await registration.CreateAsync(profile, published.Vacancy, published.Posting, input.SubmissionKey, Guid.Empty, Today(employer), now, ct);
                 candidates.Add(application);
             }
             var reference = $"REC-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..12].ToUpperInvariant()}";
@@ -202,9 +205,12 @@ public sealed class CareersService(ICareersDirectory directory, ICareersPolicy p
             }
             if (await candidates.HasActiveApplicationAsync(employer.Id, candidate.Id, published.Vacancy.Id, ct))
                 throw new InvalidOperationException("You already have an active application to this vacancy.");
+            if (!await registration.AllowsReapplicationAsync(employer.Id, published.Vacancy.Id, ct) &&
+                await candidates.HasApplicationAsync(employer.Id, candidate.Id, published.Vacancy.Id, ct))
+                throw new InvalidOperationException("Reapplication to this vacancy is not enabled.");
             candidate.SetConsent(true, candidate.TalentPoolConsent);
             RecordConsent(candidate, actor.UserId, policy.Version, "Authenticated internal applicant", now);
-            var application = await registration.CreateAsync(candidate, published.Vacancy, published.Posting, input.SubmissionKey, Today(employer), now, ct);
+            var application = await registration.CreateAsync(candidate, published.Vacancy, published.Posting, input.SubmissionKey, actor.UserId, Today(employer), now, ct);
             candidates.Add(application);
             foreach (var document in chosen) careers.Add(new EmployeeApplicationDocument(employer.Id, application.Id, employee, document.Id, document.VersionId, now));
             return Describe(application, published.Vacancy.Title);

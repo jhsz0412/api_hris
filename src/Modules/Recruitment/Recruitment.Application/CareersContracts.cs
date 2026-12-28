@@ -52,6 +52,7 @@ public interface ICareersRepository
     Task<JobApplication?> ApplicationAsync(Guid company, Guid id, CancellationToken ct);
     Task<Candidate?> InternalCandidateAsync(Guid company, Guid employee, CancellationToken ct);
     Task<bool> ActiveEmailApplicationAsync(Guid company, Guid vacancy, string normalizedEmail, CancellationToken ct);
+    Task<bool> HasEmailApplicationAsync(Guid company, Guid vacancy, string normalizedEmail, CancellationToken ct);
     Task<(JobApplication Application, string VacancyTitle)[]> EmployeeApplicationsAsync(Guid company, Guid employee, CancellationToken ct);
     void Add(CareerVerification verification);
     void Add(CareerAccessGrant access);

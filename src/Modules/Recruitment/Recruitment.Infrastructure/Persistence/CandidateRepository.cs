@@ -77,6 +77,10 @@ internal sealed class CandidateRepository(RecruitmentDbContext db, RecruitmentWr
     public Task<bool> HasActiveApplicationAsync(Guid company, Guid candidate, Guid vacancy, CancellationToken ct) =>
         db.JobApplications.AnyAsync(x => x.CompanyId == company && x.CandidateId == candidate && x.VacancyId == vacancy && x.IsActive, ct);
 
+    public Task<bool> HasApplicationAsync(Guid company, Guid candidate, Guid vacancy, CancellationToken ct) =>
+        db.JobApplications.AnyAsync(x => x.CompanyId == company && x.VacancyId == vacancy &&
+            (x.CandidateId == candidate || x.OriginalCandidateId == candidate), ct);
+
     public void Add(Candidate candidate) => db.Candidates.Add(candidate);
     public void Add(CandidateFile file) => db.CandidateFiles.Add(file);
     public void Add(CandidateNote note) => db.CandidateNotes.Add(note);

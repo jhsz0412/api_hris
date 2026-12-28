@@ -19,5 +19,10 @@ internal sealed class RecruitmentAccess(CurrentAccess current, CompanyAccess sco
 
     public bool HasCompanyPermission(Guid companyId, string permission) =>
         current.Grants.Any(grant => grant.CompanyId == companyId && grant.Permission == permission &&
-            (grant.ScopeType == ScopeType.Organization || permission is RecruitmentPermissions.ManpowerOwn or CareersService.InternalPermission && grant.ScopeType == ScopeType.Own));
+            (grant.ScopeType == ScopeType.Organization ||
+             permission is RecruitmentPermissions.ManpowerOwn or CareersService.InternalPermission or RecruitmentPermissions.PipelineRead or RecruitmentPermissions.PipelineManage &&
+             grant.ScopeType == ScopeType.Own));
+
+    public bool HasCompanyWidePermission(Guid companyId, string permission) =>
+        current.Grants.Any(grant => grant.CompanyId == companyId && grant.Permission == permission && grant.ScopeType == ScopeType.Organization);
 }

@@ -21,6 +21,8 @@ public static class RecruitmentPermissions
     public const string CandidatePrivacy = "recruitment.candidates.privacy";
     public const string CandidateNotesRead = "recruitment.candidate-notes.read";
     public const string CandidateNotesManage = "recruitment.candidate-notes.manage";
+    public const string PipelineRead = "recruitment.pipeline.read";
+    public const string PipelineManage = "recruitment.pipeline.manage";
 }
 
 public record RecruitmentActor(Guid CompanyId, Guid UserId, Guid? EmployeeId);
@@ -29,6 +31,7 @@ public interface IRecruitmentAccess
 {
     RecruitmentActor RequireCompany(string permission, bool write);
     bool HasCompanyPermission(Guid companyId, string permission) => false;
+    bool HasCompanyWidePermission(Guid companyId, string permission) => HasCompanyPermission(companyId, permission);
 }
 
 public record ReferenceInput(string? Code, string? Name, string? Description, bool IsActive, int SortOrder, byte[]? RowVersion);

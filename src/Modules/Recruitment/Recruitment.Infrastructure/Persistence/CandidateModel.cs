@@ -71,7 +71,7 @@ internal static class CandidateModel
         });
         model.Entity<JobApplication>(application =>
         {
-            application.ToTable("JobApplications", table => table.HasCheckConstraint("CK_JobApplications_Pipeline", "[PipelineRevision] > 0 AND ISJSON([PipelineSnapshotJson]) = 1"));
+            application.ToTable("JobApplications", table => table.HasCheckConstraint("CK_JobApplications_Pipeline", "[PipelineRevision] > 0 AND ISJSON([PipelineSnapshotJson]) = 1 AND ([ScreeningJson] IS NULL OR ISJSON([ScreeningJson]) = 1) AND ([ScreeningTemplateJson] IS NULL OR ISJSON([ScreeningTemplateJson]) = 1)"));
             application.HasAlternateKey(x => new { x.CompanyId, x.Id });
             application.HasIndex(x => new { x.CompanyId, x.SubmissionKey }).IsUnique();
             application.HasIndex(x => new { x.CompanyId, x.Number }).IsUnique();

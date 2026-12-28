@@ -221,7 +221,10 @@ public sealed class CandidateService(IRecruitmentAccess access, ICandidateReposi
             }
             if (await repository.HasActiveApplicationAsync(actor.CompanyId, id, vacancy.Id, ct))
                 throw new InvalidOperationException("This candidate already has an active application to the vacancy.");
-            var item = await registration.CreateAsync(candidate, vacancy, null, input.SubmissionKey, today, Now, ct);
+            if (!await registration.AllowsReapplicationAsync(actor.CompanyId, vacancy.Id, ct) &&
+                await repository.HasApplicationAsync(actor.CompanyId, candidate.Id, vacancy.Id, ct))
+                throw new InvalidOperationException("Reapplication to this vacancy is not enabled.");
+            var item = await registration.CreateAsync(candidate, vacancy, null, input.SubmissionKey, actor.UserId, today, Now, ct);
             repository.Add(item);
             Record(actor, candidate, "Application registered");
             return Describe(item, vacancy.Title);

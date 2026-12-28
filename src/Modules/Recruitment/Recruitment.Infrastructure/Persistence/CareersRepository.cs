@@ -66,6 +66,14 @@ internal sealed class CareersRepository(RecruitmentDbContext db, RecruitmentWrit
              (original.NormalizedEmail == normalizedEmail || current.NormalizedEmail == normalizedEmail)
          select application.Id).AnyAsync(ct);
 
+    public Task<bool> HasEmailApplicationAsync(Guid company, Guid vacancy, string normalizedEmail, CancellationToken ct) =>
+        (from application in db.JobApplications
+         join original in db.Candidates on new { application.CompanyId, Id = application.OriginalCandidateId } equals new { original.CompanyId, original.Id }
+         join current in db.Candidates on new { application.CompanyId, Id = application.CandidateId } equals new { current.CompanyId, current.Id }
+         where application.CompanyId == company && application.VacancyId == vacancy &&
+             (original.NormalizedEmail == normalizedEmail || current.NormalizedEmail == normalizedEmail)
+         select application.Id).AnyAsync(ct);
+
     public async Task<(JobApplication Application, string VacancyTitle)[]> EmployeeApplicationsAsync(Guid company, Guid employee, CancellationToken ct)
     {
         var list = await (from application in db.JobApplications.AsNoTracking()
