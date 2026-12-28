@@ -120,6 +120,145 @@ namespace EmployeeRelations.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EmployeeRelations.Domain.ConductPolicy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("CurrentVersion")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("NormalizedCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "NormalizedCode")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "Status", "EffectiveFrom");
+
+                    b.ToTable("ConductPolicies", "EmployeeRelations", t =>
+                        {
+                            t.HasCheckConstraint("CK_ConductPolicies_Code", "LEN([Code]) > 0 AND LEN([Name]) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("EmployeeRelations.Domain.ConductPolicyVersion", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("PolicyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("PolicyText")
+                        .IsRequired()
+                        .HasMaxLength(20000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime?>("PublishedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "PolicyId", "Version")
+                        .IsUnique();
+
+                    b.ToTable("ConductPolicyVersions", "EmployeeRelations", t =>
+                        {
+                            t.HasCheckConstraint("CK_ConductPolicyVersions_Title", "LEN([Title]) > 0");
+                        });
+                });
+
             modelBuilder.Entity("EmployeeRelations.Domain.DisciplinaryActionType", b =>
                 {
                     b.Property<Guid>("Id")
@@ -244,6 +383,91 @@ namespace EmployeeRelations.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("EmployeeRelations.Domain.PolicyOffense", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateOnly>("EffectiveFrom")
+                        .HasColumnType("date");
+
+                    b.Property<DateOnly?>("EffectiveTo")
+                        .HasColumnType("date");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("NormalizedCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid?>("PolicyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("PolicyVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("RecommendedSanctionTypeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid?>("SeverityLevelId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ViolationCategoryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "NormalizedCode")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "ViolationCategoryId", "IsActive", "EffectiveFrom");
+
+                    b.ToTable("PolicyOffenses", "EmployeeRelations", t =>
+                        {
+                            t.HasCheckConstraint("CK_PolicyOffenses_Code", "LEN([Code]) > 0 AND LEN([Name]) > 0");
+
+                            t.HasCheckConstraint("CK_PolicyOffenses_Dates", "[EffectiveTo] IS NULL OR [EffectiveTo] >= [EffectiveFrom]");
+                        });
+                });
+
             modelBuilder.Entity("EmployeeRelations.Domain.SeverityLevel", b =>
                 {
                     b.Property<Guid>("Id")
@@ -303,6 +527,71 @@ namespace EmployeeRelations.Infrastructure.Migrations
                     b.ToTable("SeverityLevels", "EmployeeRelations", t =>
                         {
                             t.HasCheckConstraint("CK_SeverityLevels_Code", "LEN([Code]) > 0 AND LEN([Name]) > 0");
+                        });
+                });
+
+            modelBuilder.Entity("EmployeeRelations.Domain.ViolationCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("NormalizedCode")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid?>("SeverityLevelId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "IsActive");
+
+                    b.HasIndex("CompanyId", "NormalizedCode")
+                        .IsUnique();
+
+                    b.ToTable("ViolationCategories", "EmployeeRelations", t =>
+                        {
+                            t.HasCheckConstraint("CK_ViolationCategories_Code", "LEN([Code]) > 0 AND LEN([Name]) > 0");
                         });
                 });
 
@@ -391,6 +680,25 @@ namespace EmployeeRelations.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("EmployeeRelations.Domain.ConductPolicy", b =>
+                {
+                    b.HasOne("EmployeeRelations.Infrastructure.Persistence.EmployeeRelationsCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EmployeeRelations.Domain.ConductPolicyVersion", b =>
+                {
+                    b.HasOne("EmployeeRelations.Domain.ConductPolicy", null)
+                        .WithMany("Versions")
+                        .HasForeignKey("CompanyId", "PolicyId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("EmployeeRelations.Domain.DisciplinaryActionType", b =>
                 {
                     b.HasOne("EmployeeRelations.Infrastructure.Persistence.EmployeeRelationsCompanyReference", null)
@@ -409,7 +717,32 @@ namespace EmployeeRelations.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("EmployeeRelations.Domain.PolicyOffense", b =>
+                {
+                    b.HasOne("EmployeeRelations.Infrastructure.Persistence.EmployeeRelationsCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+
+                    b.HasOne("EmployeeRelations.Domain.ViolationCategory", null)
+                        .WithMany("Offenses")
+                        .HasForeignKey("CompanyId", "ViolationCategoryId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("EmployeeRelations.Domain.SeverityLevel", b =>
+                {
+                    b.HasOne("EmployeeRelations.Infrastructure.Persistence.EmployeeRelationsCompanyReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("EmployeeRelations.Domain.ViolationCategory", b =>
                 {
                     b.HasOne("EmployeeRelations.Infrastructure.Persistence.EmployeeRelationsCompanyReference", null)
                         .WithMany()
@@ -425,6 +758,16 @@ namespace EmployeeRelations.Infrastructure.Migrations
                         .HasForeignKey("CompanyId")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("EmployeeRelations.Domain.ConductPolicy", b =>
+                {
+                    b.Navigation("Versions");
+                });
+
+            modelBuilder.Entity("EmployeeRelations.Domain.ViolationCategory", b =>
+                {
+                    b.Navigation("Offenses");
                 });
 #pragma warning restore 612, 618
         }

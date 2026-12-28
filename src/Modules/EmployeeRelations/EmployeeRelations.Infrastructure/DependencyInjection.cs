@@ -16,6 +16,8 @@ public static class DependencyInjection
         services.AddScoped<IEmployeeRelationsReferenceRepository, EmployeeRelationsReferenceRepository>();
         services.AddScoped<EmployeeRelationsReferenceService>();
         services.AddScoped<EmployeeRelationsReferenceSeeder>();
+        services.AddScoped<ICodeOfConductRepository, CodeOfConductRepository>();
+        services.AddScoped<CodeOfConductService>();
         return services;
     }
 }

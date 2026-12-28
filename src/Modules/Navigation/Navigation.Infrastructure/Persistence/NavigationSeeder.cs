@@ -41,6 +41,7 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid PersonnelOverviewId = new("9f1a0a10-0220-4a01-8a01-000000000220");
     public static readonly Guid EmploymentHistoryId = new("9f1a0a10-0221-4a01-8a01-000000000221");
     public static readonly Guid EmployeeRelationsReferenceDataId = new("9f1a0a10-0222-4a01-8a01-000000000222");
+    public static readonly Guid EmployeeRelationsCodeOfConductId = new("9f1a0a10-0223-4a01-8a01-000000000223");
     public static readonly Guid OrganizationGroupId = new("9f1a0a10-0301-4a01-8a01-000000000301");
     public static readonly Guid ApprovalManagementGroupId = new("9f1a0a10-0302-4a01-8a01-000000000302");
     public static readonly Guid LeaveManagementGroupId = new("9f1a0a10-0303-4a01-8a01-000000000303");
@@ -189,6 +190,11 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             workspace.Id, employeeRelationsGroup.Id, "Tags", "/employee-relations/reference-data", null,
             MenuType.InternalLink, 1, true, true, true, false, false,
             ["employee-relations.references.read"]);
+        EnsureItem(EmployeeRelationsCodeOfConductId, "employee-relations.policies", "Code of Conduct",
+            "Manage policy versions, violation categories and policy offenses.",
+            workspace.Id, employeeRelationsGroup.Id, "BookOpen", "/employee-relations/code-of-conduct", null,
+            MenuType.InternalLink, 5, true, true, true, false, false,
+            ["employee-relations.policies.read"]);
 
         var approvalManagementGroup = EnsureItem(ApprovalManagementGroupId, "approvals", "Approval Management",
             "Approval inbox and workflow configuration.", workspace.Id, null, "ListTree", null, null,

@@ -33,6 +33,19 @@ Create/update body: `{ code, name, description, isActive, rowVersion }`. `rowVer
 
 `20261228110210_InitialEmployeeRelations` is additive and creates the `EmployeeRelations` schema plus five reference tables and audit log storage. It does not apply live changes or modify existing module tables.
 
+`AddCodeOfConduct` is additive and adds policy, policy-version, violation-category, and policy-offense tables to the same `EmployeeRelations` schema.
+
+## Phase 2 — Code of Conduct
+
+Phase 2 adds `ConductPolicy`, `ConductPolicyVersion`, `ViolationCategory`, and `PolicyOffense`.
+
+- Draft policies retain an editable current version; publishing freezes the version and changes policy status to Published.
+- Published policy versions are preserved as history and cannot be treated as mutable current drafts.
+- Inactivating a policy is a status transition; it does not delete issued or historical policy references.
+- Violation categories and offenses support company scope, active status, inclusive effective dates, severity, optional policy/version linkage and recommended sanction references.
+- Recommended sanctions are advisory data only and never automatically determine disciplinary outcomes.
+- UI: `/employee-relations/code-of-conduct`.
+
 ## Verification
 
 - Backend build: `dotnet build HrisSys.slnx -c Release --no-restore`

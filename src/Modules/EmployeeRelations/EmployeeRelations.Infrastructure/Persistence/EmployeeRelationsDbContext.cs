@@ -19,10 +19,38 @@ public sealed class EmployeeRelationsDbContext(
     public DbSet<SeverityLevel> SeverityLevels => Set<SeverityLevel>();
     public DbSet<DisciplinaryActionType> DisciplinaryActionTypes => Set<DisciplinaryActionType>();
     public DbSet<CaseClosureReason> CaseClosureReasons => Set<CaseClosureReason>();
+    public DbSet<ConductPolicy> ConductPolicies => Set<ConductPolicy>();
+    public DbSet<ConductPolicyVersion> ConductPolicyVersions => Set<ConductPolicyVersion>();
+    public DbSet<ViolationCategory> ViolationCategories => Set<ViolationCategory>();
+    public DbSet<PolicyOffense> PolicyOffenses => Set<PolicyOffense>();
 
     public override async Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
         ChangeTracker.DetectChanges();
+        foreach (var entry in ChangeTracker.Entries<ConductPolicy>().Where(x => x.State is EntityState.Added or EntityState.Modified))
+        {
+            if (entry.State == EntityState.Modified && entry.Property(x => x.CompanyId).IsModified)
+                throw new InvalidOperationException("Company ownership is immutable.");
+            entry.Entity.Validate();
+        }
+        foreach (var entry in ChangeTracker.Entries<ConductPolicyVersion>().Where(x => x.State is EntityState.Added or EntityState.Modified))
+        {
+            if (entry.State == EntityState.Modified && entry.Property(x => x.CompanyId).IsModified)
+                throw new InvalidOperationException("Company ownership is immutable.");
+            entry.Entity.Validate();
+        }
+        foreach (var entry in ChangeTracker.Entries<ViolationCategory>().Where(x => x.State is EntityState.Added or EntityState.Modified))
+        {
+            if (entry.State == EntityState.Modified && entry.Property(x => x.CompanyId).IsModified)
+                throw new InvalidOperationException("Company ownership is immutable.");
+            entry.Entity.Validate();
+        }
+        foreach (var entry in ChangeTracker.Entries<PolicyOffense>().Where(x => x.State is EntityState.Added or EntityState.Modified))
+        {
+            if (entry.State == EntityState.Modified && entry.Property(x => x.CompanyId).IsModified)
+                throw new InvalidOperationException("Company ownership is immutable.");
+            entry.Entity.Validate();
+        }
         foreach (var entry in ChangeTracker.Entries<EmployeeRelationsReferenceRecord>()
             .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
         {
