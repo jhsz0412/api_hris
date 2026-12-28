@@ -32,11 +32,62 @@ public sealed class RecruitmentSettingsSqlServerTests
             await new RecruitmentSeeder(db).SeedAsync([companyA, companyB]);
             Assert.Equal(2, await db.Pipelines.CountAsync());
             Assert.Equal(22, await db.References.CountAsync(x => x.Kind == ReferenceKind.Stage));
+            Assert.Equal(18, await db.References.CountAsync(x => x.Kind == ReferenceKind.AssessmentType ||
+                x.Kind == ReferenceKind.VerificationType));
             var interviewRepository = setup.ServiceProvider.GetRequiredService<IInterviewRepository>();
             Assert.Empty(await interviewRepository.ListAsync(companyA, null, null, null, null, 0, default));
             Assert.Empty(await interviewRepository.TemplatesAsync(companyA, false, default));
             Assert.False(await interviewRepository.HasConflictAsync(companyA, [Guid.NewGuid()],
                 DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddMinutes(30), null, default));
+            var assessmentRepository = setup.ServiceProvider.GetRequiredService<IRecruitmentAssessmentRepository>();
+            Assert.Empty(await assessmentRepository.AssessmentsAsync(companyA, new(0, null), default));
+            Assert.Null(await assessmentRepository.AssessmentDetailAsync(companyA, Guid.NewGuid(), default));
+            Assert.Empty(await assessmentRepository.VerificationsAsync(companyA, new(0, null), default));
+            Assert.Null(await assessmentRepository.VerificationDetailAsync(companyA, Guid.NewGuid(), default));
+            var now = DateTime.UtcNow;
+            var today = DateOnly.FromDateTime(now);
+            var pipeline = await db.Pipelines.SingleAsync(x => x.CompanyId == companyA);
+            var references = await db.References.Where(x => x.CompanyId == companyA).ToArrayAsync();
+            var assessmentApplication = CreateApplication(db, companyA, pipeline, references, "ASSESSMENT", today, now);
+            var verificationApplication = CreateApplication(db, companyA, pipeline, references, "BACKGROUND_VERIFICATION", today, now);
+            var assessmentType = references.Single(x => x.Kind == ReferenceKind.AssessmentType && x.Code == "TECHNICAL");
+            var verificationType = references.Single(x => x.Kind == ReferenceKind.VerificationType && x.Code == "EMPLOYMENT");
+            var assessment = new CandidateAssessment(companyA, assessmentApplication.Id, assessmentType.Id, null,
+                "Complete the practical task.", today, today.AddDays(2), 100, 70, Guid.NewGuid(), now);
+            var verification = new CandidateVerification(companyA, verificationApplication.Id, verificationType.Id,
+                Guid.NewGuid(), Guid.NewGuid(), now);
+            var assessmentAttachment = new CandidateAssessmentAttachment(companyA, assessment.Id,
+                assessmentApplication.CandidateId, Guid.NewGuid(), "result.pdf", "application/pdf", 10,
+                "recruitment/private/result.pdf", new string('a', 64), now);
+            var verificationAttachment = new CandidateVerificationAttachment(companyA, verification.Id,
+                verificationApplication.CandidateId, Guid.NewGuid(), "evidence.pdf", "application/pdf", 10,
+                "recruitment/private/evidence.pdf", new string('b', 64), now);
+            db.CandidateAssessments.Add(assessment);
+            db.CandidateVerifications.Add(verification);
+            db.CandidateAssessmentAttachments.Add(assessmentAttachment);
+            db.CandidateVerificationAttachments.Add(verificationAttachment);
+            await db.SaveChangesAsync();
+            var evaluator = Guid.NewGuid();
+            assessment.RecordResult(evaluator, Guid.NewGuid(), 80, "Satisfactory test result.", now.AddHours(1));
+            var verifier = Guid.NewGuid();
+            verification.Update(CandidateVerificationStatus.Pending, true, "Consent record 17", null, now, verifier);
+            verification.Update(CandidateVerificationStatus.InProgress, true, null, null, now.AddHours(1), verifier);
+            verification.Update(CandidateVerificationStatus.Verified, true, null, "Employment confirmed.", now.AddDays(1), verifier);
+            await db.SaveChangesAsync();
+            Assert.Equal(assessment.Id, (await assessmentRepository.AssessmentDetailAsync(companyA, assessment.Id, default))?.Assessment.Id);
+            Assert.Equal(CandidateAssessmentStatus.Passed,
+                (await assessmentRepository.AssessmentDetailAsync(companyA, assessment.Id, default))?.Assessment.Status);
+            Assert.Single(await assessmentRepository.AssessmentsAsync(companyA, new(0, null), default));
+            Assert.Single(await assessmentRepository.AssessmentAttachmentsAsync(companyA, [assessment.Id], default));
+            Assert.Equal(verification.Id, (await assessmentRepository.VerificationDetailAsync(companyA, verification.Id, default))?.Verification.Id);
+            Assert.Equal(CandidateVerificationStatus.Verified,
+                (await assessmentRepository.VerificationDetailAsync(companyA, verification.Id, default))?.Verification.Status);
+            Assert.Single(await assessmentRepository.VerificationsAsync(companyA, new(0, null), default));
+            Assert.Single(await assessmentRepository.VerificationAttachmentsAsync(companyA, [verification.Id], default));
+            Assert.Empty(await assessmentRepository.AssessmentsAsync(companyB, new(0, null), default));
+            Assert.Null(await assessmentRepository.AssessmentDetailAsync(companyB, assessment.Id, default));
+            Assert.Empty(await assessmentRepository.VerificationsAsync(companyB, new(0, null), default));
+            Assert.Null(await assessmentRepository.VerificationDetailAsync(companyB, verification.Id, default));
 
             await using var work = provider.CreateAsyncScope();
             var settings = work.ServiceProvider.GetRequiredService<RecruitmentSettingsService>();
@@ -69,5 +120,35 @@ public sealed class RecruitmentSettingsSqlServerTests
     {
         public Guid CompanyId { get; set; } = companyId;
         public RecruitmentActor RequireCompany(string permission, bool write) => new(CompanyId, Guid.Empty, null);
+    }
+
+    private static JobApplication CreateApplication(RecruitmentDbContext db, Guid company,
+        RecruitmentPipeline pipeline, RecruitmentReference[] references, string stageCode, DateOnly today, DateTime now)
+    {
+        var stage = references.Single(item => item.Kind == ReferenceKind.Stage && item.Code == stageCode);
+        var request = new ManpowerRequest(company, Guid.NewGuid(), now);
+        request.SetDetails(new(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            references.Single(item => item.Kind == ReferenceKind.RequestReason && item.Code == "ADDITIONAL").Id,
+            references.Single(item => item.Kind == ReferenceKind.Priority && item.Code == "NORMAL").Id,
+            null, "Integration test demand", 1, today));
+        request.Submit(now);
+        var approvalId = Guid.NewGuid();
+        request.AttachApproval(approvalId, 1);
+        request.Finish(ManpowerStatus.Approved, approvalId);
+        db.ManpowerRequests.Add(request);
+        var vacancy = new Vacancy(request, Guid.NewGuid(), now);
+        vacancy.Configure(new("Integration test vacancy", "Description", "Responsibilities", "Qualifications", null, null, null,
+            WorkArrangement.Remote, null, Guid.NewGuid(), Guid.NewGuid(), today, today.AddDays(5), pipeline.Id, 1, false));
+        vacancy.ChangeStatus(VacancyStatus.Open, today);
+        db.Vacancies.Add(vacancy);
+        var candidate = new Candidate(company, Guid.NewGuid(), null, now);
+        candidate.Configure(new("Test", Guid.NewGuid().ToString("N")[..8], $"{Guid.NewGuid():N}@example.test",
+            null, null, null, null));
+        candidate.SetConsent(true, false);
+        db.Candidates.Add(candidate);
+        var application = new JobApplication(candidate, vacancy, pipeline,
+            [new(stage.Id, stage.Code, stage.Name, 1)], Guid.NewGuid(), today, now);
+        db.JobApplications.Add(application);
+        return application;
     }
 }

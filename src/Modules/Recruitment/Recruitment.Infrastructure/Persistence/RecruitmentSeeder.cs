@@ -26,7 +26,12 @@ public sealed class RecruitmentSeeder(RecruitmentDbContext db)
         (ReferenceKind.OfferDeclineReason, "ANOTHER_OFFER", "Accepted another offer"),
         (ReferenceKind.OfferDeclineReason, "TERMS", "Employment terms"), (ReferenceKind.OfferDeclineReason, "OTHER", "Other"),
         (ReferenceKind.TalentPoolCategory, "GENERAL", "General talent pool"),
-        (ReferenceKind.TalentPoolCategory, "SPECIALIST", "Specialist talent pool")
+        (ReferenceKind.TalentPoolCategory, "SPECIALIST", "Specialist talent pool"),
+        (ReferenceKind.VerificationType, "EMPLOYMENT", "Employment verification"),
+        (ReferenceKind.VerificationType, "EDUCATION", "Education verification"),
+        (ReferenceKind.VerificationType, "PROFESSIONAL_REFERENCE", "Professional reference"),
+        (ReferenceKind.VerificationType, "CLEARANCE", "Required clearance"),
+        (ReferenceKind.VerificationType, "OTHER", "Other lawful verification")
     ];
 
     public async Task SeedAsync(IEnumerable<Guid> companyIds, CancellationToken ct = default)

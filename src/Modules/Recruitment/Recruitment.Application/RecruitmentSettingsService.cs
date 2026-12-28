@@ -27,6 +27,12 @@ public static class RecruitmentPermissions
     public const string InterviewsManage = "recruitment.interviews.manage";
     public const string InterviewsOwn = "recruitment.interviews.own";
     public const string InterviewEvaluationsRead = "recruitment.interviews.evaluations.read";
+    public const string AssessmentsRead = "recruitment.assessments.read";
+    public const string AssessmentsManage = "recruitment.assessments.manage";
+    public const string AssessmentsSensitive = "recruitment.assessments.sensitive";
+    public const string VerificationsRead = "recruitment.verifications.read";
+    public const string VerificationsManage = "recruitment.verifications.manage";
+    public const string VerificationsSensitive = "recruitment.verifications.sensitive";
 }
 
 public record RecruitmentActor(Guid CompanyId, Guid UserId, Guid? EmployeeId);

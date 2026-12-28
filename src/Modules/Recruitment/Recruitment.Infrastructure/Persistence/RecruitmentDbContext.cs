@@ -30,6 +30,10 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
     public DbSet<InterviewHistory> InterviewHistories => Set<InterviewHistory>();
     public DbSet<InterviewScorecardTemplate> InterviewScorecardTemplates => Set<InterviewScorecardTemplate>();
     public DbSet<InterviewEvaluation> InterviewEvaluations => Set<InterviewEvaluation>();
+    public DbSet<CandidateAssessment> CandidateAssessments => Set<CandidateAssessment>();
+    public DbSet<CandidateAssessmentAttachment> CandidateAssessmentAttachments => Set<CandidateAssessmentAttachment>();
+    public DbSet<CandidateVerification> CandidateVerifications => Set<CandidateVerification>();
+    public DbSet<CandidateVerificationAttachment> CandidateVerificationAttachments => Set<CandidateVerificationAttachment>();
     public DbSet<CareerVerification> CareerVerifications => Set<CareerVerification>();
     public DbSet<CareerAccessGrant> CareerAccessGrants => Set<CareerAccessGrant>();
     public DbSet<EmployeeApplicationDocument> EmployeeApplicationDocuments => Set<EmployeeApplicationDocument>();
@@ -47,7 +51,7 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
             ConfigureSetting(reference);
             reference.ToTable("References", table =>
             {
-                table.HasCheckConstraint("CK_References_Kind", "[Kind] BETWEEN 1 AND 10");
+                table.HasCheckConstraint("CK_References_Kind", "[Kind] BETWEEN 1 AND 11");
                 table.HasCheckConstraint("CK_References_SortOrder", "[SortOrder] BETWEEN 0 AND 9999");
             });
             reference.HasIndex(x => new { x.CompanyId, x.Kind, x.Code }).IsUnique();
@@ -120,6 +124,7 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
         CareersModel.Configure(builder);
         ApplicationPipelineModel.Configure(builder);
         InterviewModel.Configure(builder);
+        AssessmentModel.Configure(builder);
     }
 
     private static void ConfigureSetting<T>(EntityTypeBuilder<T> builder) where T : RecruitmentSetting
@@ -134,7 +139,7 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
     public override Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
         if (ChangeTracker.Entries().Any(x => (x.Entity is ManpowerHistory or ManpowerOutcomeReceipt or VacancyHistory or ApplicationActivity or InterviewHistory or
-                CandidateEvent or CandidateNote or CandidateFile or AuditEntry) &&
+                CandidateAssessmentAttachment or CandidateVerificationAttachment or CandidateEvent or CandidateNote or CandidateFile or AuditEntry) &&
             x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Recruitment history and approval receipts are append only.");
         return base.SaveChangesAsync(ct);

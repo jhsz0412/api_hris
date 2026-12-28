@@ -3,7 +3,7 @@ namespace Recruitment.Domain;
 public enum ReferenceKind
 {
     Source = 1, RequestReason, Priority, Stage, RejectionReason, WithdrawalReason,
-    InterviewType, AssessmentType, OfferDeclineReason, TalentPoolCategory
+    InterviewType, AssessmentType, OfferDeclineReason, TalentPoolCategory, VerificationType
 }
 
 public abstract class RecruitmentSetting(Guid companyId, string code)
