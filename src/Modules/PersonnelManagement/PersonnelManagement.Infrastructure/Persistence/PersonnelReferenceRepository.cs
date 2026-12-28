@@ -11,7 +11,7 @@ internal sealed class PersonnelReferenceRepository(
     public Task<T> WriteAsync<T>(Guid companyId, string resource, Func<Task<T>> change, CancellationToken ct)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(resource);
-        return transaction.RunAsync(companyId, change, ct);
+        return transaction.RunAsync(companyId, resource, change, ct);
     }
 
     public Task<ContractType[]> ListContractTypesAsync(Guid companyId, CancellationToken ct) =>

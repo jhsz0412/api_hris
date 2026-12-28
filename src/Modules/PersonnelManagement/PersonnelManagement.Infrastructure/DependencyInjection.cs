@@ -15,8 +15,10 @@ public static class DependencyInjection
             options.UseSqlServer(config.GetConnectionString("HrisSys")));
         services.AddScoped<PersonnelWriteTransaction>();
         services.AddScoped<IPersonnelReferenceRepository, PersonnelReferenceRepository>();
+        services.AddScoped<IEmploymentContractRepository, EmploymentContractRepository>();
         services.AddScoped<ContractTypeService>();
         services.AddScoped<EmployeeMovementTypeService>();
+        services.AddScoped<EmploymentContractService>();
         services.AddScoped<PersonnelReferenceSeeder>();
         return services;
     }

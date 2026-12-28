@@ -9,11 +9,14 @@ public static class PersonnelManagementPermissions
     public const string ContractTypesManage = "personnel.contract-types.manage";
     public const string MovementTypesRead = "personnel.movement-types.read";
     public const string MovementTypesManage = "personnel.movement-types.manage";
+    public const string ContractsRead = "personnel.contracts.read";
+    public const string ContractsManage = "personnel.contracts.manage";
 }
 
 public static class PersonnelWriteResources
 {
     public const string ReferenceData = "ReferenceData";
+    public const string Contracts = "Contracts";
 }
 
 public sealed record PersonnelActor(Guid CompanyId, Guid UserId);

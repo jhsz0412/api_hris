@@ -16,6 +16,22 @@ internal sealed class PersonnelCompanyReferenceConfiguration : IEntityTypeConfig
         b.ToTable("Companies", "Organization", table => table.ExcludeFromMigrations());
 }
 
+// Organization owns the Employees table. This model uses only the keys required by its foreign keys.
+internal sealed class PersonnelEmployeeReference
+{
+    public Guid Id { get; set; }
+    public Guid CompanyId { get; set; }
+}
+
+internal sealed class PersonnelEmployeeReferenceConfiguration : IEntityTypeConfiguration<PersonnelEmployeeReference>
+{
+    public void Configure(EntityTypeBuilder<PersonnelEmployeeReference> b)
+    {
+        b.ToTable("Employees", "Organization", table => table.ExcludeFromMigrations());
+        b.HasKey(x => new { x.CompanyId, x.Id });
+    }
+}
+
 internal abstract class PersonnelReferenceConfiguration<T> : IEntityTypeConfiguration<T>
     where T : PersonnelReferenceRecord
 {
@@ -53,6 +69,41 @@ internal sealed class EmployeeMovementTypeConfiguration : PersonnelReferenceConf
 {
     protected override string TableName => "EmployeeMovementTypes";
     protected override string ConstraintPrefix => "EmployeeMovementTypes";
+}
+
+internal sealed class EmploymentContractConfiguration : IEntityTypeConfiguration<EmploymentContract>
+{
+    public void Configure(EntityTypeBuilder<EmploymentContract> b)
+    {
+        b.ToTable("EmploymentContracts", t =>
+        {
+            t.HasCheckConstraint("CK_EmploymentContracts_ContractNumber", "LEN([ContractNumber]) > 0");
+            t.HasCheckConstraint("CK_EmploymentContracts_Dates",
+                "([EndDate] IS NULL OR [EndDate] >= [StartDate]) AND " +
+                "(([ProbationStartDate] IS NULL AND [ProbationEndDate] IS NULL) OR " +
+                "([ProbationStartDate] IS NOT NULL AND [ProbationEndDate] IS NOT NULL AND " +
+                "[ProbationStartDate] >= [StartDate] AND [ProbationEndDate] >= [ProbationStartDate] AND " +
+                "([EndDate] IS NULL OR [ProbationEndDate] <= [EndDate])))");
+        });
+        b.HasKey(x => x.Id);
+        b.HasOne<PersonnelCompanyReference>().WithMany().HasForeignKey(x => x.CompanyId)
+            .OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<ContractType>().WithMany().HasForeignKey(x => new { x.CompanyId, x.ContractTypeId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.HasOne<PersonnelEmployeeReference>().WithMany().HasForeignKey(x => new { x.CompanyId, x.EmployeeId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
+        b.Property(x => x.ContractNumber).HasMaxLength(50);
+        b.Property(x => x.NormalizedContractNumber).HasMaxLength(50);
+        b.Property(x => x.Notes).HasMaxLength(1000);
+        b.Property(x => x.Status).HasConversion<int>();
+        b.Property(x => x.RowVersion).IsRowVersion();
+        b.Property(x => x.CreatedAtUtc).IsUtc();
+        b.Property(x => x.UpdatedAtUtc).IsUtc();
+        b.HasIndex(x => new { x.CompanyId, x.NormalizedContractNumber }).IsUnique();
+        b.HasIndex(x => new { x.CompanyId, x.EmployeeId });
+        b.HasIndex(x => new { x.CompanyId, x.ContractTypeId });
+        b.HasIndex(x => new { x.CompanyId, x.Status });
+    }
 }
 
 internal static class PersonnelMappings

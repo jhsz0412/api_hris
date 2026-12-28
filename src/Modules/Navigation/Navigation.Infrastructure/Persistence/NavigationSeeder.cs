@@ -36,6 +36,7 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid RawAttendanceLogsId = new("9f1a0a10-0112-4a01-8a01-000000000112");
     public static readonly Guid ContractTypesId = new("9f1a0a10-0216-4a01-8a01-000000000216");
     public static readonly Guid MovementTypesId = new("9f1a0a10-0217-4a01-8a01-000000000217");
+    public static readonly Guid EmploymentContractsId = new("9f1a0a10-0218-4a01-8a01-000000000218");
     public static readonly Guid OrganizationGroupId = new("9f1a0a10-0301-4a01-8a01-000000000301");
     public static readonly Guid ApprovalManagementGroupId = new("9f1a0a10-0302-4a01-8a01-000000000302");
     public static readonly Guid LeaveManagementGroupId = new("9f1a0a10-0303-4a01-8a01-000000000303");
@@ -150,6 +151,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         var personnelManagementGroup = EnsureItem(PersonnelManagementGroupId, "personnel", "Personnel Management",
             "Employment contracts, employee movements and personnel history.", workspace.Id, null,
             "FileText", null, null, MenuType.Group, 25, true, true, false, false, false, []);
+        EnsureItem(EmploymentContractsId, "personnel.contracts", "Employment Contracts",
+            "Manage company employment contracts and drafts.", workspace.Id,
+            personnelManagementGroup.Id, "FileSignature", "/personnel/contracts", null, MenuType.InternalLink,
+            5, true, true, true, false, false, ["personnel.contracts.read"]);
         EnsureItem(ContractTypesId, "personnel.contract-types", "Contract Types",
             "Configure company contract types used by employment contracts.", workspace.Id,
             personnelManagementGroup.Id, "FileText", "/personnel/contract-types", null, MenuType.InternalLink,

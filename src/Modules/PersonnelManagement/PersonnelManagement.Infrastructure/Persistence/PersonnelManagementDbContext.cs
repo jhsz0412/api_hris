@@ -11,6 +11,7 @@ public sealed class PersonnelManagementDbContext(
 {
     public DbSet<ContractType> ContractTypes => Set<ContractType>();
     public DbSet<EmployeeMovementType> EmployeeMovementTypes => Set<EmployeeMovementType>();
+    public DbSet<EmploymentContract> EmploymentContracts => Set<EmploymentContract>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
