@@ -49,6 +49,8 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid EmployeeRelationsInvestigationsId = new("9f1a0a10-0228-4a01-8a01-000000000228");
     public static readonly Guid EmployeeRelationsDecisionsId = new("9f1a0a10-0229-4a01-8a01-000000000229");
     public static readonly Guid EmployeeRelationsActionsId = new("9f1a0a10-0230-4a01-8a01-000000000230");
+    public static readonly Guid EmployeeRelationsOverviewId = new("9f1a0a10-0231-4a01-8a01-000000000231");
+    public static readonly Guid EmployeeRelationsCaseHistoryId = new("9f1a0a10-0232-4a01-8a01-000000000232");
     public static readonly Guid OrganizationGroupId = new("9f1a0a10-0301-4a01-8a01-000000000301");
     public static readonly Guid ApprovalManagementGroupId = new("9f1a0a10-0302-4a01-8a01-000000000302");
     public static readonly Guid LeaveManagementGroupId = new("9f1a0a10-0303-4a01-8a01-000000000303");
@@ -237,6 +239,16 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             workspace.Id, employeeRelationsGroup.Id, "BadgeAlert", "/employee-relations/actions", null,
             MenuType.InternalLink, 40, true, true, true, false, false,
             ["employee-relations.actions.read"]);
+        EnsureItem(EmployeeRelationsOverviewId, "employee-relations.overview", "Overview",
+            "Employee Relations operational summary.",
+            workspace.Id, employeeRelationsGroup.Id, "LayoutDashboard", "/employee-relations/overview", null,
+            MenuType.InternalLink, 45, true, true, true, false, false,
+            ["employee-relations.overview.read"]);
+        EnsureItem(EmployeeRelationsCaseHistoryId, "employee-relations.history", "Case History",
+            "Chronological confidential Employee Relations case history.",
+            workspace.Id, employeeRelationsGroup.Id, "History", "/employee-relations/case-history", null,
+            MenuType.InternalLink, 50, true, true, true, false, false,
+            ["employee-relations.history.read"]);
 
         var approvalManagementGroup = EnsureItem(ApprovalManagementGroupId, "approvals", "Approval Management",
             "Approval inbox and workflow configuration.", workspace.Id, null, "ListTree", null, null,

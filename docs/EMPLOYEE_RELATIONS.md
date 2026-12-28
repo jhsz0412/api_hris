@@ -79,6 +79,14 @@ Phase 7 adds disciplinary action records, effective dates, execution state and i
 - Action execution does not directly mutate Personnel or Organization records in this foundation phase.
 - Scheduled, executed, failed and cancelled outcomes are idempotent and audited by action history.
 
+## Phase 8 — Overview and Case History
+
+Phase 8 adds authorized overview counters and chronological case history.
+
+- Overview metrics are scoped to the selected company and its case confidentiality permissions.
+- No confidential details are exposed in summary cards.
+- History queries filter by respondent employee when supplied and return append-only case timeline entries.
+
 ## Phase 2 — Code of Conduct
 
 Phase 2 adds `ConductPolicy`, `ConductPolicyVersion`, `ViolationCategory`, and `PolicyOffense`.

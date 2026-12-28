@@ -29,6 +29,7 @@ public static class DependencyInjection
         services.AddScoped<InvestigationService>();
         services.AddScoped<IDisciplinaryActionRepository, DisciplinaryActionRepository>();
         services.AddScoped<DisciplinaryActionService>();
+        services.AddScoped<EmployeeRelationsOverviewService>();
         return services;
     }
 }
