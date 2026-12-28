@@ -61,6 +61,7 @@ if (organizationEnabled)
     services.AddScoped<IPersonnelEmployeeDirectory, PersonnelEmployeeDirectory>();
     services.AddScoped<IPersonnelMovementDirectory, PersonnelEmployeeDirectory>();
     services.AddScoped<IPersonnelMovementExecutor, PersonnelMovementExecutor>();
+    services.AddScoped<IPersonnelHistoryReader, PersonnelHistoryReader>();
     services.AddScoped<IContractFileStorage, PersonnelContractFileStorage>();
     services.AddLeaveApprovalIntegration<LeaveRecoveryCompany>();
     services.AddScoped<ApprovalAccess>();

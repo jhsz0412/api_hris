@@ -13,6 +13,8 @@ public static class PersonnelManagementPermissions
     public const string ContractsManage = "personnel.contracts.manage";
     public const string MovementsRead = "personnel.movements.read";
     public const string MovementsManage = "personnel.movements.manage";
+    public const string OverviewRead = "personnel.overview.read";
+    public const string HistoryRead = "personnel.history.read";
 }
 
 public static class PersonnelWriteResources
@@ -27,6 +29,7 @@ public sealed record PersonnelActor(Guid CompanyId, Guid UserId);
 public interface IPersonnelAccess
 {
     PersonnelActor RequireCompany(string permission, bool write);
+    Guid[] RequireReadCompanies(string permission, bool allowGroupCrossCompany);
     void RequireTargetCompany(Guid targetCompanyId, string permission, bool write);
     Guid[] AuthorizedCompanyIds(string permission, bool write);
 }

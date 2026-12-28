@@ -32,8 +32,10 @@ public static class NavigationRouteCatalog
         "/scheduling/calendar",
         "/scheduling/changes",
         "/timekeeping/attendance",
+        "/personnel/overview",
         "/personnel/contracts",
         "/personnel/movements",
+        "/personnel/history",
         "/personnel/contract-types",
         "/personnel/movement-types"
     ];

@@ -38,6 +38,8 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid MovementTypesId = new("9f1a0a10-0217-4a01-8a01-000000000217");
     public static readonly Guid EmploymentContractsId = new("9f1a0a10-0218-4a01-8a01-000000000218");
     public static readonly Guid EmployeeMovementsId = new("9f1a0a10-0219-4a01-8a01-000000000219");
+    public static readonly Guid PersonnelOverviewId = new("9f1a0a10-0220-4a01-8a01-000000000220");
+    public static readonly Guid EmploymentHistoryId = new("9f1a0a10-0221-4a01-8a01-000000000221");
     public static readonly Guid OrganizationGroupId = new("9f1a0a10-0301-4a01-8a01-000000000301");
     public static readonly Guid ApprovalManagementGroupId = new("9f1a0a10-0302-4a01-8a01-000000000302");
     public static readonly Guid LeaveManagementGroupId = new("9f1a0a10-0303-4a01-8a01-000000000303");
@@ -152,6 +154,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         var personnelManagementGroup = EnsureItem(PersonnelManagementGroupId, "personnel", "Personnel Management",
             "Employment contracts, employee movements and personnel history.", workspace.Id, null,
             "FileText", null, null, MenuType.Group, 25, true, true, false, false, false, []);
+        EnsureItem(PersonnelOverviewId, "personnel.overview", "Personnel Overview",
+            "Company and group-level overview of contracts, expirations, and movements.", workspace.Id,
+            personnelManagementGroup.Id, "LayoutDashboard", "/personnel/overview", null, MenuType.InternalLink,
+            1, true, true, true, false, false, ["personnel.overview.read"]);
         EnsureItem(EmploymentContractsId, "personnel.contracts", "Employment Contracts",
             "Manage company employment contracts and drafts.", workspace.Id,
             personnelManagementGroup.Id, "FileSignature", "/personnel/contracts", null, MenuType.InternalLink,
@@ -160,6 +166,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Manage company and cross-company employee movements.", workspace.Id,
             personnelManagementGroup.Id, "ArrowRightLeft", "/personnel/movements", null, MenuType.InternalLink,
             8, true, true, true, false, false, ["personnel.movements.read"]);
+        EnsureItem(EmploymentHistoryId, "personnel.history", "Employment History",
+            "Read-only chronological employment history across assignments, contracts, and movements.", workspace.Id,
+            personnelManagementGroup.Id, "History", "/personnel/history", null, MenuType.InternalLink,
+            15, true, true, true, false, false, ["personnel.history.read"]);
         EnsureItem(ContractTypesId, "personnel.contract-types", "Contract Types",
             "Configure company contract types used by employment contracts.", workspace.Id,
             personnelManagementGroup.Id, "FileText", "/personnel/contract-types", null, MenuType.InternalLink,

@@ -22,6 +22,7 @@ public static class DependencyInjection
         services.AddScoped<EmployeeMovementTypeService>();
         services.AddScoped<EmploymentContractService>();
         services.AddScoped<EmployeeMovementService>();
+        services.AddScoped<PersonnelOverviewService>();
         services.AddScoped<ContractApprovalAttempt>();
         services.AddScoped<ContractSubmissionProcessor>();
         services.AddScoped<IApprovalSubmissionSource, ContractApprovalSource>();

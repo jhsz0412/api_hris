@@ -18,6 +18,22 @@ internal sealed class PersonnelAccess(CurrentAccess current, CompanyAccess scope
         return new PersonnelActor(companyId, current.Id);
     }
 
+    public Guid[] RequireReadCompanies(string permission, bool allowGroupCrossCompany)
+    {
+        if (current.SessionId is null || current.MustChangePassword)
+            throw new UnauthorizedAccessException();
+        if (allowGroupCrossCompany)
+        {
+            if (!current.GroupRead)
+                throw new UnauthorizedAccessException();
+            var ids = scope.ReadCompanyIds.Where(id => scope.CanReadCompany(id) && HasPermission(id, permission)).ToArray();
+            if (ids.Length == 0)
+                throw new UnauthorizedAccessException();
+            return ids;
+        }
+        return [RequireCompany(permission, write: false).CompanyId];
+    }
+
     public void RequireTargetCompany(Guid targetCompanyId, string permission, bool write)
     {
         if (current.SessionId is null || current.MustChangePassword ||

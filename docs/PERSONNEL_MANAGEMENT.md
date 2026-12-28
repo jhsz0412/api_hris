@@ -1,6 +1,6 @@
 # Personnel management
 
-Personnel Management owns company-scoped employment contracts, employee movements and the resulting employment history. It is delivered in sequential phases. This document describes **Phase 1: module foundation and reference data**, **Phase 2: employment contract management**, **Phase 3: contract lifecycle and approvals**, **Phase 4: employee movement management**, and **Phase 5: movement approvals and effective-date execution**; personnel overview/history and final verification are delivered in Phases 6–7.
+Personnel Management owns company-scoped employment contracts, employee movements and the resulting employment history. It is delivered in sequential phases. This document describes **Phase 1: module foundation and reference data**, **Phase 2: employment contract management**, **Phase 3: contract lifecycle and approvals**, **Phase 4: employee movement management**, **Phase 5: movement approvals and effective-date execution**, and **Phase 6: personnel overview and employment history**; final integration verification is Phase 7.
 
 The module follows the existing four-project structure under `src/Modules/PersonnelManagement` (`Domain`, `Application`, `Infrastructure`, `Presentation`) and owns its own EF Core context and SQL schema, `PersonnelManagement`. The API composition root registers the module in [Program.cs](../src/HrisSys.Api/Program.cs), and the host supplies authorization through [PersonnelAccess.cs](../src/HrisSys.Api/Integrations/PersonnelAccess.cs). The existing `PersonnelActions` scaffold is unchanged.
 
@@ -48,6 +48,13 @@ No employment contract records or employee movement transactions are created in 
 - Organization updates applied strictly through `IPersonnelMovementExecutor` (`EmployeeService` and `ICompanyEmploymentService`), recording immutable `EmployeeAssignment` and `EmployeeEmploymentHistory` rows with `PersonnelActionId`.
 - Cross-company transfers preserve `PersonId`, separate source employment, deactivate source `CompanyMembership` and invalidate stale access, establish destination employment without transferring balances/permissions/contracts/schedules, and flag `DestinationSetupRequired` / `DestinationSetupNotes` for HR review.
 - Additive `RegisterEmployeeMovementApprovalType` (Approvals) and `AddMovementLifecycle` (PersonnelManagement) migrations.
+
+## Phase 6 scope
+
+- Read-only `/api/personnel/overview` metrics and activity lists for contracts, approvals and movement execution, with expiration-window, effective-date, department, contract-type and movement-type filters.
+- Read-only `/api/personnel/history` timeline combining Organization assignment/status history, activated contract records and completed movements, filterable by employee, department, source and inclusive effective-date range.
+- Company-scoped permissions `personnel.overview.read` and `personnel.history.read`. A single-company overview requires its permission; a group summary additionally requires group-read authorization and permission in each selected company. History is restricted to exactly one selected company.
+- Frontend Personnel Overview and Employment History routes, filters, read-only data tables and empty/error/loading states; no Organization, contract or movement records are changed by either endpoint.
 
 ## Default reference data
 
@@ -149,6 +156,8 @@ The additive migration `20261228084232_CompleteContractDrafts` adds the richer f
 | `personnel.contracts.manage` | Selected company | Create, update and cancel drafts; upload/remove draft attachments |
 | `personnel.movements.read` | Selected company (and target company for cross-company) | Read employee movements, options, and private attachments |
 | `personnel.movements.manage` | Selected company (and target company for cross-company) | Create, update, and cancel draft movements; upload/remove draft attachments |
+| `personnel.overview.read` | Selected company; group summary also requires group-read access | Read overview metrics and activity for selected companies |
+| `personnel.history.read` | One selected company | Read chronological employment history |
 
 Permissions are registered by Identity seeding (`Personnel Management` module group) and synchronized to the System Administrator role like other registered system permissions. Every Personnel Management request requires exactly one selected company (`X-Company-Id`/single selected company); combined multi-company reads return `400`. Reads require the read permission in the selected company. Writes require the manage permission plus authority to write in the selected company.
 
@@ -202,6 +211,15 @@ Create/update body: `{ code, name, description, isActive, rowVersion? }` (`rowVe
 
 Create/update body: `{ contractNumber, employeeId, contractTypeId, startDate, endDate?, probationStartDate?, probationEndDate?, notes?, signedDate?, departmentId?, positionId?, jobTitle?, terms?, remarks?, previousContractId?, isPrimary, rowVersion? }` (`rowVersion` is required for update). Responses add resolved employee name/number, contract type name/code, status string, audit timestamps, integer `version` and base64 `rowVersion`. History DTO: `{id,version,snapshotJson,recordedAtUtc}`. Attachment DTO: `{id,fileName,contentType,fileSize,uploadedAtUtc}`. Options adds `departments` and `positions`, each shaped `{id,name}`.
 
+### Personnel overview and employment history
+
+| Method | Path | Permission | Purpose |
+| --- | --- | --- | --- |
+| GET | `/api/personnel/overview` | `personnel.overview.read` | Return contract/movement metrics, upcoming expirations, pending approvals, execution failures and recent activity |
+| GET | `/api/personnel/history` | `personnel.history.read` | Return a read-only timeline of Organization, contract and completed movement events |
+
+Overview accepts `withinDays` (1–365, default 30), `departmentId`, `contractTypeId`, `movementTypeId`, inclusive `from`/`to`, and `includeGroupCompanies`. Group mode only covers companies in the authorized selected-company context and requires group-read access plus `personnel.overview.read` on each included company. History accepts `employeeId`, `departmentId`, `source` (`Organization`, `Contract`, or `Movement`), and inclusive `from`/`to`; it requires exactly one selected company. Inverted date ranges are rejected. Event occurrence timestamps are UTC; effective dates are business dates.
+
 ## Setup and seeding
 
 DatabaseSetup applies the Personnel Management migrations and calls `PersonnelReferenceSeeder` with all company IDs found in Organization (after the Organization seeder has run). This covers full setup and `--reference-only` upgrades.
@@ -217,7 +235,10 @@ New companies created after setup can be seeded by rerunning setup; the seeder a
 
 Navigation seeds a `Workspace` group **Personnel Management** (sort order 25) with:
 
+- **Personnel Overview** (`/personnel/overview`, permission `personnel.overview.read`)
 - **Employment Contracts** (`/personnel/contracts`, permission `personnel.contracts.read`, icon `FileSignature`, sort order 5)
+- **Employee Movements** (`/personnel/movements`, permission `personnel.movements.read`)
+- **Employment History** (`/personnel/history`, permission `personnel.history.read`)
 - **Contract Types** (`/personnel/contract-types`, permission `personnel.contract-types.read`)
 - **Movement Types** (`/personnel/movement-types`, permission `personnel.movement-types.read`)
 
@@ -225,6 +246,7 @@ All paths are registered in `NavigationRouteCatalog.Routes`. The frontend featur
 
 - The reference pages use the shared directory surface with client-side search, row details, create/edit dialogs and activate/deactivate actions.
 - The Employment Contracts page provides client-side search and contract-type filtering, a details dialog, a create/edit draft form dialog with employee and active contract-type options, and draft cancellation confirmation. Only drafts show write controls.
+- Personnel Overview displays company-scoped summary metrics, upcoming contract expirations, pending approvals, execution failures and recent activity. Employment History displays a read-only, searchable timeline with source and effective-date filters. The history page requires one selected company; the overview only allows combined selected companies for users with group-read access.
 - Creating and editing require the matching `.manage` permission; read-only users see list and details without write controls.
 - Writes use the explicit write company and send its ID as `X-Company-Id`. The pages prompt for a company selection when none is active and remount when the company selection changes.
 - Forms validate required code/name, length limits, code characters, contract dates and probation rules client-side, trim values, send `null` for blank optional values and pass `rowVersion` on edits, status changes and cancellations.
@@ -232,11 +254,11 @@ All paths are registered in `NavigationRouteCatalog.Routes`. The frontend featur
 ## Verification
 
 - Backend build: `dotnet build HrisSys.slnx -c Release --no-restore`
-- API tests: `dotnet test tests\HrisSys.ApiTests -c Release --no-build --filter "FullyQualifiedName~PersonnelReferenceApiTests|FullyQualifiedName~EmploymentContractApiTests|FullyQualifiedName~NavigationApiTests"` cover default seeding, validation, case-insensitive uniqueness, stale row versions, company isolation, audit rows, idempotent re-seeding, contract drafts, probation/date rules, inactive/archived/foreign references, immutable revisions and non-draft persistence guards, cancellation, primary overlaps and concurrent writes, expiration/status/employee filters, private attachment validation/download/removal, stale row versions, company isolation, permission scopes and single-company enforcement.
+- API tests: `dotnet test tests\HrisSys.ApiTests -c Release --no-build --filter "FullyQualifiedName~PersonnelReferenceApiTests|FullyQualifiedName~EmploymentContractApiTests|FullyQualifiedName~PersonnelOverviewApiTests|FullyQualifiedName~NavigationApiTests"` cover default seeding, validation, concurrency, company isolation, contract lifecycle, overview/history filtering and authorization, and navigation.
 - Navigation persistence/SQL assertions were updated for 36 default menu items and the new group/items.
 - Model check: `dotnet ef migrations has-pending-model-changes --context PersonnelManagementDbContext -p src\Modules\PersonnelManagement\PersonnelManagement.Infrastructure -s src\HrisSys.Api` reports no pending changes.
-- Frontend: `npm run lint`, `npm run build` and `npx vitest run src/features/personnel-management/personnel-management.test.tsx` in `ui_hris` cover reference and contract list/search/filter, validation, trimmed create payloads, edit/delete row versions, status toggles, read-only permission behavior and company selection.
+- Frontend: `npm run lint`, `npm run build` and `npx vitest run src/features/personnel-management` in `ui_hris` cover reference, contract and movement flows, overview/history rendering and filtering, read-only permission behavior and company selection.
 
 ## Planned phases
 
-Phase 3 adds contract lifecycle and approvals; later phases add employee movement management, movement approvals and effective-date execution, employment history with a Personnel Management overview, and final integration and verification.
+Phase 7 completes integration checks across Personnel Management, navigation, permissions, company boundaries, migrations and frontend workflows.

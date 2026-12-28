@@ -30,6 +30,7 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
          "timekeeping.attendance.read",
          "personnel.contracts.read", "personnel.contracts.manage",
          "personnel.movements.read", "personnel.movements.manage",
+         "personnel.overview.read", "personnel.history.read",
          "personnel.contract-types.read", "personnel.contract-types.manage",
          "personnel.movement-types.read", "personnel.movement-types.manage",
          "employment.read", "employment.manage", "companies.read", "companies.manage",
