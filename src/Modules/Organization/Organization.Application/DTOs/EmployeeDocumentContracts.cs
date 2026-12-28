@@ -8,7 +8,12 @@ public sealed class EmployeeDocumentTypeRequest
     [Required, MaxLength(30)] public string Code { get; init; } = string.Empty;
     [Required, MaxLength(100)] public string Name { get; init; } = string.Empty;
     [MaxLength(500)] public string? Description { get; init; }
+    [Required, MaxLength(30)] public string Category { get; init; } = "OTHER";
     public bool IsRequired { get; init; }
+    public bool RequiresExpiration { get; init; }
+    [Range(1, 36500)] public int? ValidityPeriodDays { get; init; }
+    [Range(1, 104857600)] public long? MaxFileSizeBytes { get; init; }
+    [Required, MaxLength(100)] public string AllowedExtensions { get; init; } = EmployeeDocumentRules.DefaultAllowedExtensions;
     public bool IsActive { get; init; } = true;
     [Range(0, 100000)] public int SortOrder { get; init; }
     public byte[]? RowVersion { get; init; }
@@ -19,7 +24,12 @@ public sealed class EmployeeDocumentTypeRequest
         Code = Code,
         Name = Name,
         Description = Description,
+        Category = Category,
         IsRequired = IsRequired,
+        RequiresExpiration = RequiresExpiration,
+        ValidityPeriodDays = ValidityPeriodDays,
+        MaxFileSizeBytes = MaxFileSizeBytes,
+        AllowedExtensions = AllowedExtensions,
         IsActive = IsActive,
         SortOrder = SortOrder
     };
@@ -32,7 +42,12 @@ public sealed record EmployeeDocumentTypeResponse(
     string Code,
     string Name,
     string? Description,
+    string Category,
     bool IsRequired,
+    bool RequiresExpiration,
+    int? ValidityPeriodDays,
+    long? MaxFileSizeBytes,
+    string AllowedExtensions,
     bool IsActive,
     int SortOrder,
     int DocumentCount,

@@ -9,6 +9,14 @@ public enum EmployeeDocumentStatus
 public static class EmployeeDocumentRules
 {
     public const int ExpiringSoonDays = 30;
+    public const int DefaultMaxFileSizeBytes = 10 * 1024 * 1024;
+    public const string DefaultAllowedExtensions = ".pdf,.jpg,.jpeg,.png,.docx";
+    public static readonly string[] Categories =
+    [
+        "PERSONAL", "GOVERNMENT", "EDUCATIONAL", "PRE-EMPLOYMENT", "EMPLOYMENT",
+        "PERSONNEL-ACTIONS", "EMPLOYEE-RELATIONS", "TRAINING", "MEDICAL", "SEPARATION", "OTHER"
+    ];
+    public static readonly string[] SupportedExtensions = [".pdf", ".jpg", ".jpeg", ".png", ".docx"];
 
     public static bool IsExpired(DateOnly? expirationDate, DateOnly today) =>
         expirationDate.HasValue && expirationDate.Value < today;
@@ -32,7 +40,12 @@ public sealed class EmployeeDocumentType : ICompanyOwned
     public string NormalizedCode { get; private set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
+    public string Category { get; set; } = "OTHER";
     public bool IsRequired { get; set; }
+    public bool RequiresExpiration { get; set; }
+    public int? ValidityPeriodDays { get; set; }
+    public long? MaxFileSizeBytes { get; set; }
+    public string AllowedExtensions { get; set; } = EmployeeDocumentRules.DefaultAllowedExtensions;
     public bool IsActive { get; set; } = true;
     public int SortOrder { get; set; }
     public DateTime CreatedAtUtc { get; private set; }
@@ -46,12 +59,35 @@ public sealed class EmployeeDocumentType : ICompanyOwned
         Code = Code.Trim().ToUpperInvariant();
         Name = Name.Trim();
         Description = string.IsNullOrWhiteSpace(Description) ? null : Description.Trim();
+        if (string.IsNullOrWhiteSpace(Category))
+            throw new ArgumentException("Document category is required.");
+        Category = Category.Trim().ToUpperInvariant();
+        if (string.IsNullOrWhiteSpace(AllowedExtensions))
+            throw new ArgumentException("At least one supported file extension is required.");
+        var extensions = AllowedExtensions.Split(',', StringSplitOptions.TrimEntries |
+            StringSplitOptions.RemoveEmptyEntries).Select(extension => extension.ToLowerInvariant()).ToArray();
+        if (extensions.Distinct(StringComparer.Ordinal).Count() != extensions.Length)
+            throw new ArgumentException("Document type extensions must be unique supported values.");
+        AllowedExtensions = string.Join(",", extensions);
         NormalizedCode = Code.ToUpperInvariant();
         if (string.IsNullOrWhiteSpace(Code) || string.IsNullOrWhiteSpace(Name))
             throw new ArgumentException("Document type code and name are required.");
         if (Code.Length > 30) throw new ArgumentException("Document type code must be at most 30 characters.");
         if (Name.Length > 100) throw new ArgumentException("Document type name must be at most 100 characters.");
         if (Description is { Length: > 500 }) throw new ArgumentException("Document type description must be at most 500 characters.");
+        if (!EmployeeDocumentRules.Categories.Contains(Category, StringComparer.Ordinal))
+            throw new ArgumentException("Document category is not supported.");
+        if (ValidityPeriodDays is <= 0 or > 36500)
+            throw new ArgumentException("Validity period must be between 1 and 36500 days.");
+        if (ValidityPeriodDays.HasValue && !RequiresExpiration)
+            throw new ArgumentException("A validity period requires expiration tracking.");
+        if (MaxFileSizeBytes is <= 0 or > 104857600)
+            throw new ArgumentException("Document type file size limit must be between 1 byte and 100 MB.");
+        if (string.IsNullOrWhiteSpace(AllowedExtensions) || AllowedExtensions.Length > 100)
+            throw new ArgumentException("At least one supported file extension is required.");
+        if (extensions.Any(extension => !EmployeeDocumentRules.SupportedExtensions.Contains(extension,
+                StringComparer.Ordinal)))
+            throw new ArgumentException("Document type extensions must be unique supported values.");
         if (!Code.All(c => char.IsLetterOrDigit(c) || c is '-' or '_' or '.') || !char.IsLetterOrDigit(Code[0]))
             throw new ArgumentException("Document type code may contain only letters, digits, hyphens, underscores or dots, and must start with a letter or digit.");
         if (SortOrder is < 0 or > 100000) throw new ArgumentException("Sort order must be between 0 and 100000.");

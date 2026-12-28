@@ -47,7 +47,12 @@ public sealed class EmployeeDocumentTypeService(IEmployeeDocumentRepository repo
             existing.Code = candidate.Code;
             existing.Name = candidate.Name;
             existing.Description = candidate.Description;
+            existing.Category = candidate.Category;
             existing.IsRequired = candidate.IsRequired;
+            existing.RequiresExpiration = candidate.RequiresExpiration;
+            existing.ValidityPeriodDays = candidate.ValidityPeriodDays;
+            existing.MaxFileSizeBytes = candidate.MaxFileSizeBytes;
+            existing.AllowedExtensions = candidate.AllowedExtensions;
             existing.IsActive = candidate.IsActive;
             existing.SortOrder = candidate.SortOrder;
             existing.Validate();
@@ -86,7 +91,8 @@ public sealed class EmployeeDocumentTypeService(IEmployeeDocumentRepository repo
     }
 
     private static EmployeeDocumentTypeResponse Map(EmployeeDocumentType type, int documentCount) =>
-        new(type.Id, type.Code, type.Name, type.Description, type.IsRequired, type.IsActive, type.SortOrder,
+        new(type.Id, type.Code, type.Name, type.Description, type.Category, type.IsRequired, type.RequiresExpiration,
+            type.ValidityPeriodDays, type.MaxFileSizeBytes, type.AllowedExtensions, type.IsActive, type.SortOrder,
             documentCount, type.CreatedAtUtc, type.UpdatedAtUtc, type.RowVersion);
 }
 
@@ -128,7 +134,8 @@ public sealed class EmployeeDocumentService(
         EmployeeDocumentRules.ValidateExpiration(expirationDate);
         var type = await documents.GetDocumentTypeEntityAsync(documentTypeId, ct);
         if (!type.IsActive) throw new ArgumentException("Select an active document type.");
-        var validated = await ReadAndValidateFileAsync(file, ct);
+        ValidateExpirationRequirement(type, expirationDate);
+        var validated = await ReadAndValidateFileAsync(file, type, ct);
         var now = DateTime.UtcNow;
         var documentId = Guid.NewGuid();
         var versionId = Guid.NewGuid();
@@ -185,7 +192,11 @@ public sealed class EmployeeDocumentService(
         await LoadWritableEmployeeAsync(employeeId, ct);
         var actorId = RequireActor(actor);
         EmployeeDocumentRules.ValidateExpiration(expirationDate);
-        var validated = await ReadAndValidateFileAsync(file, ct);
+        var existingDocument = await documents.ReadDocumentAsync(employeeId, documentId, ct)
+            ?? throw new KeyNotFoundException();
+        var type = await documents.GetDocumentTypeEntityAsync(existingDocument.DocumentTypeId, ct);
+        ValidateExpirationRequirement(type, expirationDate);
+        var validated = await ReadAndValidateFileAsync(file, type, ct);
         var now = DateTime.UtcNow;
         var versionId = Guid.NewGuid();
         var storageKey = BuildStorageKey(employeeId, documentId, versionId, validated.Extension);
@@ -243,6 +254,8 @@ public sealed class EmployeeDocumentService(
             var type = await documents.GetDocumentTypeEntityAsync(request.DocumentTypeId, ct);
             if (request.DocumentTypeId != document.DocumentTypeId && !type.IsActive)
                 throw new ArgumentException("Select an active document type.");
+            ValidateExpirationRequirement(type, request.ExpirationDate);
+            ValidateFilePolicy(type, document.OriginalFileName, document.FileSize);
             document.UpdateMetadata(type.Id, request.ExpirationDate, actorId, DateTime.UtcNow);
             return document;
         }, ct);
@@ -305,12 +318,15 @@ public sealed class EmployeeDocumentService(
         if (employee.IsArchived) throw new ArgumentException("Archived employee records are read-only.");
     }
 
-    private async Task<ValidatedUpload> ReadAndValidateFileAsync(EmployeeDocumentFileInput file, CancellationToken ct)
+    private async Task<ValidatedUpload> ReadAndValidateFileAsync(EmployeeDocumentFileInput file,
+        EmployeeDocumentType documentType, CancellationToken ct)
     {
         if (file is null) throw new ArgumentException("Select a file to upload.");
         if (file.Length <= 0) throw new ArgumentException("Select a file to upload.");
-        if (file.Length > settings.MaxFileSizeBytes)
-            throw new ArgumentException(MaxSizeMessage());
+        var maxSize = Math.Min(settings.MaxFileSizeBytes,
+            documentType.MaxFileSizeBytes ?? settings.MaxFileSizeBytes);
+        if (file.Length > maxSize)
+            throw new ArgumentException(MaxSizeMessage(maxSize));
         var fileName = DocumentFileValidation.SanitizeFileName(file.FileName);
         using var buffer = new MemoryStream();
         var chunk = new byte[81920];
@@ -319,12 +335,13 @@ public sealed class EmployeeDocumentService(
         while ((read = await file.Content.ReadAsync(chunk.AsMemory(), ct)) > 0)
         {
             total += read;
-            if (total > settings.MaxFileSizeBytes) throw new ArgumentException(MaxSizeMessage());
+            if (total > maxSize) throw new ArgumentException(MaxSizeMessage(maxSize));
             await buffer.WriteAsync(chunk.AsMemory(0, read), ct);
         }
         if (total == 0) throw new ArgumentException("The selected file is empty.");
         var bytes = buffer.ToArray();
         var type = DocumentFileValidation.Detect(bytes, fileName);
+        ValidateFilePolicy(documentType, fileName, bytes.LongLength);
         await using var scanStream = new MemoryStream(bytes, writable: false);
         var scan = await scanner.ScanAsync(scanStream, fileName, type.ContentType, ct);
         if (scan.Verdict != FileScanVerdict.Clean)
@@ -332,9 +349,29 @@ public sealed class EmployeeDocumentService(
         return new ValidatedUpload(fileName, type.ContentType, type.Extension, bytes);
     }
 
-    private string MaxSizeMessage()
+    private static void ValidateExpirationRequirement(EmployeeDocumentType type, DateOnly? expirationDate)
     {
-        var megabytes = settings.MaxFileSizeBytes / (1024d * 1024d);
+        if (type.RequiresExpiration && !expirationDate.HasValue)
+            throw new ArgumentException("An expiration date is required for this document type.");
+    }
+
+    private static void ValidateFilePolicy(EmployeeDocumentType type, string fileName, long fileSize)
+    {
+        var extension = Path.GetExtension(fileName).ToLowerInvariant();
+        var allowed = type.AllowedExtensions.Split(',', StringSplitOptions.RemoveEmptyEntries);
+        if (!allowed.Contains(extension, StringComparer.Ordinal))
+            throw new ArgumentException($"The {type.Name} document type does not allow {extension} files.");
+        if (type.MaxFileSizeBytes.HasValue && fileSize > type.MaxFileSizeBytes.Value)
+        {
+            var megabytes = type.MaxFileSizeBytes.Value / (1024d * 1024d);
+            throw new ArgumentException(string.Create(CultureInfo.InvariantCulture,
+                $"This document type allows files up to {megabytes:0.##} MB."));
+        }
+    }
+
+    private static string MaxSizeMessage(long maxFileSizeBytes)
+    {
+        var megabytes = Math.Max(0.01, maxFileSizeBytes / (1024d * 1024d));
         return string.Create(CultureInfo.InvariantCulture,
             $"File size must be at most {megabytes:0.##} MB.");
     }

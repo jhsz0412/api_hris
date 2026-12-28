@@ -94,23 +94,23 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
         await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000051"), Name = "Retirement" }, ct);
         await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000052"), Name = "End of Contract" }, ct);
         await EnsureAsync(SeedDocumentType(BirthCertificateTypeId, "BIRTH-CERT", "Birth Certificate",
-            "Birth certificate issued by the civil registrar.", false, 1), ct);
+            "Birth certificate issued by the civil registrar.", false, 1, "GOVERNMENT"), ct);
         await EnsureAsync(SeedDocumentType(AppointmentPaperTypeId, "APPOINTMENT", "Appointment Paper",
-            "Appointment or designation paper for the position.", false, 2), ct);
+            "Appointment or designation paper for the position.", false, 2, "PERSONNEL-ACTIONS"), ct);
         await EnsureAsync(SeedDocumentType(EmploymentContractTypeId, "EMPLOYMENT-CONTRACT", "Employment Contract",
-            "Signed employment contract or job order.", true, 3), ct);
+            "Signed employment contract or job order.", true, 3, "EMPLOYMENT"), ct);
         await EnsureAsync(SeedDocumentType(PersonalDataSheetTypeId, "PDS", "Personal Data Sheet",
-            "Completed Personal Data Sheet (CS Form 212).", true, 4), ct);
+            "Completed Personal Data Sheet (CS Form 212).", true, 4, "PERSONAL"), ct);
         await EnsureAsync(SeedDocumentType(DiplomaTypeId, "DIPLOMA", "Diploma",
-            "Diploma or certificate of graduation.", false, 5), ct);
+            "Diploma or certificate of graduation.", false, 5, "EDUCATIONAL"), ct);
         await EnsureAsync(SeedDocumentType(TranscriptTypeId, "TOR", "Transcript of Records",
-            "Official transcript of academic records.", false, 6), ct);
+            "Official transcript of academic records.", false, 6, "EDUCATIONAL"), ct);
         await EnsureAsync(SeedDocumentType(ProfessionalLicenseTypeId, "PROFESSIONAL-LICENSE", "Professional License",
-            "PRC or other professional license and renewal documents.", false, 7), ct);
+            "PRC or other professional license and renewal documents.", false, 7, "GOVERNMENT"), ct);
         await EnsureAsync(SeedDocumentType(ClearanceTypeId, "CLEARANCE", "Clearance",
-            "NBI, police, barangay, medical or other clearance.", false, 8), ct);
+            "NBI, police, barangay, medical or other clearance.", false, 8, "PRE-EMPLOYMENT"), ct);
         await EnsureAsync(SeedDocumentType(TrainingCertificateTypeId, "TRAINING-CERT", "Training Certificate",
-            "Certificate of completion for training or seminars.", false, 9), ct);
+            "Certificate of completion for training or seminars.", false, 9, "TRAINING"), ct);
         await EnsureAsync(SeedDocumentType(OtherDocumentTypeId, "OTHER", "Other Personnel Document",
             "Other personnel records that do not fit another document type.", false, 10), ct);
         await db.SaveChangesAsync(ct);
@@ -286,7 +286,7 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
     }
 
     private static EmployeeDocumentType SeedDocumentType(Guid id, string code, string name, string description,
-        bool isRequired, int sortOrder)
+        bool isRequired, int sortOrder, string category = "OTHER")
     {
         var type = new EmployeeDocumentType
         {
@@ -294,6 +294,7 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
             Code = code,
             Name = name,
             Description = description,
+            Category = category,
             IsRequired = isRequired,
             IsActive = true,
             SortOrder = sortOrder

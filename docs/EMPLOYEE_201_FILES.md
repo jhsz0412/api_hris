@@ -20,7 +20,9 @@ The existing Employee Profile route remains the Employee 201 workspace. Its Docu
 - The profile gains derived document-requirement visibility and source-backed Contracts, Movements and authorized Relations history tabs. No source-owned records are duplicated.
 - The legacy document `DELETE` endpoint is retained for compatibility but now archives the record using its row version. It no longer deletes the record, version rows or stored files. The UI exposes Archive/Restore rather than destructive deletion.
 - Existing document types remain authoritative, and the seeded Personal Data Sheet requirement remains the only default required type. No new default mandatory types were introduced.
-- No schema or migration change was needed.
+- Existing document types now have configurable categories, required expiration dates, validity-period policy values, allowed file extensions and optional per-type size limits. Upload, replacement and metadata updates enforce those settings on the server; the existing frontend editor gives matching feedback.
+- The additive `AddEmployeeDocumentTypePolicies` migration backfills categories for known seeded types and leaves custom types in the `OTHER` category. It does not rewrite document identifiers, files or requirement flags.
+- No production database was modified. Generate and review the Organization migration SQL and apply it through the normal DatabaseSetup process during a planned deployment.
 
 ## Data reconciliation
 
@@ -29,6 +31,7 @@ No record or file was merged, moved or removed. A reliable duplicate scan requir
 ## Remaining limitations
 
 - Document types support a required flag, and the existing completeness query reports missing configured types, but requirements are not targeted by department, position, employment type or status; there are no grace periods or exemptions.
+- Validity periods are stored as policy configuration but cannot yet calculate expiration because document issue dates are not captured. Company-local renewal reminders are also not configured.
 - Document metadata does not yet include issuing authority, issue date, confidentiality classification or a verifier/rejection history. Verification and correction/resubmission workflows are not implemented.
 - Expiration warnings use the existing fixed 30-day UTC calculation; company-local reminder policies and renewal notifications are not configured.
 - Employee-scoped self-service document access and uploads are not implemented.

@@ -80,8 +80,10 @@ public sealed class EmployeeDocumentTests : IDisposable
 
         var seeded = await types.ListAsync(default);
         Assert.Equal(10, seeded.Count);
-        Assert.Contains(seeded, t => t.Code == "PDS" && t.IsRequired);
-        Assert.Contains(seeded, t => t.Code == "BIRTH-CERT");
+        Assert.Contains(seeded, t => t.Code == "PDS" && t.IsRequired && t.Category == "PERSONAL");
+        Assert.Contains(seeded, t => t.Code == "EMPLOYMENT-CONTRACT" && t.Category == "EMPLOYMENT");
+        Assert.Contains(seeded, t => t.Code == "BIRTH-CERT" && t.Category == "GOVERNMENT");
+        Assert.Contains(seeded, t => t.Code == "APPOINTMENT" && t.Category == "PERSONNEL-ACTIONS");
         Assert.Contains(seeded, t => t.Code == "OTHER");
 
         var created = await types.SaveAsync(null, new EmployeeDocumentTypeRequest
@@ -93,6 +95,35 @@ public sealed class EmployeeDocumentTests : IDisposable
         }, default);
         Assert.Equal("MEDICAL", created.Code);
         Assert.True(created.IsActive);
+
+        var configured = await types.SaveAsync(null, new EmployeeDocumentTypeRequest
+        {
+            Code = "MED-EXPIRING",
+            Name = "Expiring Medical Record",
+            Category = "MEDICAL",
+            RequiresExpiration = true,
+            ValidityPeriodDays = 365,
+            MaxFileSizeBytes = 2 * 1024 * 1024,
+            AllowedExtensions = ".pdf,.jpg",
+            SortOrder = 13
+        }, default);
+        Assert.Equal("MEDICAL", configured.Category);
+        Assert.True(configured.RequiresExpiration);
+        Assert.Equal(365, configured.ValidityPeriodDays);
+        Assert.Equal(2 * 1024 * 1024, configured.MaxFileSizeBytes);
+        Assert.Equal(".pdf,.jpg", configured.AllowedExtensions);
+        await Assert.ThrowsAsync<ArgumentException>(() => types.SaveAsync(null, new EmployeeDocumentTypeRequest
+        {
+            Code = "MED-DUP",
+            Name = "Duplicate extensions",
+            AllowedExtensions = ".pdf, .PDF"
+        }, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => types.SaveAsync(null, new EmployeeDocumentTypeRequest
+        {
+            Code = "MED-BAD-CATEGORY",
+            Name = "Unsupported category",
+            Category = "UNSUPPORTED"
+        }, default));
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => types.SaveAsync(null,
             new EmployeeDocumentTypeRequest { Code = "MEDICAL", Name = "Other Name" }, default));
@@ -118,6 +149,43 @@ public sealed class EmployeeDocumentTests : IDisposable
 
         await types.DeleteAsync(created.Id, default);
         await Assert.ThrowsAsync<KeyNotFoundException>(() => types.GetAsync(created.Id, default));
+    }
+
+    [Fact]
+    public async Task DocumentTypeUploadPolicyEnforcesExpirationExtensionAndSize()
+    {
+        var (db, employees, documents, types) = await CreateAsync();
+        await using var _ = db;
+        var employee = await employees.SaveAsync(null, Input("DOC-IT-POLICY"), default);
+        var type = await types.SaveAsync(null, new EmployeeDocumentTypeRequest
+        {
+            Code = "POLICY",
+            Name = "Policy Document",
+            Category = "MEDICAL",
+            RequiresExpiration = true,
+            MaxFileSizeBytes = 1024 * 1024,
+            AllowedExtensions = ".pdf",
+            SortOrder = 11
+        }, default);
+        var actor = Guid.NewGuid();
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        await Assert.ThrowsAsync<ArgumentException>(() => documents.UploadAsync(employee.Id,
+            File(Pdf("missing-expiration"), "record.pdf"), type.Id, null, actor, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => documents.UploadAsync(employee.Id,
+            File(Pdf("unsupported-extension"), "record.jpg"), type.Id, today.AddDays(10), actor, default));
+        await Assert.ThrowsAsync<ArgumentException>(() => documents.UploadAsync(employee.Id,
+            File(new byte[1024 * 1024 + 1], "record.pdf"), type.Id, today.AddDays(10), actor, default));
+
+        var uploaded = await documents.UploadAsync(employee.Id,
+            File(Pdf("valid"), "record.pdf"), type.Id, today.AddDays(10), actor, default);
+        await Assert.ThrowsAsync<ArgumentException>(() => documents.UpdateMetadataAsync(employee.Id, uploaded.Id,
+            new EmployeeDocumentUpdateRequest
+            {
+                DocumentTypeId = type.Id,
+                ExpirationDate = null,
+                RowVersion = uploaded.RowVersion
+            }, actor, default));
     }
 
     [Fact]

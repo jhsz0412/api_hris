@@ -12,6 +12,10 @@ public sealed class EmployeeDocumentTypeConfiguration : IEntityTypeConfiguration
         builder.Property(x => x.NormalizedCode).HasMaxLength(30);
         builder.Property(x => x.Name).HasMaxLength(100);
         builder.Property(x => x.Description).HasMaxLength(500);
+        builder.Property(x => x.Category).HasMaxLength(30).HasDefaultValue("OTHER");
+        builder.Property(x => x.RequiresExpiration).HasDefaultValue(false);
+        builder.Property(x => x.AllowedExtensions).HasMaxLength(100)
+            .HasDefaultValue(EmployeeDocumentRules.DefaultAllowedExtensions);
         builder.Property(x => x.IsActive).HasDefaultValue(true);
         builder.Property(x => x.SortOrder).HasDefaultValue(0);
         builder.Property(x => x.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
