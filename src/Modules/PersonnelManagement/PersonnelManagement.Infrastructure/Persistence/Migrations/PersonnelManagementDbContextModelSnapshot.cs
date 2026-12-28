@@ -58,6 +58,31 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
                     b.ToTable("AuditLogs", "PersonnelManagement");
                 });
 
+            modelBuilder.Entity("PersonnelManagement.Domain.ContractApprovalReceipt", b =>
+                {
+                    b.Property<Guid>("EventId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ContractId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("SubmissionKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("EventId");
+
+                    b.HasIndex("CompanyId", "ContractId", "SubmissionKey", "RequestId");
+
+                    b.ToTable("ContractApprovalReceipts", "PersonnelManagement");
+                });
+
             modelBuilder.Entity("PersonnelManagement.Domain.ContractType", b =>
                 {
                     b.Property<Guid>("Id")
@@ -188,6 +213,12 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateOnly?>("ActivatedDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid?>("ApprovalRequestId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uniqueidentifier");
 
@@ -221,6 +252,9 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("nvarchar(200)");
 
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
                     b.Property<string>("NormalizedContractNumber")
                         .IsRequired()
                         .HasMaxLength(50)
@@ -252,6 +286,12 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<Guid?>("SignedAttachmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("SignedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateOnly?>("SignedDate")
                         .HasColumnType("date");
 
@@ -260,6 +300,22 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
 
                     b.Property<int>("Status")
                         .HasColumnType("int");
+
+                    b.Property<Guid?>("SubmissionKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("SubmittedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("SupersededByContractId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("TerminationDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("TerminationReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<string>("Terms")
                         .HasMaxLength(10000)
@@ -389,6 +445,10 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("TimeZone")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
                     b.HasKey("Id");
 
                     b.ToTable("Companies", "Organization", t =>
@@ -443,6 +503,16 @@ namespace PersonnelManagement.Infrastructure.Persistence.Migrations
                         {
                             t.ExcludeFromMigrations();
                         });
+                });
+
+            modelBuilder.Entity("PersonnelManagement.Domain.ContractApprovalReceipt", b =>
+                {
+                    b.HasOne("PersonnelManagement.Domain.EmploymentContract", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ContractId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("PersonnelManagement.Domain.ContractType", b =>

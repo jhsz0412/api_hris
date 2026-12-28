@@ -3,6 +3,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using PersonnelManagement.Application;
 using PersonnelManagement.Infrastructure.Persistence;
+using Approvals.Application;
 
 namespace PersonnelManagement.Infrastructure;
 
@@ -19,6 +20,12 @@ public static class DependencyInjection
         services.AddScoped<ContractTypeService>();
         services.AddScoped<EmployeeMovementTypeService>();
         services.AddScoped<EmploymentContractService>();
+        services.AddScoped<ContractApprovalAttempt>();
+        services.AddScoped<ContractSubmissionProcessor>();
+        services.AddScoped<IApprovalSubmissionSource, ContractApprovalSource>();
+        services.AddScoped<IApprovalOutcomeHandler, ContractApprovalOutcomeHandler>();
+        services.AddSingleton<IApprovalConsumerRegistration, ContractApprovalRegistration>();
+        services.AddHostedService<ContractRecoveryWorker>();
         services.AddScoped<PersonnelReferenceSeeder>();
         return services;
     }

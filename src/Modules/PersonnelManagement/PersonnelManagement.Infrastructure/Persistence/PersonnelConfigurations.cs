@@ -8,6 +8,7 @@ namespace PersonnelManagement.Infrastructure.Persistence;
 internal sealed class PersonnelCompanyReference
 {
     public Guid Id { get; set; }
+    public string TimeZone { get; set; } = "Asia/Manila";
 }
 
 internal sealed class PersonnelCompanyReferenceConfiguration : IEntityTypeConfiguration<PersonnelCompanyReference>
@@ -106,6 +107,8 @@ internal sealed class EmploymentContractConfiguration : IEntityTypeConfiguration
             .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
         b.HasIndex(x => new { x.CompanyId, x.EmployeeId, x.IsPrimary, x.StartDate, x.EndDate });
         b.Property(x => x.Status).HasConversion<int>();
+        b.Property(x => x.Kind).HasConversion<int>();
+        b.Property(x => x.TerminationReason).HasMaxLength(1000);
         b.Property(x => x.RowVersion).IsRowVersion();
         b.Property(x => x.CreatedAtUtc).IsUtc();
         b.Property(x => x.UpdatedAtUtc).IsUtc();
@@ -113,6 +116,18 @@ internal sealed class EmploymentContractConfiguration : IEntityTypeConfiguration
         b.HasIndex(x => new { x.CompanyId, x.EmployeeId });
         b.HasIndex(x => new { x.CompanyId, x.ContractTypeId });
         b.HasIndex(x => new { x.CompanyId, x.Status });
+    }
+}
+
+internal sealed class ContractApprovalReceiptConfiguration : IEntityTypeConfiguration<ContractApprovalReceipt>
+{
+    public void Configure(EntityTypeBuilder<ContractApprovalReceipt> b)
+    {
+        b.ToTable("ContractApprovalReceipts");
+        b.HasKey(x => x.EventId);
+        b.HasIndex(x => new { x.CompanyId, x.ContractId, x.SubmissionKey, x.RequestId });
+        b.HasOne<EmploymentContract>().WithMany().HasForeignKey(x => new { x.CompanyId, x.ContractId })
+            .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.NoAction);
     }
 }
 

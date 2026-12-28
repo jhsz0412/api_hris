@@ -29,11 +29,14 @@ public sealed class PersonnelEmployeeDirectory(OrganizationDbContext db) : IPers
             : Query(companyId, includeArchived: true, employeeIds).ToArrayAsync(ct);
 
     private IQueryable<PersonnelEmployeeRecord> Query(Guid companyId, bool includeArchived, Guid[]? employeeIds) =>
-        db.Employees.AsNoTracking()
-            .Where(employee => employee.CompanyId == companyId && (includeArchived || !employee.IsArchived) &&
-                (employeeIds == null || employeeIds.Contains(employee.Id)))
-            .OrderBy(employee => employee.LastName).ThenBy(employee => employee.FirstName)
-            .ThenBy(employee => employee.EmployeeNumber)
-            .Select(employee => new PersonnelEmployeeRecord(employee.Id, employee.EmployeeNumber,
-                employee.FirstName + " " + employee.LastName, employee.IsArchived));
+        (from employee in db.Employees.AsNoTracking()
+         join status in db.EmploymentStatuses.AsNoTracking() on new { employee.CompanyId, Id = employee.EmploymentStatusId }
+             equals new { status.CompanyId, status.Id }
+         select new { employee, status })
+            .Where(x => x.employee.CompanyId == companyId && (includeArchived || !x.employee.IsArchived) &&
+                (employeeIds == null || employeeIds.Contains(x.employee.Id)))
+            .OrderBy(x => x.employee.LastName).ThenBy(x => x.employee.FirstName)
+            .ThenBy(x => x.employee.EmployeeNumber)
+            .Select(x => new PersonnelEmployeeRecord(x.employee.Id, x.employee.EmployeeNumber,
+                x.employee.FirstName + " " + x.employee.LastName, x.employee.IsArchived, x.status.Name));
 }

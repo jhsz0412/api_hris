@@ -3,6 +3,9 @@ using System.Text;
 using Organization.Application.Interfaces;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Approvals.Application;
+using Approvals.Domain;
+using Approvals.Infrastructure.Persistence;
 using Identity.Application.DTOs;
 using Identity.Application.Services;
 using Identity.Infrastructure.Persistence;
@@ -43,6 +46,8 @@ public sealed class EmploymentContractApiTests : WebApplicationFactory<Program>
             services.AddDbContext<IdentityDbContext>(o => o.UseInMemoryDatabase(database + "-identity"));
             services.RemoveAll<IDbContextOptionsConfiguration<PersonnelManagementDbContext>>();
             services.AddDbContext<PersonnelManagementDbContext>(o => o.UseInMemoryDatabase(database + "-personnel"));
+            services.RemoveAll<IDbContextOptionsConfiguration<ApprovalsDbContext>>();
+            services.AddDbContext<ApprovalsDbContext>(o => o.UseInMemoryDatabase(database + "-approvals"));
         });
     }
 
@@ -343,16 +348,18 @@ public sealed class EmploymentContractApiTests : WebApplicationFactory<Program>
         var input = Input("PRIMARY", OrganizationSeeder.DefaultEmployeeId, options.ContractTypes[0].Id,
             Start, Start.AddMonths(6), null, null, null) with
         {
-            IsPrimary = true, SignedDate = Start.AddDays(-1), DepartmentId = options.Departments[0].Id,
+            IsPrimary = true, DepartmentId = options.Departments[0].Id,
             PositionId = options.Positions[0].Id, JobTitle = " Contractual role ", Terms = " Terms ", Remarks = " Remarks "
         };
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Contracts,
+            input with { ContractNumber = "DRAFT-SIGNED", SignedDate = Start.AddDays(-1) })).StatusCode);
         var created = await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(Contracts, input));
         Assert.Equal("Contractual role", created.JobTitle);
         Assert.Equal("Terms", created.Terms);
         Assert.Equal(1, created.Version);
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(Contracts, input with
             { ContractNumber = "OVERLAP", StartDate = created.EndDate!.Value })).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(Contracts, input with
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Contracts, input with
             { ContractNumber = "PREVIOUS-BYPASS", StartDate = Start.AddDays(1), PreviousContractId = created.Id })).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Contracts, input with
             { ContractNumber = "BAD-DEPT", DepartmentId = Guid.NewGuid() })).StatusCode);
@@ -362,7 +369,7 @@ public sealed class EmploymentContractApiTests : WebApplicationFactory<Program>
             { ContractNumber = "BAD-PREV", PreviousContractId = Guid.NewGuid() })).StatusCode);
         var separate = await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(Contracts,
             input with { ContractNumber = "SEPARATE", EmployeeId = seed.ActiveEmployeeId }));
-        var nextInput = input with { ContractNumber = "NEXT", StartDate = created.EndDate.Value.AddDays(1), EndDate = null, PreviousContractId = created.Id };
+        var nextInput = input with { ContractNumber = "NEXT", StartDate = created.EndDate.Value.AddDays(1), EndDate = null };
         var concurrent = await Task.WhenAll(client.PostAsJsonAsync(Contracts, nextInput),
             client.PostAsJsonAsync(Contracts, nextInput with { ContractNumber = "NEXT-OTHER" }));
         Assert.Single(concurrent, x => x.IsSuccessStatusCode);
@@ -449,6 +456,164 @@ public sealed class EmploymentContractApiTests : WebApplicationFactory<Program>
         Assert.Equal(4, (await client.GetFromJsonAsync<ContractVersionResponse[]>(path + "/versions"))!.Length);
     }
 
+    [Fact]
+    public async Task ContractLifecycleApprovalsSignatureActivationRenewalExpirationAndTerminationWork()
+    {
+        var seed = await StartAsync();
+        using var client = seed.Admin;
+        var options = (await client.GetFromJsonAsync<EmploymentContractOptions>(Contracts + "/options"))!;
+        var permanent = options.ContractTypes.Single(t => t.Code == "PERMANENT").Id;
+        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+
+        var wf = await ReadAsync<ApprovalWorkflowDetails>(await client.PostAsJsonAsync("/api/approvals/workflows",
+            new ApprovalWorkflowInput("EMPLOYMENT_CONTRACT", "CONTRACT", "Contract approval", ApprovalMode.Sequential, 1,
+                ApprovalCoverageMode.AllEmployees, today.AddDays(-1), null,
+                [new ApprovalLevelInput(1, "HR Review", ApprovalCompletionRule.AllRequired, [OrganizationSeeder.DefaultEmployeeId], true)],
+                [], null)));
+        await ReadAsync<ApprovalWorkflowDetails>(await client.PutAsJsonAsync($"/api/approvals/workflows/{wf.Workflow.Id}/status",
+            new ApprovalWorkflowStatusInput(true, wf.RowVersion)));
+
+        async Task<EmploymentContractResponse> DecideAndDeliverAsync(Guid contractId, ApprovalDecision decision, string? comment = null)
+        {
+            var approval = (await client.GetFromJsonAsync<ApprovalConsumerStatus>(Contracts + "/" + contractId + "/approval"))!;
+            var inbox = (await client.GetFromJsonAsync<ApprovalInboxPage>("/api/approvals/inbox?status=Pending"))!;
+            var task = inbox.Items.Single(x => x.RequestId == approval.Request.RequestId);
+            await ReadAsync<ApprovalDecisionResult>(await client.PostAsJsonAsync(
+                $"/api/approvals/inbox/{Company.DefaultId}/{task.RequestId}/tasks/{task.Id}/decision",
+                new { decision, comment }));
+            await using var scope = Services.CreateAsyncScope();
+            var db = scope.ServiceProvider.GetRequiredService<ApprovalsDbContext>();
+            var req = await db.Requests.SingleAsync(x => x.Id == approval.Request.RequestId);
+            var outbox = await db.OutboxMessages.SingleAsync(x => x.RequestId == req.Id);
+            var handler = scope.ServiceProvider.GetServices<IApprovalOutcomeHandler>()
+                .Single(h => h.ApplicationTypeCode == "EMPLOYMENT_CONTRACT");
+            var outcome = new ApprovalOutcomeV1(outbox.Id, req.CompanyId, "EMPLOYMENT_CONTRACT", req.SourceRecordId,
+                req.ApplicantEmployeeId, req.Id, req.SubmissionKey,
+                decision == ApprovalDecision.Approve ? ApprovalOutcome.Approved : ApprovalOutcome.Rejected, outbox.OccurredAtUtc);
+            await handler.ApplyAsync(outcome, default);
+            await handler.ApplyAsync(outcome, default); // idempotent duplicate delivery
+            return (await client.GetFromJsonAsync<EmploymentContractResponse>(Contracts + "/" + contractId))!;
+        }
+
+        // 1. Rejection path
+        var rejectedDraft = await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(Contracts,
+            Input("LC-REJ", seed.ActiveEmployeeId, permanent, today, today.AddDays(30), null, null, null) with { IsPrimary = true }));
+        var submittedRej = await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(
+            Contracts + "/" + rejectedDraft.Id + "/submit", new ContractVersionInput(rejectedDraft.RowVersion)));
+        Assert.Equal("PendingApproval", submittedRej.Status);
+        var rejected = await DecideAndDeliverAsync(rejectedDraft.Id, ApprovalDecision.Reject, "Needs revision");
+        Assert.Equal("Rejected", rejected.Status);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync(Contracts + "/" + rejected.Id,
+            Input("LC-REJ", seed.ActiveEmployeeId, permanent, today, today.AddDays(30), null, null, null, rejected.RowVersion))).StatusCode);
+
+        // 2. Approval -> Signed upload -> Confirm signature -> Future-dated stays Signed -> Effective activation
+        var futureStart = today.AddDays(5);
+        var draft = await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(Contracts,
+            Input("LC-001", seed.ActiveEmployeeId, permanent, futureStart, today.AddDays(25), null, null, null) with { IsPrimary = true }));
+        var submitted = await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(
+            Contracts + "/" + draft.Id + "/submit", new ContractVersionInput(draft.RowVersion)));
+        Assert.Equal("PendingApproval", submitted.Status);
+        var approved = await DecideAndDeliverAsync(draft.Id, ApprovalDecision.Approve);
+        Assert.Equal("Approved", approved.Status);
+        Assert.Null(approved.SignedDate);
+        Assert.Equal("Active", approved.EmploymentStatusName);
+
+        using var form = new MultipartFormDataContent();
+        form.Add(new ByteArrayContent(Encoding.ASCII.GetBytes("%PDF-1.7\nsigned")), "file", "signed.pdf");
+        form.Add(new StringContent(Convert.ToBase64String(approved.RowVersion)), "rowVersion");
+        var signedDoc = await ReadAsync<ContractAttachmentResponse>(await client.PostAsync(Contracts + "/" + approved.Id + "/attachments", form));
+        approved = (await client.GetFromJsonAsync<EmploymentContractResponse>(Contracts + "/" + approved.Id))!;
+
+        var signed = await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(
+            Contracts + "/" + approved.Id + "/confirm-signature",
+            new ContractSignatureInput(today, signedDoc.Id, approved.RowVersion)));
+        Assert.Equal("Signed", signed.Status);
+        Assert.Equal(today, signed.SignedDate);
+        Assert.Equal(signedDoc.Id, signed.SignedAttachmentId);
+
+        await using (var scope = Services.CreateAsyncScope())
+        {
+            var svc = scope.ServiceProvider.GetRequiredService<EmploymentContractService>();
+            await svc.ProcessEffectiveDatesAsync(Company.DefaultId, default);
+        }
+        Assert.Equal("Signed", (await client.GetFromJsonAsync<EmploymentContractResponse>(Contracts + "/" + signed.Id))!.Status);
+
+        // Create an immediate-effective contract to test activation, expiring query, renewal & supersession
+        var activeDraft = await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(Contracts,
+            Input("LC-NOW", OrganizationSeeder.DefaultEmployeeId, permanent, today.AddDays(-2), today.AddDays(10), null, null, null) with { IsPrimary = true }));
+        await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(Contracts + "/" + activeDraft.Id + "/submit", new ContractVersionInput(activeDraft.RowVersion)));
+        var activeApproved = await DecideAndDeliverAsync(activeDraft.Id, ApprovalDecision.Approve);
+        using var form2 = new MultipartFormDataContent();
+        form2.Add(new ByteArrayContent(Encoding.ASCII.GetBytes("%PDF-1.7\nsigned2")), "file", "signed2.pdf");
+        form2.Add(new StringContent(Convert.ToBase64String(activeApproved.RowVersion)), "rowVersion");
+        var doc2 = await ReadAsync<ContractAttachmentResponse>(await client.PostAsync(Contracts + "/" + activeApproved.Id + "/attachments", form2));
+        activeApproved = (await client.GetFromJsonAsync<EmploymentContractResponse>(Contracts + "/" + activeApproved.Id))!;
+        await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(
+            Contracts + "/" + activeApproved.Id + "/confirm-signature",
+            new ContractSignatureInput(today, doc2.Id, activeApproved.RowVersion)));
+
+        await using (var scope = Services.CreateAsyncScope())
+        {
+            var svc = scope.ServiceProvider.GetRequiredService<EmploymentContractService>();
+            await svc.ProcessEffectiveDatesAsync(Company.DefaultId, default);
+        }
+        var active = (await client.GetFromJsonAsync<EmploymentContractResponse>(Contracts + "/" + activeDraft.Id))!;
+        Assert.Equal("Active", active.Status);
+        Assert.Equal(today, active.ActivatedDate);
+
+        var expiring = (await client.GetFromJsonAsync<EmploymentContractResponse[]>(Contracts + "/expiring?withinDays=15"))!;
+        Assert.Contains(expiring, x => x.Id == active.Id);
+
+        // Renewal supersedes active contract when effective
+        var renewalDraft = await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(Contracts,
+            Input("LC-REN", OrganizationSeeder.DefaultEmployeeId, permanent, today, today.AddDays(60), null, null, null) with
+            {
+                IsPrimary = true, Kind = EmploymentContractKind.Renewal, PreviousContractId = active.Id
+            }));
+        await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(Contracts + "/" + renewalDraft.Id + "/submit", new ContractVersionInput(renewalDraft.RowVersion)));
+        var renewalApproved = await DecideAndDeliverAsync(renewalDraft.Id, ApprovalDecision.Approve);
+        using var form3 = new MultipartFormDataContent();
+        form3.Add(new ByteArrayContent(Encoding.ASCII.GetBytes("%PDF-1.7\nsigned3")), "file", "signed3.pdf");
+        form3.Add(new StringContent(Convert.ToBase64String(renewalApproved.RowVersion)), "rowVersion");
+        var doc3 = await ReadAsync<ContractAttachmentResponse>(await client.PostAsync(Contracts + "/" + renewalApproved.Id + "/attachments", form3));
+        renewalApproved = (await client.GetFromJsonAsync<EmploymentContractResponse>(Contracts + "/" + renewalApproved.Id))!;
+        await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(
+            Contracts + "/" + renewalApproved.Id + "/confirm-signature",
+            new ContractSignatureInput(today, doc3.Id, renewalApproved.RowVersion)));
+
+        await using (var scope = Services.CreateAsyncScope())
+        {
+            var svc = scope.ServiceProvider.GetRequiredService<EmploymentContractService>();
+            await svc.ProcessEffectiveDatesAsync(Company.DefaultId, default);
+        }
+        var renewal = (await client.GetFromJsonAsync<EmploymentContractResponse>(Contracts + "/" + renewalDraft.Id))!;
+        var superseded = (await client.GetFromJsonAsync<EmploymentContractResponse>(Contracts + "/" + active.Id))!;
+        Assert.Equal("Active", renewal.Status);
+        Assert.Equal("Superseded", superseded.Status);
+        Assert.Equal(renewal.Id, superseded.SupersededByContractId);
+
+        // Future termination rejected; today termination succeeds
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Contracts + "/" + renewal.Id + "/terminate",
+            new ContractTerminationInput(today.AddDays(1), "Future", renewal.RowVersion))).StatusCode);
+        var terminated = await ReadAsync<EmploymentContractResponse>(await client.PostAsJsonAsync(
+            Contracts + "/" + renewal.Id + "/terminate",
+            new ContractTerminationInput(today, "Mutual separation", renewal.RowVersion)));
+        Assert.Equal("Terminated", terminated.Status);
+        Assert.Equal(today, terminated.TerminationDate);
+    }
+
+    [Fact]
+    public void ContractLifecycleMigrationsHaveNoPendingModelChanges()
+    {
+        using var personnel = new PersonnelManagementDbContext(new DbContextOptionsBuilder<PersonnelManagementDbContext>()
+            .UseSqlServer("Server=unused;Database=unused;Integrated Security=true;TrustServerCertificate=true").Options);
+        Assert.False(personnel.Database.HasPendingModelChanges());
+
+        using var approvals = new ApprovalsDbContext(new DbContextOptionsBuilder<ApprovalsDbContext>()
+            .UseSqlServer("Server=unused;Database=unused;Integrated Security=true;TrustServerCertificate=true").Options);
+        Assert.False(approvals.Database.HasPendingModelChanges());
+    }
+
     private static EmploymentContractInput Input(string contractNumber, Guid employeeId, Guid contractTypeId,
         DateOnly startDate, DateOnly? endDate, DateOnly? probationStartDate, DateOnly? probationEndDate,
         string? notes, byte[]? rowVersion = null) =>
@@ -495,12 +660,19 @@ public sealed class EmploymentContractApiTests : WebApplicationFactory<Program>
         var identity = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         var seeder = new IdentitySeeder(identity, new PasswordService());
         await seeder.SeedAsync(password);
+        await seeder.LinkAdministratorEmployeeAsync(OrganizationSeeder.DefaultEmployeeId);
         await seeder.SeedGrantsAsync();
         Assert.Equal(6, await identity.Permissions.CountAsync(x => x.Code.StartsWith("personnel.")));
 
         var personnelDb = scope.ServiceProvider.GetRequiredService<PersonnelManagementDbContext>();
         await personnelDb.Database.EnsureCreatedAsync();
+        personnelDb.Set<PersonnelCompanyReference>().AddRange(
+            new PersonnelCompanyReference { Id = Company.DefaultId, TimeZone = "Asia/Manila" },
+            new PersonnelCompanyReference { Id = other.Id, TimeZone = "Asia/Manila" });
+        await personnelDb.SaveChangesAsync();
         await new PersonnelReferenceSeeder(personnelDb).SeedAsync([Company.DefaultId, other.Id]);
+        var approvalsDb = scope.ServiceProvider.GetRequiredService<ApprovalsDbContext>();
+        await approvalsDb.Database.EnsureCreatedAsync();
 
         var client = await LoginAsync();
         Select(client, Company.DefaultId);

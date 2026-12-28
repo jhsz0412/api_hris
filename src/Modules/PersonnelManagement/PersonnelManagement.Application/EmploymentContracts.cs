@@ -3,7 +3,7 @@ using PersonnelManagement.Domain;
 
 namespace PersonnelManagement.Application;
 
-public sealed record PersonnelEmployeeRecord(Guid Id, string EmployeeNumber, string Name, bool IsArchived);
+public sealed record PersonnelEmployeeRecord(Guid Id, string EmployeeNumber, string Name, bool IsArchived, string EmploymentStatusName = "");
 public sealed record PersonnelEmployeeOption(Guid Id, string EmployeeNumber, string Name);
 public sealed record EmploymentContractTypeOption(Guid Id, string Code, string Name);
 public sealed record EmploymentContractOptions(PersonnelEmployeeOption[] Employees,
@@ -23,13 +23,19 @@ public sealed record EmploymentContractResponse(Guid Id, string ContractNumber, 
     DateOnly? EndDate, DateOnly? ProbationStartDate, DateOnly? ProbationEndDate, string? Notes, string Status,
     DateTime CreatedAtUtc, DateTime? UpdatedAtUtc, byte[] RowVersion,
     DateOnly? SignedDate, Guid? DepartmentId, Guid? PositionId, string? JobTitle, string? Terms,
-    string? Remarks, Guid? PreviousContractId, bool IsPrimary, int Version);
+    string? Remarks, Guid? PreviousContractId, bool IsPrimary, int Version,
+    string Kind, Guid? ApprovalRequestId, Guid? SignedByUserId, Guid? SignedAttachmentId,
+    DateOnly? ActivatedDate, DateOnly? TerminationDate, string? TerminationReason, Guid? SupersededByContractId,
+    string? EmploymentStatusName);
 
 public sealed record EmploymentContractInput([Required] string ContractNumber, Guid EmployeeId, Guid ContractTypeId,
     DateOnly StartDate, DateOnly? EndDate, DateOnly? ProbationStartDate, DateOnly? ProbationEndDate, string? Notes,
     byte[]? RowVersion, DateOnly? SignedDate = null, Guid? DepartmentId = null, Guid? PositionId = null,
     string? JobTitle = null, string? Terms = null, string? Remarks = null, Guid? PreviousContractId = null,
-    bool IsPrimary = true);
+    bool IsPrimary = true, EmploymentContractKind Kind = EmploymentContractKind.New);
+
+public sealed record ContractSignatureInput(DateOnly SignedDate, Guid SignedAttachmentId, byte[]? RowVersion);
+public sealed record ContractTerminationInput(DateOnly TerminationDate, string Reason, byte[]? RowVersion);
 
 public sealed record ContractVersionInput(byte[]? RowVersion);
 public sealed record EmploymentContractFilter(Guid? EmployeeId = null, string? Status = null,
@@ -58,4 +64,8 @@ public interface IEmploymentContractRepository
     Task<EmploymentContractAttachment[]> AttachmentsAsync(Guid companyId, Guid id, CancellationToken ct);
     Task<EmploymentContractAttachment?> AttachmentAsync(Guid companyId, Guid id, Guid attachmentId, bool track, CancellationToken ct);
     void AddAttachment(EmploymentContractAttachment attachment);
+    Task<DateOnly> TodayAsync(Guid companyId, CancellationToken ct);
+    Task<EmploymentContract[]> DueAsync(CancellationToken ct);
+    Task<ContractApprovalReceipt?> ReceiptAsync(Guid companyId, Guid eventId, CancellationToken ct);
+    void AddReceipt(ContractApprovalReceipt receipt);
 }

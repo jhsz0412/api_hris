@@ -18,7 +18,8 @@ public sealed class ApprovalApplicationType
         Register("a6300077-3285-49aa-a524-1d7c34273201", "OVERTIME", "Overtime", "Overtime"),
         Register("a6300077-3285-49aa-a524-1d7c34273202", "LEAVE", "Leave", "Leave"),
         Register("a6300077-3285-49aa-a524-1d7c34273203", "OFFICIAL_BUSINESS", "Official Business", "OfficialBusiness"),
-        Register("a6300077-3285-49aa-a524-1d7c34273204", "CHANGE_SCHEDULE", "Change Schedule", "Scheduling")
+        Register("a6300077-3285-49aa-a524-1d7c34273204", "CHANGE_SCHEDULE", "Change Schedule", "Scheduling"),
+        Register("a6300077-3285-49aa-a524-1d7c34273205", "EMPLOYMENT_CONTRACT", "Employment Contract", "PersonnelManagement")
     });
 
     private static ApprovalApplicationType Register(string id, string code, string name, string module) => new()

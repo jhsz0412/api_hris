@@ -7,7 +7,8 @@ public sealed class EmploymentContractService(
     IEmploymentContractRepository contracts,
     IPersonnelReferenceRepository references,
     IPersonnelEmployeeDirectory employees,
-    IContractFileStorage files)
+    IContractFileStorage files, ContractSubmissionProcessor submissions,
+    Approvals.Application.IApprovalConsumerService approvals)
 {
     public async Task<EmploymentContractOptions> OptionsAsync(CancellationToken ct)
     {
@@ -82,14 +83,19 @@ public sealed class EmploymentContractService(
                 throw new ArgumentException("Inactive contract types cannot be used.");
 
             await employees.ValidateAssignmentAsync(actor.CompanyId, input.DepartmentId, input.PositionId, ct);
+            if (!Enum.IsDefined(input.Kind)) throw new ArgumentException("Invalid contract kind.");
+            if ((input.Kind == EmploymentContractKind.New) != (input.PreviousContractId is null))
+                throw new ArgumentException("Renewals and amendments require a previous contract; new contracts cannot reference one.");
+            if (input.SignedDate is not null) throw new ArgumentException("Use signature confirmation after approval.");
             if (input.PreviousContractId is Guid previousId)
             {
                 var previous = await contracts.GetAsync(actor.CompanyId, previousId, false, ct);
-                if (previous is null || previous.EmployeeId != input.EmployeeId || previous.Id == id || previous.StartDate >= input.StartDate)
+                if (previous is null || previous.EmployeeId != input.EmployeeId || previous.Id == id || previous.StartDate >= input.StartDate ||
+                    previous.Status is not (EmploymentContractStatus.Active or EmploymentContractStatus.Signed or EmploymentContractStatus.Expired))
                     throw new ArgumentException("Previous contract must belong to this employment and start before this contract.");
             }
             var item = existing ?? new EmploymentContract { CompanyId = actor.CompanyId };
-            item.SignedDate = input.SignedDate;
+            item.Kind = input.Kind;
             item.DepartmentId = input.DepartmentId;
             item.PositionId = input.PositionId;
             item.JobTitle = input.JobTitle;
@@ -108,7 +114,8 @@ public sealed class EmploymentContractService(
             if (item.IsPrimary && companyContracts.Any(other =>
                 other.Id != item.Id && other.EmployeeId == item.EmployeeId && other.IsPrimary &&
                 other.Status != EmploymentContractStatus.Cancelled && other.Status != EmploymentContractStatus.Rejected &&
-                other.StartDate <= (item.EndDate ?? DateOnly.MaxValue) && item.StartDate <= (other.EndDate ?? DateOnly.MaxValue)))
+                other.StartDate <= (item.EndDate ?? DateOnly.MaxValue) && item.StartDate <= (other.EndDate ?? DateOnly.MaxValue) &&
+                !(item.PreviousContractId == other.Id && item.Kind != EmploymentContractKind.New)))
                 throw new InvalidOperationException("Primary contract periods cannot overlap for the same employment.");
             if (existing is null) contracts.Add(item);
             else item.Revise();
@@ -133,6 +140,116 @@ public sealed class EmploymentContractService(
         }, ct);
     }
 
+    public async Task<EmploymentContractResponse> SubmitAsync(Guid id, byte[]? rowVersion, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(PersonnelManagementPermissions.ContractsManage, true);
+        var row = await contracts.WriteAsync(actor.CompanyId, PersonnelWriteResources.Contracts, async () =>
+        {
+            var current = await contracts.GetAsync(actor.CompanyId, id, true, ct) ?? throw new KeyNotFoundException();
+            current.EnsureDraft();
+            PersonnelReferenceValidation.CheckVersion(current.RowVersion, rowVersion);
+            if (current.Kind != EmploymentContractKind.New)
+            {
+                var previous = await contracts.GetAsync(actor.CompanyId, current.PreviousContractId!.Value, false, ct);
+                if (previous?.EmployeeId != current.EmployeeId || previous.Status is not (EmploymentContractStatus.Active or EmploymentContractStatus.Signed or EmploymentContractStatus.Expired))
+                    throw new InvalidOperationException("Previous contract is no longer eligible.");
+            }
+            current.Submit(Guid.NewGuid(), actor.UserId);
+            return current;
+        }, ct);
+        try { await submissions.ProcessAsync(actor.CompanyId, id, ct); }
+        catch (Approvals.Application.ApprovalSubmissionRejectedException) { throw; }
+        catch (Exception) when (!ct.IsCancellationRequested) { /* Durable intent is retried by recovery. */ }
+        return await GetAsync(id, ct);
+    }
+
+    public async Task<Approvals.Application.ApprovalConsumerStatus?> ApprovalAsync(Guid id, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(PersonnelManagementPermissions.ContractsRead, false);
+        var row = await contracts.GetAsync(actor.CompanyId, id, false, ct) ?? throw new KeyNotFoundException();
+        if (row.SubmissionKey is not Guid key) return null;
+        return await approvals.GetStatusAsync(new(actor.CompanyId, ContractApprovalSource.Code, id, row.EmployeeId, key, key), ct);
+    }
+
+    public async Task<EmploymentContractResponse> ConfirmSignatureAsync(Guid id, ContractSignatureInput input, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(PersonnelManagementPermissions.ContractsManage, true);
+        await contracts.WriteAsync(actor.CompanyId, PersonnelWriteResources.Contracts, async () =>
+        {
+            var row = await contracts.GetAsync(actor.CompanyId, id, true, ct) ?? throw new KeyNotFoundException();
+            PersonnelReferenceValidation.CheckVersion(row.RowVersion, input.RowVersion);
+            _ = await contracts.AttachmentAsync(actor.CompanyId, id, input.SignedAttachmentId, false, ct)
+                ?? throw new ArgumentException("Select an uploaded signed contract document.");
+            row.ConfirmSignature(input.SignedDate, actor.UserId, input.SignedAttachmentId);
+            return true;
+        }, ct);
+        return await GetAsync(id, ct);
+    }
+
+    public async Task<EmploymentContractResponse> TerminateAsync(Guid id, ContractTerminationInput input, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(PersonnelManagementPermissions.ContractsManage, true);
+        await contracts.WriteAsync(actor.CompanyId, PersonnelWriteResources.Contracts, async () =>
+        {
+            var row = await contracts.GetAsync(actor.CompanyId, id, true, ct) ?? throw new KeyNotFoundException();
+            PersonnelReferenceValidation.CheckVersion(row.RowVersion, input.RowVersion);
+            if (input.TerminationDate > await contracts.TodayAsync(actor.CompanyId, ct))
+                throw new ArgumentException("Future termination dates are not supported.");
+            row.Terminate(input.TerminationDate, input.Reason);
+            return true;
+        }, ct);
+        return await GetAsync(id, ct);
+    }
+
+    public async Task<EmploymentContractResponse[]> ExpiringAsync(int withinDays, CancellationToken ct)
+    {
+        if (withinDays is < 0 or > 3650) throw new ArgumentException("Expiration window must be between 0 and 3650 days.");
+        var actor = access.RequireCompany(PersonnelManagementPermissions.ContractsRead, false);
+        var today = await contracts.TodayAsync(actor.CompanyId, ct);
+        return (await ListAsync(ct)).Where(x => x.Status == nameof(EmploymentContractStatus.Active) &&
+            x.EndDate >= today && x.EndDate <= today.AddDays(withinDays)).ToArray();
+    }
+
+    public async Task ProcessEffectiveDatesAsync(Guid companyId, CancellationToken ct)
+    {
+        var today = await contracts.TodayAsync(companyId, ct);
+        await contracts.WriteAsync(companyId, PersonnelWriteResources.Contracts, async () =>
+        {
+            var rows = await contracts.ListAsync(companyId, ct);
+            var activatedThisRun = new HashSet<Guid>();
+            foreach (var row in rows.Where(x => x.Status == EmploymentContractStatus.Signed && x.EndDate < today))
+            {
+                var current = await contracts.GetAsync(companyId, row.Id, true, ct);
+                current!.Expire(today);
+            }
+            foreach (var row in rows.Where(x => x.Status == EmploymentContractStatus.Active && x.EndDate < today))
+            {
+                var current = await contracts.GetAsync(companyId, row.Id, true, ct);
+                current!.Expire(today);
+            }
+            foreach (var row in rows.Where(x => x.Status == EmploymentContractStatus.Signed && x.StartDate <= today &&
+                         (!x.EndDate.HasValue || x.EndDate >= today))
+                         .OrderBy(x => x.StartDate))
+            {
+                EmploymentContract? previous = null;
+                if (row.PreviousContractId is Guid previousId)
+                {
+                    previous = await contracts.GetAsync(companyId, previousId, true, ct);
+                    if (previous?.EmployeeId != row.EmployeeId || previous.Status is not (EmploymentContractStatus.Active or EmploymentContractStatus.Expired))
+                        continue;
+                }
+                if (rows.Any(x => x.Id != row.Id && x.Id != row.PreviousContractId && x.EmployeeId == row.EmployeeId &&
+                    x.IsPrimary && row.IsPrimary && x.Status == EmploymentContractStatus.Active) ||
+                    row.IsPrimary && rows.Any(x => activatedThisRun.Contains(x.Id) && x.EmployeeId == row.EmployeeId && x.IsPrimary)) continue;
+                var current = await contracts.GetAsync(companyId, row.Id, true, ct);
+                current!.Activate(today);
+                activatedThisRun.Add(row.Id);
+                if (previous?.Status == EmploymentContractStatus.Active) previous.Supersede(row.Id);
+            }
+            return true;
+        }, ct);
+    }
+
     public async Task<ContractVersionResponse[]> VersionsAsync(Guid id, CancellationToken ct)
     {
         var actor = access.RequireCompany(PersonnelManagementPermissions.ContractsRead, false);
@@ -152,7 +269,8 @@ public sealed class EmploymentContractService(
     {
         var actor = access.RequireCompany(PersonnelManagementPermissions.ContractsManage, true);
         var contract = await contracts.GetAsync(actor.CompanyId, id, false, ct) ?? throw new KeyNotFoundException();
-        contract.EnsureDraft();
+        if (contract.Status is not (EmploymentContractStatus.Draft or EmploymentContractStatus.Approved))
+            throw new InvalidOperationException("Documents can be uploaded while drafting or after approval before signing.");
         PersonnelReferenceValidation.CheckVersion(contract.RowVersion, rowVersion);
         var stored = await files.SaveAsync(actor.CompanyId, id, file, ct);
         try
@@ -160,9 +278,10 @@ public sealed class EmploymentContractService(
             return await contracts.WriteAsync(actor.CompanyId, PersonnelWriteResources.Contracts, async () =>
             {
                 var current = await contracts.GetAsync(actor.CompanyId, id, true, ct) ?? throw new KeyNotFoundException();
-                current.EnsureDraft();
+                if (current.Status is not (EmploymentContractStatus.Draft or EmploymentContractStatus.Approved))
+                    throw new InvalidOperationException("Contract no longer accepts documents.");
                 PersonnelReferenceValidation.CheckVersion(current.RowVersion, rowVersion);
-                current.Revise();
+                if (current.IsDraft) current.Revise(); else current.RecordSignedDocumentUpload();
                 var attachment = new EmploymentContractAttachment
                 {
                     CompanyId = actor.CompanyId, ContractId = id, FileName = stored.FileName,
@@ -217,5 +336,8 @@ public sealed class EmploymentContractService(
             contract.ProbationEndDate, contract.Notes, contract.Status.ToString(), contract.CreatedAtUtc,
             contract.UpdatedAtUtc, contract.RowVersion, contract.SignedDate, contract.DepartmentId,
             contract.PositionId, contract.JobTitle, contract.Terms, contract.Remarks, contract.PreviousContractId,
-            contract.IsPrimary, contract.Version);
+            contract.IsPrimary, contract.Version, contract.Kind.ToString(), contract.ApprovalRequestId,
+            contract.SignedByUserId, contract.SignedAttachmentId, contract.ActivatedDate,
+            contract.TerminationDate, contract.TerminationReason, contract.SupersededByContractId,
+            employee?.EmploymentStatusName);
 }

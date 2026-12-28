@@ -16,6 +16,7 @@ public sealed class PersonnelManagementDbContext(
     public DbSet<EmploymentContract> EmploymentContracts => Set<EmploymentContract>();
     public DbSet<EmploymentContractVersion> EmploymentContractVersions => Set<EmploymentContractVersion>();
     public DbSet<EmploymentContractAttachment> EmploymentContractAttachments => Set<EmploymentContractAttachment>();
+    public DbSet<ContractApprovalReceipt> ContractApprovalReceipts => Set<ContractApprovalReceipt>();
 
     private bool saving;
 
@@ -41,10 +42,19 @@ public sealed class PersonnelManagementDbContext(
         {
             if (entry.State == EntityState.Deleted)
                 throw new InvalidOperationException("Contracts must be cancelled, never deleted.");
-            if (entry.State == EntityState.Modified &&
-                (entry.OriginalValues.GetValue<EmploymentContractStatus>(nameof(EmploymentContract.Status)) != EmploymentContractStatus.Draft ||
-                 entry.Property(x => x.CompanyId).IsModified))
-                throw new InvalidOperationException("Finalized contracts and company ownership are immutable.");
+            if (entry.State == EntityState.Modified && entry.Property(x => x.CompanyId).IsModified)
+                throw new InvalidOperationException("Company ownership is immutable.");
+            if (entry.State == EntityState.Modified && entry.OriginalValues.GetValue<EmploymentContractStatus>(nameof(EmploymentContract.Status)) != EmploymentContractStatus.Draft)
+            {
+                var allowed = new HashSet<string> { nameof(EmploymentContract.Status), nameof(EmploymentContract.Version),
+                    nameof(EmploymentContract.ApprovalRequestId), nameof(EmploymentContract.SignedDate),
+                    nameof(EmploymentContract.SubmissionKey), nameof(EmploymentContract.SubmittedByUserId),
+                    nameof(EmploymentContract.SignedByUserId), nameof(EmploymentContract.SignedAttachmentId),
+                    nameof(EmploymentContract.ActivatedDate), nameof(EmploymentContract.TerminationDate),
+                    nameof(EmploymentContract.TerminationReason), nameof(EmploymentContract.SupersededByContractId) };
+                if (entry.Properties.Any(x => x.IsModified && !allowed.Contains(x.Metadata.Name)))
+                    throw new InvalidOperationException("Finalized contract terms are immutable.");
+            }
             entry.Entity.Validate();
             if (entry.State == EntityState.Modified && entry.Entity.Version <= entry.OriginalValues.GetValue<int>(nameof(EmploymentContract.Version)))
                 entry.Property(x => x.Version).CurrentValue = entry.OriginalValues.GetValue<int>(nameof(EmploymentContract.Version)) + 1;
@@ -53,7 +63,8 @@ public sealed class PersonnelManagementDbContext(
         {
             var attachment = entry.Entity;
             var parent = changed.SingleOrDefault(x => x.Entity.Id == attachment.ContractId && x.Entity.CompanyId == attachment.CompanyId);
-            if (parent is null || !parent.Entity.IsDraft || entry.State == EntityState.Deleted ||
+            if (parent is null || parent.Entity.Status is not (EmploymentContractStatus.Draft or EmploymentContractStatus.Approved) ||
+                (entry.State == EntityState.Modified && !parent.Entity.IsDraft) || entry.State == EntityState.Deleted ||
                 (entry.State == EntityState.Modified && (entry.Properties.Any(x => x.IsModified && x.Metadata.Name != nameof(EmploymentContractAttachment.IsRemoved)) ||
                     entry.OriginalValues.GetValue<bool>(nameof(EmploymentContractAttachment.IsRemoved)) || !attachment.IsRemoved)))
                 throw new InvalidOperationException("Attachments can only be added or removed with a draft contract revision.");
@@ -83,7 +94,10 @@ public sealed class PersonnelManagementDbContext(
                         contract.ContractTypeId, contract.StartDate, contract.EndDate, contract.ProbationStartDate,
                         contract.ProbationEndDate, contract.Notes, contract.SignedDate, contract.DepartmentId,
                         contract.PositionId, contract.JobTitle, contract.Terms, contract.Remarks,
-                        contract.PreviousContractId, contract.IsPrimary, contract.Version, contract.Status
+                        contract.PreviousContractId, contract.IsPrimary, contract.Kind, contract.Version, contract.Status,
+                        contract.SubmissionKey, contract.SubmittedByUserId, contract.ApprovalRequestId, contract.SignedByUserId,
+                        contract.SignedAttachmentId, contract.ActivatedDate, contract.TerminationDate,
+                        contract.TerminationReason, contract.SupersededByContractId
                     },
                     AttachmentIds = attachmentIds
                 }, json)

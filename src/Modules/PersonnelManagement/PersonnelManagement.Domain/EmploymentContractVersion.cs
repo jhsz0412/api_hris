@@ -25,3 +25,12 @@ public sealed class EmploymentContractAttachment
     public Guid? UploadedByUserId { get; init; }
     public bool IsRemoved { get; set; }
 }
+
+public sealed class ContractApprovalReceipt
+{
+    public Guid EventId { get; init; }
+    public Guid CompanyId { get; init; }
+    public Guid ContractId { get; init; }
+    public Guid SubmissionKey { get; init; }
+    public Guid RequestId { get; init; }
+}

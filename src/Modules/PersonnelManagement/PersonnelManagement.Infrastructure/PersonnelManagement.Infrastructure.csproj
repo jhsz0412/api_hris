@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <InternalsVisibleTo Include="HrisSys.ApiTests" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="../PersonnelManagement.Application/PersonnelManagement.Application.csproj" />
     <ProjectReference Include="../PersonnelManagement.Domain/PersonnelManagement.Domain.csproj" />
     <ProjectReference Include="../../../BuildingBlocks/BuildingBlocks.Infrastructure/BuildingBlocks.Infrastructure.csproj" />

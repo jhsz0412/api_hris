@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using PersonnelManagement.Application;
+using Approvals.Application;
 
 namespace PersonnelManagement.Presentation.Controllers;
 
@@ -14,8 +15,27 @@ public sealed class EmploymentContractsController(EmploymentContractService serv
     [HttpGet("options"), Authorize(Policy = "permission:" + PersonnelManagementPermissions.ContractsRead)]
     public Task<EmploymentContractOptions> Options(CancellationToken ct) => service.OptionsAsync(ct);
 
+    [HttpGet("expiring"), Authorize(Policy = "permission:" + PersonnelManagementPermissions.ContractsRead)]
+    public Task<EmploymentContractResponse[]> Expiring([FromQuery] int withinDays, CancellationToken ct) =>
+        service.ExpiringAsync(withinDays == 0 ? 30 : withinDays, ct);
+
     [HttpGet("{id:guid}"), Authorize(Policy = "permission:" + PersonnelManagementPermissions.ContractsRead)]
     public Task<EmploymentContractResponse> Get(Guid id, CancellationToken ct) => service.GetAsync(id, ct);
+
+    [HttpGet("{id:guid}/approval"), Authorize(Policy = "permission:" + PersonnelManagementPermissions.ContractsRead)]
+    public Task<ApprovalConsumerStatus?> Approval(Guid id, CancellationToken ct) => service.ApprovalAsync(id, ct);
+
+    [HttpPost("{id:guid}/submit"), Authorize(Policy = "permission:" + PersonnelManagementPermissions.ContractsManage)]
+    public Task<EmploymentContractResponse> Submit(Guid id, ContractVersionInput input, CancellationToken ct) =>
+        service.SubmitAsync(id, input.RowVersion, ct);
+
+    [HttpPost("{id:guid}/confirm-signature"), Authorize(Policy = "permission:" + PersonnelManagementPermissions.ContractsManage)]
+    public Task<EmploymentContractResponse> ConfirmSignature(Guid id, ContractSignatureInput input, CancellationToken ct) =>
+        service.ConfirmSignatureAsync(id, input, ct);
+
+    [HttpPost("{id:guid}/terminate"), Authorize(Policy = "permission:" + PersonnelManagementPermissions.ContractsManage)]
+    public Task<EmploymentContractResponse> Terminate(Guid id, ContractTerminationInput input, CancellationToken ct) =>
+        service.TerminateAsync(id, input, ct);
 
     [HttpPost, Authorize(Policy = "permission:" + PersonnelManagementPermissions.ContractsManage)]
     public Task<EmploymentContractResponse> Create(EmploymentContractInput input, CancellationToken ct) =>

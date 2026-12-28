@@ -1,6 +1,6 @@
 # Personnel management
 
-Personnel Management owns company-scoped employment contracts, employee movements and the resulting employment history. It is delivered in sequential phases. This document describes **Phase 1: module foundation and reference data** and **Phase 2: employment contract management**; contract lifecycle approvals and employee movement transactions are intentionally out of scope for Phase 2.
+Personnel Management owns company-scoped employment contracts, employee movements and the resulting employment history. It is delivered in sequential phases. This document describes **Phase 1: module foundation and reference data**, **Phase 2: employment contract management** and **Phase 3: contract lifecycle and approvals**; employee movement transactions and overview/history are delivered in later phases.
 
 The module follows the existing four-project structure under `src/Modules/PersonnelManagement` (`Domain`, `Application`, `Infrastructure`, `Presentation`) and owns its own EF Core context and SQL schema, `PersonnelManagement`. The API composition root registers the module in [Program.cs](../src/HrisSys.Api/Program.cs), and the host supplies authorization through [PersonnelAccess.cs](../src/HrisSys.Api/Integrations/PersonnelAccess.cs). The existing `PersonnelActions` scaffold is unchanged.
 
@@ -22,7 +22,15 @@ No employment contract records or employee movement transactions are created in 
 - Navigation item **Employment Contracts** under Personnel Management and the frontend route `/personnel/contracts`, with list/search/filter, details, create/edit draft form and draft cancellation.
 - Additive `AddEmploymentContracts` and `CompleteContractDrafts` migrations and API/frontend tests.
 
-Contract lifecycle transitions, approvals, movements and employment history are delivered in later phases. Phase 2 creates, edits and cancels draft contract records; non-draft contracts are read-only. It does not submit approvals, activate contracts or modify Organization assignments.
+## Phase 3 scope
+
+- Centralized Approvals integration (`EMPLOYMENT_CONTRACT` application type) for new contracts, renewals and amendments, with durable submission recovery (`ContractRecoveryWorker`) and idempotent outcome handling (`ContractApprovalReceipt`).
+- Full contract lifecycle statuses: `Draft`, `PendingApproval`, `Approved`, `Signed`, `Active`, `Expired`, `Superseded`, `Terminated`, `Rejected`, `Cancelled` (legacy `Completed = 6` preserved for compatibility).
+- Separation of approval, signature confirmation (`POST /api/personnel/contracts/{id}/confirm-signature` with signed attachment upload on `Approved` contracts, signed date and actor), and effective-date activation (`ContractRecoveryWorker` / `ProcessEffectiveDatesAsync` using company time zone).
+- Renewal and amendment workflows linking `PreviousContractId` and superseding the previous active contract only when the replacement contract becomes effective.
+- Authorized termination (`POST /api/personnel/contracts/{id}/terminate` with non-future date and reason), automatic expiration of past-end contracts without terminating employment, and upcoming expiration queries (`GET /api/personnel/contracts/expiring?withinDays=`).
+- Contract-scoped approval progress endpoint (`GET /api/personnel/contracts/{id}/approval`) and separate `employmentStatusName` display.
+- Additive `AddContractLifecycle` (PersonnelManagement) and `RegisterEmploymentContractApprovalType` (Approvals) migrations.
 
 ## Default reference data
 
@@ -158,8 +166,13 @@ Create/update body: `{ code, name, description, isActive, rowVersion? }` (`rowVe
 | GET | `/api/personnel/contracts` | `personnel.contracts.read` | List employment contracts for the selected company |
 | GET | `/api/personnel/contracts/options` | `personnel.contracts.read` | List active contract types and non-archived company employees |
 | GET | `/api/personnel/contracts/{id}` | `personnel.contracts.read` | Get one employment contract |
+| GET | `/api/personnel/contracts/{id}/approval` | `personnel.contracts.read` | Contract-scoped approval progress (`ApprovalConsumerStatus?`) |
+| GET | `/api/personnel/contracts/expiring?withinDays=30` | `personnel.contracts.read` | List active contracts expiring within the given day window (0–3650) |
 | POST | `/api/personnel/contracts` | `personnel.contracts.manage` | Create a draft employment contract |
 | PUT | `/api/personnel/contracts/{id}` | `personnel.contracts.manage` | Update a draft employment contract |
+| POST | `/api/personnel/contracts/{id}/submit` | `personnel.contracts.manage` | Submit a draft contract for centralized approval |
+| POST | `/api/personnel/contracts/{id}/confirm-signature` | `personnel.contracts.manage` | Confirm signed document and date on an approved contract |
+| POST | `/api/personnel/contracts/{id}/terminate` | `personnel.contracts.manage` | Terminate a signed or active contract (`terminationDate`, `reason`) |
 | POST | `/api/personnel/contracts/{id}/cancel` | `personnel.contracts.manage` | Cancel a draft, body `{rowVersion}`, returns 204 |
 | DELETE | `/api/personnel/contracts/{id}?rowVersion={base64}` | `personnel.contracts.manage` | Compatibility alias for cancellation, returns 204 |
 | GET | `/api/personnel/contracts/{id}/versions` | `personnel.contracts.read` | Immutable revisions, newest first |

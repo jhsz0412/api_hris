@@ -56,6 +56,7 @@ if (organizationEnabled)
     services.AddTimekeepingInfrastructure(config);
     services.AddScoped<ITimekeepingAccess, TimekeepingAccess>();
     services.AddPersonnelManagementInfrastructure(config);
+    services.AddScoped<IContractBackgroundCompany, PersonnelContractBackgroundCompany>();
     services.AddScoped<IPersonnelAccess, PersonnelAccess>();
     services.AddScoped<IPersonnelEmployeeDirectory, PersonnelEmployeeDirectory>();
     services.AddScoped<IContractFileStorage, PersonnelContractFileStorage>();

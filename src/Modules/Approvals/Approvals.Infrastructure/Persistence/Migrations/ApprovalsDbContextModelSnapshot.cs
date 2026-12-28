@@ -94,6 +94,15 @@ namespace Approvals.Infrastructure.Persistence.Migrations
                             IsEnabled = true,
                             Name = "Change Schedule",
                             OwningModule = "Scheduling"
+                        },
+                        new
+                        {
+                            Id = new Guid("a6300077-3285-49aa-a524-1d7c34273205"),
+                            Code = "EMPLOYMENT_CONTRACT",
+                            IsConsumerAvailable = false,
+                            IsEnabled = true,
+                            Name = "Employment Contract",
+                            OwningModule = "PersonnelManagement"
                         });
                 });
 

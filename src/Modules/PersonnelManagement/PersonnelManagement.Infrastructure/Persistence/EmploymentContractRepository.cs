@@ -6,7 +6,7 @@ namespace PersonnelManagement.Infrastructure.Persistence;
 
 internal sealed class EmploymentContractRepository(
     PersonnelManagementDbContext db,
-    PersonnelWriteTransaction transaction) : IEmploymentContractRepository
+    PersonnelWriteTransaction transaction, TimeProvider clock) : IEmploymentContractRepository
 {
     public Task<T> WriteAsync<T>(Guid companyId, string resource, Func<Task<T>> change, CancellationToken ct)
     {
@@ -50,4 +50,23 @@ internal sealed class EmploymentContractRepository(
     }
 
     public void AddAttachment(EmploymentContractAttachment attachment) => db.EmploymentContractAttachments.Add(attachment);
+
+    public async Task<DateOnly> TodayAsync(Guid companyId, CancellationToken ct)
+    {
+        var zoneId = await db.Set<PersonnelCompanyReference>().AsNoTracking()
+            .Where(x => x.Id == companyId).Select(x => x.TimeZone).SingleOrDefaultAsync(ct)
+            ?? throw new KeyNotFoundException("Company not found.");
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
+        return DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone).DateTime);
+    }
+
+    public Task<EmploymentContract[]> DueAsync(CancellationToken ct) =>
+        db.EmploymentContracts.AsNoTracking().Where(x => x.Status == EmploymentContractStatus.PendingApproval ||
+            x.Status == EmploymentContractStatus.Signed || x.Status == EmploymentContractStatus.Active)
+            .ToArrayAsync(ct);
+
+    public Task<ContractApprovalReceipt?> ReceiptAsync(Guid companyId, Guid eventId, CancellationToken ct) =>
+        db.ContractApprovalReceipts.AsNoTracking().SingleOrDefaultAsync(x => x.CompanyId == companyId && x.EventId == eventId, ct);
+
+    public void AddReceipt(ContractApprovalReceipt receipt) => db.ContractApprovalReceipts.Add(receipt);
 }
