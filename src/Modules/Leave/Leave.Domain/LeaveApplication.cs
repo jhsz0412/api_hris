@@ -1,3 +1,5 @@
+using System.Text.Json;
+
 namespace Leave.Domain;
 
 public enum LeaveApplicationStatus
@@ -52,14 +54,23 @@ public sealed class LeaveApplication : ICompanyLeaveRecord
         Days.RemoveAll(day => !selection.ContainsKey(day.Date));
         foreach (var current in Days)
         {
-            current.Portion = selection[current.Date].Portion;
+            current.SetSnapshot(selection[current.Date]);
             selection.Remove(current.Date);
         }
-        Days.AddRange(selection.Values.Select(day => new LeaveApplicationDay
+        Days.AddRange(selection.Values.Select(day =>
         {
-            CompanyId = CompanyId, ApplicationId = Id, Date = day.Date, Portion = day.Portion
+            var row = new LeaveApplicationDay { CompanyId = CompanyId, ApplicationId = Id, Date = day.Date };
+            row.SetSnapshot(day);
+            return row;
         }));
         MarkChanged();
+    }
+
+    public bool MatchesCalendar(LeaveCalculation calculation)
+    {
+        if (Days.Count != calculation.Days.Length || TotalDays != calculation.TotalDays) return false;
+        var calculated = calculation.Days.ToDictionary(day => day.Date);
+        return Days.All(day => calculated.TryGetValue(day.Date, out var current) && day.Matches(current));
     }
 
     public void RequireDraft()
@@ -137,7 +148,28 @@ public sealed class LeaveApplicationDay : ICompanyLeaveRecord
     public Guid ApplicationId { get; init; }
     public DateOnly Date { get; init; }
     public LeaveDayPortion Portion { get; set; }
+    public string? CalendarRevision { get; private set; }
+    public string? CalendarTimeZoneId { get; private set; }
+    public string? CoveredIntervalsJson { get; private set; }
     public decimal Days => LeaveCalculator.PortionDays(Portion);
+
+    internal void SetSnapshot(LeaveCalculatedDay day)
+    {
+        Portion = day.Portion;
+        CalendarRevision = day.CalendarRevision;
+        CalendarTimeZoneId = day.CalendarTimeZoneId;
+        CoveredIntervalsJson = EncodeIntervals(day);
+    }
+
+    internal bool Matches(LeaveCalculatedDay day) =>
+        Portion == day.Portion && CalendarRevision == day.CalendarRevision && CalendarTimeZoneId == day.CalendarTimeZoneId &&
+        CoveredIntervalsJson == EncodeIntervals(day);
+
+    public LeaveCalculatedDay Describe() => new(Date, Portion, Days, CalendarRevision, CalendarTimeZoneId,
+        CoveredIntervalsJson is null ? null : JsonSerializer.Deserialize<LeaveCoveredInterval[]>(CoveredIntervalsJson));
+
+    private static string? EncodeIntervals(LeaveCalculatedDay day) =>
+        day.CoveredIntervals is null ? null : JsonSerializer.Serialize(day.CoveredIntervals);
 }
 
 public sealed class LeaveAttachment : ICompanyLeaveRecord

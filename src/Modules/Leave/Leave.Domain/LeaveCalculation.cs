@@ -10,7 +10,13 @@ public enum LeaveDayPortion
 
 public sealed record LeaveDaySelection(DateOnly Date, LeaveDayPortion Portion);
 
-public sealed record LeaveCalculatedDay(DateOnly Date, LeaveDayPortion Portion, decimal Days);
+public sealed record LeaveCoveredInterval(DateTimeOffset Start, DateTimeOffset End);
+
+public sealed record LeaveCalculatedDay(DateOnly Date, LeaveDayPortion Portion, decimal Days,
+    string? CalendarRevision = null, string? CalendarTimeZoneId = null, LeaveCoveredInterval[]? CoveredIntervals = null);
+
+public sealed record LeaveScheduledDay(DateOnly Date, bool Working, bool Holiday, bool Missing, bool Legacy,
+    string? Revision, string? TimeZoneId, LeaveCoveredInterval[] Intervals);
 
 public sealed record LeaveCalculation(DateOnly StartDate, DateOnly EndDate, decimal TotalDays, LeaveCalculatedDay[] Days);
 
@@ -25,8 +31,6 @@ public static class LeaveCalculator
         _ => throw new ArgumentException("Unsupported leave day portion.")
     };
 
-    // Rotating and overnight schedules are owned by Scheduling. This calculator only supports
-    // company-local full and half days on eligible working days in the company workweek.
     public static LeaveCalculation Calculate(LeaveCalendar calendar, DateOnly startDate, DateOnly endDate,
         IEnumerable<LeaveDaySelection>? selections, decimal? maximumDaysPerRequest)
     {
@@ -37,6 +41,7 @@ public static class LeaveCalculator
             throw new ArgumentException("The end date cannot be before the start date.");
         if (endDate.DayNumber - startDate.DayNumber + 1 > MaximumRangeDays)
             throw new ArgumentException($"A leave request cannot span more than {MaximumRangeDays} calendar days.");
+        calendar.RequireCoverage(startDate, endDate);
 
         var selected = (selections ?? []).ToArray();
         var days = new List<LeaveCalculatedDay>();
@@ -46,7 +51,7 @@ public static class LeaveCalculator
             {
                 var date = DateOnly.FromDayNumber(day);
                 if (calendar.IsWorkingDay(date))
-                    days.Add(new LeaveCalculatedDay(date, LeaveDayPortion.Full, PortionDays(LeaveDayPortion.Full)));
+                    days.Add(calendar.Cover(date, LeaveDayPortion.Full));
             }
         }
         else
@@ -62,7 +67,7 @@ public static class LeaveCalculator
                     throw new ArgumentException($"Selected date {item.Date:yyyy-MM-dd} is listed more than once.");
                 if (!calendar.IsWorkingDay(item.Date))
                     throw new ArgumentException($"Selected date {item.Date:yyyy-MM-dd} is not an eligible working day.");
-                days.Add(new LeaveCalculatedDay(item.Date, item.Portion, PortionDays(item.Portion)));
+                days.Add(calendar.Cover(item.Date, item.Portion));
             }
             days.Sort((left, right) => left.Date.CompareTo(right.Date));
         }

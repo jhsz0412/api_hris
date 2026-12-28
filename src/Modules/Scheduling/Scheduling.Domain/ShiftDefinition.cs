@@ -70,9 +70,12 @@ public sealed class ShiftDefinition
             return new DateTimeOffset(local, zone.GetUtcOffset(local));
         }
         var interval = new ShiftInterval(Convert(start), Convert(start.AddMinutes(DurationMinutes)));
+        var elapsed = (interval.End - interval.Start).TotalMinutes;
+        if (elapsed is <= 0 or >= 1440)
+            throw new ArgumentException("The dated shift must last more than zero and less than 24 elapsed hours.");
         var resolvedBreaks = Breaks.OrderBy(item => item.StartMinute).Select(item =>
             new ResolvedBreak(new ShiftInterval(Convert(start.AddMinutes(item.StartMinute)), Convert(start.AddMinutes(item.EndMinute))), item.IsPaid)).ToArray();
-        var expected = (interval.End - interval.Start).TotalMinutes -
+        var expected = elapsed -
             resolvedBreaks.Where(item => !item.IsPaid).Sum(item => (item.Interval.End - item.Interval.Start).TotalMinutes);
         return new(workDate, zone.Id, interval, resolvedBreaks.Where(item => !item.IsPaid).Select(item => item.Interval).ToArray(), (int)expected, resolvedBreaks);
     }

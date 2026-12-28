@@ -1,4 +1,5 @@
 using Scheduling.Domain;
+using Leave.Domain;
 
 namespace HrisSys.UnitTests;
 
@@ -35,6 +36,26 @@ public sealed class ShiftDefinitionTests
         Assert.Throws<ArgumentException>(() => fall.Resolve(new(2027, 11, 7), zone));
         var across = Shift(new(0, 0), new(5, 0), 0, []);
         Assert.Equal(240, across.Resolve(new(2027, 3, 14), zone).ExpectedMinutes);
+    }
+
+    [Fact]
+    public void LeaveHalvesSplitActualWorkingTimeAcrossAnOffsetChange()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("America/New_York");
+        var date = new DateOnly(2027, 3, 13);
+        var shift = Shift(new(22, 0), new(6, 0), 1, [new(120, 150, false)]).Resolve(date, zone);
+        var unpaid = Assert.Single(shift.UnpaidBreaks);
+        var day = new LeaveScheduledDay(date, true, false, false, false, "revision", zone.Id,
+            [new(shift.Interval.Start, unpaid.Start), new(unpaid.End, shift.Interval.End)]);
+        var calendar = LeaveCalendar.FromSchedule([day], zone.Id, date);
+        var first = calendar.Cover(date, LeaveDayPortion.Morning);
+        var second = calendar.Cover(date, LeaveDayPortion.Afternoon);
+        Assert.Equal(195, first.CoveredIntervals!.Sum(item => (item.End - item.Start).TotalMinutes));
+        Assert.Equal(195, second.CoveredIntervals!.Sum(item => (item.End - item.Start).TotalMinutes));
+        Assert.Equal(first.CoveredIntervals![^1].End, second.CoveredIntervals![0].Start);
+        Assert.Equal(0.5m, second.Days);
+        Assert.Equal(date, second.Date);
+        Assert.Equal(TimeSpan.FromHours(-4), second.CoveredIntervals![^1].End.Offset);
     }
 
     private static ShiftDefinition Shift(TimeOnly start, TimeOnly end, int offset, ShiftBreakInput[] breaks) =>

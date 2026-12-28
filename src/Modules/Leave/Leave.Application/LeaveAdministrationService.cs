@@ -89,7 +89,7 @@ public sealed class LeaveAdministrationService(ILeaveAccess access, ILeaveApplic
         var history = await applications.HistoryAsync(actor.CompanyId, app.Id, ct);
         var progress = await workflow.ProgressAsync(app, ct, administration: true);
         var canCancel = actor.CanCancelApprovedLeave && app.Status == LeaveApplicationStatus.Approved && today < app.Days.Min(day => day.Date);
-        var days = app.Days.OrderBy(day => day.Date).Select(day => new LeaveCalculatedDay(day.Date, day.Portion, day.Days)).ToArray();
+        var days = app.Days.OrderBy(day => day.Date).Select(day => day.Describe()).ToArray();
         var privateDetails = actor.CanViewSensitiveLeave ? await drafts.DescribeAsync(app, ct) : null;
         return new(Row(app, type?.Name, employee), LeaveHistory.Describe(history, actor.CanViewSensitiveLeave), progress, privateDetails,
             canCancel, app.RowVersion, days);

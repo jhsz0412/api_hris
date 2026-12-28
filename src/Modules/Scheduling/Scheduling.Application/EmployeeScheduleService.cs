@@ -5,7 +5,8 @@ using Scheduling.Domain;
 namespace Scheduling.Application;
 
 public sealed class EmployeeScheduleService(ISchedulingAccess access, ISchedulingStore store, PatternService patternService,
-    IEmployeeScheduleCalendar calendar, ILeaveOrganizationDirectory organization, IApprovalOrganizationDirectory departments, TimeProvider clock)
+    IEmployeeScheduleCalendar calendar, ILeaveOrganizationDirectory organization, IApprovalOrganizationDirectory departments,
+    IScheduleChangeLeaveCheck leave, TimeProvider clock)
 {
     public async Task<ScheduleAdminOptions> OptionsAsync(CancellationToken ct)
     {
@@ -104,6 +105,7 @@ public sealed class EmployeeScheduleService(ISchedulingAccess access, ISchedulin
         var additions = new List<EmployeeScheduleDay>();
         var errors = new List<string>();
         var roster = (await organization.EmploymentsAsync(company, input.From, input.EmployeeIds, ct)).ToDictionary(employee => employee.EmployeeId);
+        var leaveDays = (await leave.DaysAsync(company, input.EmployeeIds, input.From, input.To, ct)).ToHashSet();
         foreach (var employee in input.EmployeeIds)
         {
             var employeeAssignments = assignments.Where(row => row.EmployeeId == employee).ToArray();
@@ -114,6 +116,8 @@ public sealed class EmployeeScheduleService(ISchedulingAccess access, ISchedulin
                     days.Add(EmployeeScheduleCalendar.Describe(published, true));
                     continue;
                 }
+                if (leaveDays.Contains(new(employee, date)))
+                    errors.Add($"{roster[employee].EmployeeNumber} has pending or approved leave on {date:yyyy-MM-dd}.");
                 var assignment = employeeAssignments.SingleOrDefault(row => row.Covers(date));
                 if (assignment is null)
                 {

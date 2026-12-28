@@ -73,7 +73,7 @@ Both pages use the portal company selector and clear cached data when the select
 
 ### Limitations
 
-- Scheduling owns the working calendar and holiday data. Leave's calendar routes use a compatibility adapter. The fixed workweek still drives Leave calculations until the employee schedule integration is enabled.
+- Scheduling owns the working calendar and holiday data. Leave's calendar routes use a compatibility adapter. The standalone Leave Types preview illustrates policy rules against the fixed workweek. Employee drafts and submissions use the published employee calendar when available.
 - Minimum notice days are counted as calendar days prior to the start date in the company time zone; working-day notice rules are not supported.
 
 ## Phase 2 — Manual entitlements and ledger
@@ -137,9 +137,13 @@ My Leave can copy a rejected or cancelled application into a separate draft with
 
 ## Verification and deployment
 
+A published overnight shift belongs to the local date it starts. Full-day leave covers all its working intervals. First half and second half split actual working time in two, excluding unpaid breaks, even across midnight or a time-zone transition. The day ledger still uses 1 or 0.5 days. The portal shows each covered interval with its local date, time, and UTC offset. Legacy workweeks provide day-only coverage before the employment's first scheduled date, and later gaps block calculation.
+
+Drafts use the current calendar. A changed calculation must be saved again before submission. Submission holds the company schedule lock and persists calendar revisions and covered intervals alongside the day quantities. Existing submitted applications retain their saved results and historical rows without intervals keep their original day-only display.
+
 The API tests use synthetic employments and test both company selections for one linked person. SQL Server integration tests use disposable LocalDB databases. The real Approvals lifecycle tests cover routing failure, receipt recovery, outcome redelivery, concurrent submissions, competing cancellation and approval, compensation, and ledger reconciliation. Frontend tests cover calculation, retry behavior, private details and clearing the prior company view. No live deployment was validated.
 
-Deployment order follows DatabaseSetup's Organization, Identity, Navigation, Approvals and Leave migration sequence. Configure the target through `ConnectionStrings__HrisSys` or the setup executable's `appsettings.json`, then run the `--reference-only` setup command above. Use Windows CMD from the backend checkout to inspect the migration model and generate idempotent SQL for review.
+Deployment order follows DatabaseSetup's Organization, Identity, Navigation, Approvals, Leave and Scheduling migration sequence. Configure the target through `ConnectionStrings__HrisSys` or the setup executable's `appsettings.json`, then run the `--reference-only` setup command above. Use Windows CMD from the backend checkout to inspect the migration model and generate idempotent SQL for review.
 
 ```cmd
 dotnet ef migrations has-pending-model-changes -c LeaveDbContext -p src\Modules\Leave\Leave.Infrastructure -s src\HrisSys.Api
@@ -147,4 +151,4 @@ dotnet ef migrations has-pending-model-changes -c ApprovalsDbContext -p src\Modu
 dotnet ef migrations script --idempotent -c LeaveDbContext -p src\Modules\Leave\Leave.Infrastructure -s src\HrisSys.Api -o leave-upgrade.sql
 ```
 
-After setup, sign in again for synchronized permissions, configure a company workweek and holiday dates, create a leave type and a covering period, grant an opening balance where needed, and activate a `LEAVE` approval workflow. Applicants and delegated authors with access can see their application reasons and files. Company-wide access to sensitive details is controlled by `leave.administration.sensitive`. The approval inbox presents approval decisions and workflow progress. End-to-end payroll, carryover, accrual, rotating schedules, and partial or retroactive cancellation remain deferred.
+After setup, sign in again for synchronized permissions. Configure holidays and either publish staff schedules or use the legacy workweek for employments that have not reached their scheduling effective date. Create a leave type and period, grant an opening balance where needed, and activate a `LEAVE` approval workflow. Applicants and delegated authors with access can see their application reasons and files. Company-wide access to sensitive details is controlled by `leave.administration.sensitive`. Payroll, carryover, accrual, and partial or retroactive cancellation remain deferred.

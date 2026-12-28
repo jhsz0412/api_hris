@@ -16,7 +16,10 @@ public sealed record ScheduleChangeResolution(byte[] RowVersion, string Reason);
 public interface IScheduleChangeLeaveCheck
 {
     Task<bool> HasLeaveAsync(Guid company, Guid employee, DateOnly date, CancellationToken ct);
+    Task<LeaveScheduleConflictDay[]> DaysAsync(Guid company, Guid[] employees, DateOnly from, DateOnly to, CancellationToken ct);
 }
+
+public sealed record LeaveScheduleConflictDay(Guid EmployeeId, DateOnly Date);
 
 public interface IScheduleChangeBackgroundCompany
 {

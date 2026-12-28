@@ -274,6 +274,17 @@ namespace Leave.Infrastructure.Persistence.Migrations
                     b.Property<DateOnly>("Date")
                         .HasColumnType("date");
 
+                    b.Property<string>("CalendarRevision")
+                        .HasMaxLength(180)
+                        .HasColumnType("nvarchar(180)");
+
+                    b.Property<string>("CalendarTimeZoneId")
+                        .HasMaxLength(128)
+                        .HasColumnType("nvarchar(128)");
+
+                    b.Property<string>("CoveredIntervalsJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<int>("Portion")
                         .HasColumnType("int");
 

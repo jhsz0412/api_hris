@@ -2,10 +2,12 @@ using Leave.Application;
 using Leave.Domain;
 using Organization.Application.Interfaces;
 using Scheduling.Application;
+using Scheduling.Domain;
 
 namespace Leave.Infrastructure;
 
-internal sealed class LeaveCalendarProvider(ICompanyCalendarConfiguration configuration, ILeaveOrganizationDirectory organization,
+internal sealed class LeaveCalendarProvider(ICompanyCalendarConfiguration configuration, IEmployeeScheduleCalendar employeeSchedules,
+    ILeaveOrganizationDirectory organization,
     TimeProvider clock) : ILeaveCalendarProvider
 {
     public async Task<LeaveClock> GetClockAsync(Guid companyId, CancellationToken ct)
@@ -34,5 +36,16 @@ internal sealed class LeaveCalendarProvider(ICompanyCalendarConfiguration config
         var legacy = new CompanyWorkweek { CompanyId = companyId, Monday = days.Monday, Tuesday = days.Tuesday,
             Wednesday = days.Wednesday, Thursday = days.Thursday, Friday = days.Friday, Saturday = days.Saturday, Sunday = days.Sunday };
         return LeaveCalendar.Create(legacy, calendar.Holidays.Select(holiday => holiday.Date), clockInfo.TimeZoneId, clockInfo.LocalToday);
+    }
+
+    public async Task<LeaveCalendar> GetCalendarAsync(Guid companyId, Guid employeeId, DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var clockInfo = await GetClockAsync(companyId, ct);
+        var schedule = await employeeSchedules.ReadAsync(companyId, employeeId, from, to, ct);
+        return LeaveCalendar.FromSchedule(schedule.Select(day => new LeaveScheduledDay(day.WorkDate,
+            day.Status == ScheduleDayStatus.Working, day.Status == ScheduleDayStatus.Holiday,
+            day.Status == ScheduleDayStatus.Missing, day.IsLegacy, day.CalendarRevision, day.TimeZoneId,
+            (day.WorkingIntervals ?? []).Select(interval => new LeaveCoveredInterval(interval.Start, interval.End)).ToArray())),
+            clockInfo.TimeZoneId, clockInfo.LocalToday);
     }
 }

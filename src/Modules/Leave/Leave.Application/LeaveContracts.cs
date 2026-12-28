@@ -41,6 +41,7 @@ public interface ILeaveCalendarProvider
 {
     Task<LeaveClock> GetClockAsync(Guid companyId, CancellationToken ct);
     Task<LeaveCalendar> GetCalendarAsync(Guid companyId, CancellationToken ct);
+    Task<LeaveCalendar> GetCalendarAsync(Guid companyId, Guid employeeId, DateOnly from, DateOnly to, CancellationToken ct);
 }
 
 public interface ILeavePolicyRepository

@@ -20,6 +20,8 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Organization.Domain.Entities;
 using Organization.Infrastructure.Persistence;
+using Scheduling.Application;
+using Scheduling.Domain;
 using Scheduling.Infrastructure;
 
 namespace HrisSys.ApiTests;
@@ -322,6 +324,11 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
         Assert.All(submitted, app => Assert.Equal("Pending", app.Application.Status));
         Assert.Equal(employeeA, submitted[0].Application.EmployeeId);
         Assert.Equal(employeeB, submitted[1].Application.EmployeeId);
+        Assert.Equal(22, submitted[0].Days.Single().CoveredIntervals!.First().Start.Hour);
+        Assert.Equal(9, submitted[1].Days.Single().CoveredIntervals!.First().Start.Hour);
+        var calendarRoute = "/api/scheduling/schedules/mine?from=2027-01-04&to=2027-01-04";
+        Assert.Equal(employeeA, Assert.Single((await clientA.GetFromJsonAsync<ScheduleDayView[]>(calendarRoute))!).EmployeeId);
+        Assert.Equal(employeeB, Assert.Single((await clientB.GetFromJsonAsync<ScheduleDayView[]>(calendarRoute))!).EmployeeId);
         Assert.Equal(HttpStatusCode.NotFound, (await clientB.GetAsync($"{route}/{setupA.Application.Id}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await clientB.GetAsync($"{route}/{setupA.Application.Id}/approval")).StatusCode);
         Assert.Equal(setupB.Application.Id, Assert.Single((await clientB.GetFromJsonAsync<LeaveApplicationSummary[]>(route))!).Id);
@@ -365,6 +372,16 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
                 new LeavePeriodInput(type.Id, "January", date, date.AddDays(10), null)));
             await ReadAsync<LeaveBalanceMutationResponse>(await client.PostAsJsonAsync(balances + "/grants",
                 new LeaveGrantInput(employee, type.Id, period.Id, grant, "Opening", "opening")));
+            var overnight = employee == employeeA;
+            var shift = await ReadAsync<ShiftDetails>(await client.PostAsJsonAsync("/api/scheduling/shifts",
+                new ShiftInput("STD", "Standard shift", overnight ? new TimeOnly(22, 0) : new TimeOnly(9, 0),
+                    overnight ? new TimeOnly(6, 0) : new TimeOnly(17, 0), overnight ? 1 : 0, true, [new(120, 150, false)], null)));
+            var pattern = await ReadAsync<PatternDetails>(await client.PostAsJsonAsync("/api/scheduling/patterns",
+                new PatternInput("STD", "Standard pattern", SchedulePatternKind.Rotating, 1, true, [new(1, shift.RevisionId, false)], null)));
+            await ReadAsync<AssignmentDetails[]>(await client.PostAsJsonAsync("/api/scheduling/schedules/assignments",
+                new ScheduleAssignmentInput([employee], pattern.RevisionId, date, date, date, null)));
+            await ReadAsync<SchedulePublication>(await client.PostAsJsonAsync("/api/scheduling/schedules/publish",
+                new SchedulePublishInput([employee], date, date)));
             var workflow = await ReadAsync<ApprovalWorkflowDetails>(await client.PostAsJsonAsync(workflows,
                 new ApprovalWorkflowInput("LEAVE", "VAC", "Vacation review", mode, levels, ApprovalCoverageMode.AllEmployees, Today, Today,
                     Enumerable.Range(1, levels).Select(n => new ApprovalLevelInput(n, $"Level {n}", ApprovalCompletionRule.AllRequired, [employee], true)).ToArray(), [], null)));
@@ -402,7 +419,7 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
         var identity = scope.ServiceProvider.GetRequiredService<IdentityDbContext>();
         var role = new Role { CompanyId = companyId, Name = "Own leave and approvals" };
         var codes = new[] { LeavePermissions.BalancesRead, LeavePermissions.ApplicationsManage, LeavePermissions.ApplicationsRead,
-            ApprovalPermissions.Decide, ApprovalPermissions.InboxRead };
+            ApprovalPermissions.Decide, ApprovalPermissions.InboxRead, SchedulingPermissions.MyScheduleRead };
         role.ReplacePermissions(await identity.Permissions.Where(permission => codes.Contains(permission.Code)).ToArrayAsync());
         var assignment = new UserRole { CompanyId = companyId, UserId = AdministrationService.AdministratorId, Role = role, RoleId = role.Id };
         assignment.Scopes.Add(new UserRoleScope { UserRoleId = assignment.Id, ScopeType = ScopeType.Own });

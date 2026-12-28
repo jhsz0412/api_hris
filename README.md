@@ -206,7 +206,7 @@ See the [Approvals verification and handoff](docs/APPROVALS_HANDOFF.md) for the 
 
 See [Leave management](docs/LEAVE_MANAGEMENT.md) for policies, calendars, manual entitlements, eligibility, attachments, approval integration, cancellation, permissions and deployment commands.
 
-See [Scheduling](docs/SCHEDULING.md) for company shifts, breaks, weekly and rotating patterns, dated previews, and database setup.
+See [Scheduling](docs/SCHEDULING.md) for company shifts, rotating patterns, assignments, publication, holiday ownership, Change Schedule approvals, Leave integration, and database setup.
 
 ### Identity and access
 

@@ -19,6 +19,8 @@ public sealed class EmployeeScheduleCalendar(ISchedulingStore store, ICompanyCon
         if (companies.CompanyId != companyId || !companies.CanReadCompany(companyId))
             throw new UnauthorizedAccessException();
         PatternService.ValidateRange(from, to, allowLegacy ? 366 : 93);
+        if ((await organization.EmploymentsAsync(companyId, from, [employeeId], ct)).Length == 0)
+            throw new KeyNotFoundException("Employment not found in this company.");
         var days = (await store.PublishedAsync(companyId, [employeeId], from, to, ct)).ToDictionary(day => day.WorkDate);
         var holidays = (await store.HolidaysAsync(companyId, from, to, ct)).ToDictionary(holiday => holiday.Date);
         var effective = allowLegacy ? await store.FirstScheduledDateAsync(companyId, employeeId, ct) : from;
@@ -32,7 +34,9 @@ public sealed class EmployeeScheduleCalendar(ISchedulingStore store, ICompanyCon
             if (days.TryGetValue(date, out var published))
             {
                 var view = Describe(published, true);
-                return holiday is null || published.HolidayWorkAuthorized ? view : OverrideHoliday(view, holiday);
+                if (holiday is null) return view;
+                return published.HolidayWorkAuthorized ? view with { HolidayName = holiday.Name, CalendarRevision = HolidayRevision(view, holiday) }
+                    : OverrideHoliday(view, holiday);
             }
             if (workweek is null || effective != null && date >= effective) return Missing(employeeId, date);
             var legacy = Missing(employeeId, date) with
@@ -56,8 +60,11 @@ public sealed class EmployeeScheduleCalendar(ISchedulingStore store, ICompanyCon
     {
         Status = ScheduleDayStatus.Holiday, StartsAt = null, EndsAt = null, ExpectedMinutes = 0,
         WorkingIntervals = [], Breaks = [], HolidayName = holiday.Name,
-        CalendarRevision = view.CalendarRevision + "/holiday:" + holiday.Id.ToString("D") + "/" + Convert.ToBase64String(holiday.RowVersion)
+        CalendarRevision = HolidayRevision(view, holiday)
     };
+
+    private static string HolidayRevision(ScheduleDayView view, SchedulingHoliday holiday) =>
+        view.CalendarRevision + "/holiday:" + holiday.Id.ToString("D") + "/" + Convert.ToBase64String(holiday.RowVersion);
 
     private static ShiftInterval[] WorkingIntervals(DateTimeOffset? start, DateTimeOffset? end, ResolvedBreak[] breaks)
     {

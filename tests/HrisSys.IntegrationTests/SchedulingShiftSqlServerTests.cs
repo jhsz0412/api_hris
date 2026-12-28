@@ -3,6 +3,7 @@ using Approvals.Application;
 using Approvals.Domain;
 using Approvals.Infrastructure;
 using Approvals.Infrastructure.Persistence;
+using Leave.Application;
 using Leave.Infrastructure;
 using Leave.Infrastructure.Persistence;
 using Microsoft.Extensions.Configuration;
@@ -33,12 +34,18 @@ public sealed class SchedulingShiftSqlServerTests
         services.AddLeaveInfrastructure(config);
         services.AddApprovalsInfrastructure(config);
         services.AddScheduleChangeIntegration<TestScope>();
-        services.AddSingleton<TimeProvider>(new SchedulingClock());
+        services.AddLeaveApprovalIntegration<TestScope>();
+        var clock = new SchedulingClock();
+        services.AddSingleton<TimeProvider>(clock);
+        services.AddSingleton<LostScheduleReceipt>();
+        services.AddScoped<ApprovalConsumerService>();
+        services.AddScoped<IApprovalConsumerService, InterruptScheduleReceipt>();
         services.AddScoped<TestScope>();
         services.AddScoped<ICompanyContext>(sp => sp.GetRequiredService<TestScope>());
         services.AddScoped<ISchedulingAccess>(sp => sp.GetRequiredService<TestScope>());
         services.AddScoped<IApprovalAccess>(sp => sp.GetRequiredService<TestScope>());
         services.AddScoped<IApprovalExecutionAccess>(sp => sp.GetRequiredService<TestScope>());
+        services.AddScoped<ILeaveAccess>(sp => sp.GetRequiredService<TestScope>());
         await using var provider = services.BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var sp = scope.ServiceProvider;
@@ -138,8 +145,14 @@ public sealed class SchedulingShiftSqlServerTests
             await Assert.ThrowsAsync<ScheduleChangeConflictException>(() => changes.PreviewAsync(changeInput, false, default));
             changeInput = changeInput with { ShiftRevisionId = latest.RevisionId };
             var draft = await changes.SaveAsync(null, changeInput, false, default);
+            sp.GetRequiredService<LostScheduleReceipt>().Interrupt = true;
             var submitted = await changes.SubmitAsync(draft.Id, new(draft.RowVersion), default);
+            Assert.Equal("SubmissionPending", submitted.ApprovalStatus);
+            clock.Advance(TimeSpan.FromMinutes(1));
+            await sp.GetRequiredService<ScheduleChangeProcessor>().ProcessAsync(Company.DefaultId, draft.Id, default);
+            submitted = (await changes.DetailsAsync(draft.Id, default)).Application;
             Assert.Equal("Pending", submitted.ApprovalStatus);
+            Assert.Equal(1, await approvals.Requests.CountAsync(row => row.SourceRecordId == draft.Id));
             var request = await approvals.Requests.AsNoTracking().Include(row => row.Levels).ThenInclude(level => level.Tasks)
                 .SingleAsync(row => row.Id == submitted.ApprovalRequestId);
             var decision = sp.GetRequiredService<ApprovalTaskService>();
@@ -185,12 +198,69 @@ public sealed class SchedulingShiftSqlServerTests
             Assert.Equal(1, await sp.GetRequiredService<ApprovalOutcomeDispatcher>().DispatchAsync(default));
             Assert.Equal(outcomes[0] ? "Cancelled" : "Approved", (await changes.DetailsAsync(racing.Id, default)).Application.ApprovalStatus);
 
+            var overnight = anchor.AddDays(7);
+            await schedules.SaveAsync(null, new([employee], revised.RevisionId, overnight, overnight, overnight, null), default);
+            var publishedLeaveDay = Assert.Single((await schedules.PublishAsync(new([employee], overnight, overnight), false, default)).Days);
+            var leaveType = await sp.GetRequiredService<LeavePolicyService>().SaveAsync(null,
+                new("PERSONAL", "Personal leave", null, false, false, false, 0, null, true, true, null, null), default);
+            await sp.GetRequiredService<LeaveBalanceService>().SavePeriodAsync(null, new(leaveType.Id, "Period", overnight, overnight.AddDays(5), null), default);
+            var leaveDrafts = sp.GetRequiredService<LeaveApplicationService>();
+            var leaveInput = new LeaveDraftInput(leaveType.Id, null, overnight, overnight,
+                [new(overnight, Leave.Domain.LeaveDayPortion.Afternoon)], "Half of overnight shift", null);
+            var leaveDraft = await leaveDrafts.SaveAsync(null, leaveInput, default);
+            var coverage = Assert.Single(leaveDraft.Days);
+            Assert.Equal(0.5m, coverage.Days);
+            Assert.Equal(165, coverage.CoveredIntervals!.Sum(item => (item.End - item.Start).TotalMinutes));
+            Assert.All(coverage.CoveredIntervals!, item => Assert.Equal(overnight.AddDays(1), DateOnly.FromDateTime(item.End.Date)));
+            Assert.Equal(publishedLeaveDay.RevisionId!.Value.ToString("D"), coverage.CalendarRevision);
+
+            var replace = new ScheduleChangeInput(employee, overnight, publishedLeaveDay.RevisionId!.Value,
+                longShift.RevisionId, false, "Update overnight staffing", null);
+            var replacement = await changes.SaveAsync(null, replace, true, default);
+            var leaveSubmit = sp.GetRequiredService<LeaveSubmissionService>();
+            var recalculate = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                leaveSubmit.SubmitAsync(leaveDraft.Application.Id, leaveDraft.RowVersion, default));
+            Assert.Contains("Recalculate", recalculate.Message);
+            var refreshed = await leaveDrafts.SaveAsync(leaveDraft.Application.Id, leaveInput with { RowVersion = leaveDraft.RowVersion }, default);
+            var leaveWorkflow = await workflowService.SaveAsync(null, new("LEAVE", "LEAVE", "Review leave", ApprovalMode.Sequential, 1,
+                ApprovalCoverageMode.AllEmployees, anchor.AddDays(-30), null,
+                [new(1, "Supervisor", ApprovalCompletionRule.AnyOne, [employee], true)], [], null), default);
+            await workflowService.SetStatusAsync(leaveWorkflow.Workflow.Id, new(true, leaveWorkflow.RowVersion), default);
+            var pendingLeave = await leaveSubmit.SubmitAsync(refreshed.Application.Id, refreshed.RowVersion, default);
+            Assert.Equal("Pending", pendingLeave.Application.Status);
+            await Assert.ThrowsAsync<ScheduleChangeConflictException>(() => changes.SaveAsync(null, replace with
+                { OriginalRevisionId = replacement.AppliedRevisionId!.Value, ShiftRevisionId = null, IsRest = true }, true, default));
+            await configurationService.SaveHolidayAsync(Company.DefaultId, null, overnight, "Holiday added later", null, default);
+            var afterHoliday = await leaveDrafts.GetAsync(refreshed.Application.Id, default);
+            Assert.Equal(0.5m, afterHoliday.Application.TotalDays);
+            Assert.Equal(refreshed.Days[0].CoveredIntervals, afterHoliday.Days[0].CoveredIntervals);
+
+            var raceDate = overnight.AddDays(3);
+            await schedules.SaveAsync(null, new([employee], revised.RevisionId, raceDate, raceDate, raceDate, null), default);
+            var raceDay = Assert.Single((await schedules.PublishAsync(new([employee], raceDate, raceDate), false, default)).Days);
+            var raceLeave = await leaveDrafts.SaveAsync(null, leaveInput with
+                { StartDate = raceDate, EndDate = raceDate, Days = null }, default);
+            var raceChange = replace with { WorkDate = raceDate, OriginalRevisionId = raceDay.RevisionId!.Value };
+            async Task<bool> RaceLeaveAndScheduleAsync(bool submitLeave)
+            {
+                await using var action = provider.CreateAsyncScope();
+                try
+                {
+                    if (submitLeave) await action.ServiceProvider.GetRequiredService<LeaveSubmissionService>()
+                        .SubmitAsync(raceLeave.Application.Id, raceLeave.RowVersion, default);
+                    else await action.ServiceProvider.GetRequiredService<ScheduleChangeService>().SaveAsync(null, raceChange, true, default);
+                    return true;
+                }
+                catch (InvalidOperationException error) when (error.Message.Contains("pending or approved leave", StringComparison.OrdinalIgnoreCase)
+                    || error.Message.Contains("Recalculate", StringComparison.OrdinalIgnoreCase)) { return false; }
+            }
+            Assert.Single(await Task.WhenAll(RaceLeaveAndScheduleAsync(true), RaceLeaveAndScheduleAsync(false)), success => success);
+
             sp.GetRequiredService<TestScope>().Selected = second.Id;
             Assert.Empty(await service.ListAsync(default));
             Assert.Empty(await patterns.ListAsync(default));
             await Assert.ThrowsAsync<KeyNotFoundException>(() => changes.DetailsAsync(draft.Id, default));
-            Assert.All(await calendar.ReadAsync(second.Id, employee, anchor, anchor.AddDays(1), default),
-                day => Assert.Equal(ScheduleDayStatus.Missing, day.Status));
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => calendar.ReadAsync(second.Id, employee, anchor, anchor.AddDays(1), default));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => calendar.ReadAsync(Company.DefaultId, employee, anchor, anchor, default));
             await Assert.ThrowsAsync<ArgumentException>(() => patterns.SaveAsync(null, inputPattern, default));
             await Assert.ThrowsAsync<KeyNotFoundException>(() => service.SaveAsync(created.Id, input with { RowVersion = updated.RowVersion }, default));
@@ -199,7 +269,8 @@ public sealed class SchedulingShiftSqlServerTests
         finally { await database.Database.EnsureDeletedAsync(); }
     }
 
-    private sealed class TestScope : ISchedulingAccess, ICompanyContext, IApprovalAccess, IApprovalExecutionAccess, IScheduleChangeBackgroundCompany
+    private sealed class TestScope : ISchedulingAccess, ICompanyContext, IApprovalAccess, IApprovalExecutionAccess,
+        IScheduleChangeBackgroundCompany, ILeaveAccess, ILeaveRecoveryCompany
     {
         public Guid Selected { get; set; } = Company.DefaultId;
         public Guid? CompanyId => Selected;
@@ -209,11 +280,31 @@ public sealed class SchedulingShiftSqlServerTests
         public ApprovalActor RequireCompany(bool management) => new(Selected, Guid.Empty, OrganizationSeeder.DefaultEmployeeId, Guid.NewGuid());
         ApprovalExecutionActor IApprovalExecutionAccess.RequireCompany(bool write) => new(RequireCompany(write), true, true, true);
         public IDisposable Enter(Guid companyId) => new EmptyScope();
+        public LeaveActor RequireCompany(string permission, bool write) => new(Selected, Guid.Empty, OrganizationSeeder.DefaultEmployeeId);
+        public void Select(Guid companyId) => Selected = companyId;
         private sealed class EmptyScope : IDisposable { public void Dispose() { } }
     }
 
     private sealed class SchedulingClock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => new(2027, 1, 1, 6, 0, 0, TimeSpan.Zero);
+        private DateTimeOffset now = new(2027, 1, 1, 6, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => now;
+        public void Advance(TimeSpan amount) => now += amount;
+    }
+
+    private sealed class LostScheduleReceipt { public bool Interrupt { get; set; } }
+
+    private sealed class InterruptScheduleReceipt(ApprovalConsumerService service, LostScheduleReceipt loss) : IApprovalConsumerService
+    {
+        public async Task<ApprovalSubmissionResult> SubmitAsync(ApprovalSubmission input, CancellationToken ct)
+        {
+            var receipt = await service.SubmitAsync(input, ct);
+            if (!loss.Interrupt) return receipt;
+            loss.Interrupt = false;
+            throw new TimeoutException("The receipt was lost after commit.");
+        }
+
+        public Task<ApprovalConsumerStatus?> GetStatusAsync(ApprovalSourceCycle cycle, CancellationToken ct) => service.GetStatusAsync(cycle, ct);
+        public Task<ApprovalConsumerStatus> CancelAsync(ApprovalSourceCycle cycle, CancellationToken ct) => service.CancelAsync(cycle, ct);
     }
 }

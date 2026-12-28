@@ -75,6 +75,7 @@ public sealed class LeaveCalendar
 {
     private readonly bool[] workingDays;
     private readonly HashSet<DateOnly> holidays;
+    private readonly Dictionary<DateOnly, LeaveScheduledDay>? scheduledDays;
 
     private LeaveCalendar(bool[] workingDays, DateOnly[] holidayDates, string timeZoneId, DateOnly localToday)
     {
@@ -86,6 +87,18 @@ public sealed class LeaveCalendar
 
     public string TimeZoneId { get; }
     public DateOnly LocalToday { get; }
+
+    private LeaveCalendar(IEnumerable<LeaveScheduledDay> schedule, string timeZoneId, DateOnly localToday)
+    {
+        scheduledDays = schedule.ToDictionary(day => day.Date);
+        workingDays = [];
+        holidays = scheduledDays.Values.Where(day => day.Holiday).Select(day => day.Date).ToHashSet();
+        TimeZoneId = timeZoneId;
+        LocalToday = localToday;
+    }
+
+    public static LeaveCalendar FromSchedule(IEnumerable<LeaveScheduledDay> schedule, string timeZoneId, DateOnly localToday) =>
+        new(schedule, timeZoneId, localToday);
 
     // Missing calendar coverage fails closed instead of assuming a default Monday-Friday week.
     public static LeaveCalendar Create(CompanyWorkweek? workweek, IEnumerable<DateOnly> holidayDates,
@@ -108,7 +121,48 @@ public sealed class LeaveCalendar
 
     public bool IsHoliday(DateOnly date) => holidays.Contains(date);
 
-    public bool IsWorkingDay(DateOnly date) => workingDays[(int)date.DayOfWeek] && !holidays.Contains(date);
+    public bool IsWorkingDay(DateOnly date) => scheduledDays is not null
+        ? scheduledDays.TryGetValue(date, out var day) && day.Working && (day.Legacy || day.Intervals.Length > 0)
+        : workingDays[(int)date.DayOfWeek] && !holidays.Contains(date);
+
+    public void RequireCoverage(DateOnly from, DateOnly to)
+    {
+        if (scheduledDays is null) return;
+        for (var number = from.DayNumber; number <= to.DayNumber; number++)
+        {
+            var date = DateOnly.FromDayNumber(number);
+            if (!scheduledDays.TryGetValue(date, out var day) || day.Missing)
+                throw new InvalidOperationException($"Working calendar coverage is missing on {date:yyyy-MM-dd}.");
+        }
+    }
+
+    public LeaveCalculatedDay Cover(DateOnly date, LeaveDayPortion portion)
+    {
+        var amount = LeaveCalculator.PortionDays(portion);
+        if (scheduledDays is null) return new(date, portion, amount);
+        var day = scheduledDays[date];
+        var intervals = day.Intervals;
+        if (!day.Legacy && portion != LeaveDayPortion.Full)
+        {
+            if (portion == LeaveDayPortion.Half) throw new ArgumentException("Choose the first or second half of the shift.");
+            var zone = TimeZoneInfo.FindSystemTimeZoneById(day.TimeZoneId ?? TimeZoneId);
+            var firstHalfTicks = intervals.Sum(item => (item.End - item.Start).Ticks) / 2;
+            var covered = new List<LeaveCoveredInterval>();
+            long previous = 0;
+            foreach (var item in intervals)
+            {
+                var length = (item.End - item.Start).Ticks;
+                var midpoint = Math.Clamp(firstHalfTicks - previous, 0, length);
+                if (portion == LeaveDayPortion.Morning && midpoint > 0)
+                    covered.Add(new(item.Start, TimeZoneInfo.ConvertTime(item.Start.AddTicks(midpoint), zone)));
+                else if (portion == LeaveDayPortion.Afternoon && midpoint < length)
+                    covered.Add(new(TimeZoneInfo.ConvertTime(item.Start.AddTicks(midpoint), zone), item.End));
+                previous += length;
+            }
+            intervals = covered.ToArray();
+        }
+        return new(date, portion, amount, day.Revision, day.TimeZoneId, intervals);
+    }
 
     public DateOnly[] HolidaysIn(DateOnly startDate, DateOnly endDate) =>
         holidays.Where(date => date >= startDate && date <= endDate).OrderBy(date => date).ToArray();

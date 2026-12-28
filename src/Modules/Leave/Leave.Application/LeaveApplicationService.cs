@@ -168,7 +168,7 @@ public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicati
             throw new ArgumentException("Provide a start date and an end date on or after it.");
         if (days?.Any(day => day.Portion == LeaveDayPortion.Half) == true)
             throw new ArgumentException("Choose morning or afternoon for a half day.");
-        var calendar = await calendars.GetCalendarAsync(company, ct);
+        var calendar = await calendars.GetCalendarAsync(company, employee, start, end, ct);
         var employment = (await organization.EmploymentsAsync(company, start, [employee], ct)).SingleOrDefault();
         var current = (await organization.EmploymentsAsync(company, calendar.LocalToday, [employee], ct)).SingleOrDefault();
         var last = (await organization.EmploymentsAsync(company, end, [employee], ct)).SingleOrDefault();
@@ -219,7 +219,7 @@ public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicati
         var files = await applications.AttachmentsAsync(application.CompanyId, application.Id, ct);
         var history = await applications.HistoryAsync(application.CompanyId, application.Id, ct);
         return new(Summary(application, type?.Name ?? "Unavailable leave type"), application.LeavePeriodId, application.Reason,
-            application.HasExplicitDays, application.Days.OrderBy(day => day.Date).Select(day => new LeaveCalculatedDay(day.Date, day.Portion, day.Days)).ToArray(),
+            application.HasExplicitDays, application.Days.OrderBy(day => day.Date).Select(day => day.Describe()).ToArray(),
             files.Select(file => new LeaveAttachmentInfo(file.Id, file.FileName, file.ContentType, file.Length, file.CreatedAtUtc)).ToArray(),
             application.RowVersion, application.SubmissionError, application.OriginalApplicationId, LeaveHistory.Describe(history, true));
     }

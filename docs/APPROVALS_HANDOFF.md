@@ -1,6 +1,6 @@
 # Approvals verification and handoff
 
-Leave is the first consumer of Approvals and is available for submission when its integration is registered. The Leave tests exercise the real Approval engine and its outcome delivery on disposable SQL Server. Overtime, Official Business and Change Schedule are available for workflow configuration and route preview. Live deployment remains unvalidated.
+Leave and Change Schedule are registered consumers of Approvals. Their tests exercise the real Approval engine and outcome delivery on disposable SQL Server. Overtime and Official Business are available for workflow configuration and route preview. Live deployment remains unvalidated.
 
 ## Data and access
 

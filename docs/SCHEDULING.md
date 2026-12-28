@@ -44,9 +44,18 @@ An approved change checks the original revision, current employment, adjacent sh
 
 Replacement is limited to an entire future work date. Shift swaps and retroactive corrections are deferred.
 
+## Leave integration
+
+Leave reads the effective employee calendar for previews, drafts and submissions. Overnight work belongs to its start date. Full days cover the shift's working intervals. Each half covers half of actual working time, excluding unpaid breaks, and is still charged as 0.5 days. Leave persists the calendar revision, time zone and covered intervals with each submitted day. A change since the draft was saved requires a recalculation. Published days are preserved on repeated publication, and adding a day or applying a replacement checks for pending or approved Leave under the same company transaction lock.
+
+Split shifts, shift swaps, retroactive schedule correction, payroll, overtime and attendance processing are deferred. Published holiday and rest days do not imply payroll treatment. Legacy workweeks lack time intervals. Existing submitted Leave snapshots keep their original data.
+
 DatabaseSetup applies the additive Scheduling migrations after Leave. Use Windows CMD from the backend checkout for model verification and setup against your intended target.
 
 ```cmd
+cd /d C:\Development\HrisSys
 dotnet ef migrations has-pending-model-changes -c SchedulingDbContext -p src\Modules\Scheduling\Scheduling.Infrastructure -s src\HrisSys.Api
+dotnet ef migrations has-pending-model-changes -c LeaveDbContext -p src\Modules\Leave\Leave.Infrastructure -s src\HrisSys.Api
+dotnet ef migrations script --idempotent -c SchedulingDbContext -p src\Modules\Scheduling\Scheduling.Infrastructure -s src\HrisSys.Api -o scheduling-upgrade.sql
 dotnet run --project src\HrisSys.DatabaseSetup\HrisSys.DatabaseSetup.csproj -- --reference-only
 ```

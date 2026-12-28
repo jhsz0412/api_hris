@@ -38,6 +38,8 @@ internal sealed class LeaveApplicationConfigurations : IEntityTypeConfiguration<
         b.ToTable("LeaveApplicationDays", t => t.HasCheckConstraint("CK_LeaveApplicationDays_Portion", "[Portion] IN (1, 3, 4)"));
         b.HasKey(x => new { x.CompanyId, x.ApplicationId, x.Date });
         b.Ignore(x => x.Days);
+        b.Property(x => x.CalendarRevision).HasMaxLength(180);
+        b.Property(x => x.CalendarTimeZoneId).HasMaxLength(128);
     }
 
     public void Configure(EntityTypeBuilder<LeaveAttachment> b)
