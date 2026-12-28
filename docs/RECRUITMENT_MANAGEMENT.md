@@ -30,7 +30,8 @@ Hiring must resolve an existing person and company employment before any create,
 | 7 | `1f79073` | `335e696` | Complete: interview scheduling, participant access, scorecard templates and independent evaluations |
 | 8 | `4acc361` | `cb80fae` | Complete: candidate assessments and consent-gated background verification |
 | 9 | `88d8e30` | `7fed3ae` | Complete: final selection, candidate comparison and centralized approval |
-| 10–15 | Pending | Pending | Continue in sequence after Phase 9 |
+| 10 | `eafc06b` | `3779d0b` | Complete: job offers and candidate responses |
+| 11–15 | Pending | Pending | Continue with pre-employment and employee conversion |
 
 ## Phase 1 — Company settings
 
@@ -127,3 +128,13 @@ Selection records, versioned edits, approval transitions and immutable history a
 Verification: API build passed; it reports two existing `CS9107` warnings in the Organization and Timekeeping DbContexts. All 54 unit tests and six focused Approval, Recruitment and Navigation SQL Server integration tests passed. SQL Server tests applied both additive migrations, verified company isolation, approval outcome replay/idempotency, headcount reservation and application-stage advancement. Idempotent Recruitment and Approvals migration SQL was generated and inspected. Frontend production build and targeted ESLint passed.
 
 Phase 9 commits: backend `88d8e30`; frontend `7fed3ae`.
+
+## Phase 10 — Job offers
+
+Job offers are Recruitment-owned, company-scoped records linked to selected applications. Issuing an offer reserves the vacancy headcount; approval uses the centralized Approvals engine when required. Approved offers can be issued to an external applicant or internal employee, amended with reservation transfer, withdrawn, accepted or declined. One valid rejection closes the approval cycle. Offer deadlines use inclusive company-local dates, and expiry recovery closes the application and releases reserved capacity. External offer links rotate the existing hashed career-access grant and are sent only to its snapshotted verified email; revocation and expiry are respected. Offer responses are idempotent, and sensitive terms remain masked without compensation permission.
+
+The staff workspace supports drafting, approval status and history, issue/amend/withdraw/resend, and printing. External candidates can review and respond through the careers access link; internal applicants respond in My Applications. Offer approval requirements are snapshotted for future submissions. Existing employee and candidate data remain owned by their respective HRIS and Recruitment records; no duplicate identity or document records are created.
+
+Verification: API build passed with zero warnings; all 58 unit tests passed; the focused Recruitment settings/offer and Careers SQL Server integration tests passed (2). Recruitment and Approvals idempotent migration scripts were generated and inspected, including the verified-email snapshot migration. Frontend production build and targeted ESLint passed.
+
+Phase 10 commits: backend `eafc06b`; frontend `3779d0b`.
