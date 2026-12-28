@@ -318,8 +318,13 @@ public sealed class Phase12IntegrationTests : WebApplicationFactory<Program>
         Assert.True(completeness.PrivateAccess);
         Assert.True(completeness.HistoryAccess);
         Assert.True(completeness.DocumentsAccess);
-        Assert.Equal(100, completeness.Percentage);
-        Assert.All(completeness.Sections, s => Assert.True(s.IsComplete));
+        Assert.All(documents, document => Assert.Equal("Pending", document.VerificationStatus));
+        Assert.Equal(78, completeness.Percentage);
+        Assert.All(completeness.Sections.Where(section => section.Key != "documents"),
+            section => Assert.True(section.IsComplete));
+        var documentSection = completeness.Sections.Single(section => section.Key == "documents");
+        Assert.False(documentSection.IsComplete);
+        Assert.Contains("PendingVerification", string.Join(", ", documentSection.MissingItems));
         Assert.Equal(new[] { "personal", "employment", "documents" },
             completeness.Sections.Select(s => s.Key).ToArray());
 

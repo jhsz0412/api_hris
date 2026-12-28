@@ -138,6 +138,8 @@ dotnet ef migrations has-pending-model-changes -c PersonnelManagementDbContext -
 
 Expected: each command reports `No changes have been made to the model since the last migration.`
 
+Employee 201/Employee Files phase verification, the current backend test-suite exceptions and reconciliation limits are recorded in [the module documentation](docs/EMPLOYEE_201_FILES.md).
+
 Keep migrations and snapshots in the owning Infrastructure project's `Persistence/Migrations` folder. Review generated SQL, data transformations and the cross-schema employee foreign key before applying changes. Navigation owns the separate `Navigation` SQL schema and has no cross-context foreign keys. Timekeeping owns the separate `Timekeeping` SQL schema; its `time_in_out` table has a cross-schema company foreign key and a nullable composite employee reference to Organization. Personnel Management owns the separate `PersonnelManagement` SQL schema; its reference tables have cross-schema company foreign keys to Organization, and `EmploymentContracts` references `Organization.Employees` together with `ContractTypes` by company.
 
 ## Deployment

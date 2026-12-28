@@ -46,6 +46,14 @@ The Employee 201 Overview also summarizes configured document requirements into 
 
 No record or file was merged, moved or removed. A reliable duplicate scan requires read access to the target database and private storage inventory; neither was run as part of this code-only change. Ambiguous matches must be reviewed by an authorized data owner before any reconciliation.
 
+## Phase 10 verification
+
+- The Organization EF model has no pending changes relative to its migration snapshot. The self-service migration SQL was generated and reviewed; it adds only the default-false `AllowsEmployeeSelfService` column. No production migration was applied.
+- Frontend production build and lint pass; the complete frontend suite passes (155 tests).
+- Focused Employee Document API tests pass (5/5), the scoped Identity authorization regression test passes (1/1), and the end-to-end Organization profile/completeness integration test now verifies that pending documents do not count as compliant (1/1).
+- The full backend suite reports 74 passed and 6 failed. All six failures are in unrelated `LeavePolicyApiTests`: their hard-coded access tokens expire at 14:00, before the test run's 14:15 clock. They fail during login before exercising the tests; no Leave code or tests were changed.
+- No production database or private file inventory was read. Duplicate records/files were not merged, deleted or reconciled; ambiguous matches require an authorized data-owner review.
+
 ## Remaining limitations
 
 - Requirement due dates use current employment start date as the policy anchor; confirm this policy assumption before deployment. Expiration reminders are in-page only; there is no notification delivery or scheduled reminder job.
