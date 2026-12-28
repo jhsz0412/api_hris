@@ -10,6 +10,7 @@ public sealed class EmployeeDocumentTypeRequest
     [MaxLength(500)] public string? Description { get; init; }
     [Required, MaxLength(30)] public string Category { get; init; } = "OTHER";
     public bool IsRequired { get; init; }
+    public bool AllowsEmployeeSelfService { get; init; }
     public Guid? RequiredDepartmentId { get; init; }
     public Guid? RequiredPositionId { get; init; }
     public Guid? RequiredEmploymentTypeId { get; init; }
@@ -34,6 +35,7 @@ public sealed class EmployeeDocumentTypeRequest
         Description = Description,
         Category = Category,
         IsRequired = IsRequired,
+        AllowsEmployeeSelfService = AllowsEmployeeSelfService,
         RequiredDepartmentId = RequiredDepartmentId,
         RequiredPositionId = RequiredPositionId,
         RequiredEmploymentTypeId = RequiredEmploymentTypeId,
@@ -60,6 +62,7 @@ public sealed record EmployeeDocumentTypeResponse(
     string? Description,
     string Category,
     bool IsRequired,
+    bool AllowsEmployeeSelfService,
     Guid? RequiredDepartmentId,
     Guid? RequiredPositionId,
     Guid? RequiredEmploymentTypeId,

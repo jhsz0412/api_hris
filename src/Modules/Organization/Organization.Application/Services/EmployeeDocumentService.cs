@@ -51,6 +51,7 @@ public sealed class EmployeeDocumentTypeService(IEmployeeDocumentRepository repo
             existing.Description = candidate.Description;
             existing.Category = candidate.Category;
             existing.IsRequired = candidate.IsRequired;
+            existing.AllowsEmployeeSelfService = candidate.AllowsEmployeeSelfService;
             existing.RequiredDepartmentId = candidate.RequiredDepartmentId;
             existing.RequiredPositionId = candidate.RequiredPositionId;
             existing.RequiredEmploymentTypeId = candidate.RequiredEmploymentTypeId;
@@ -100,8 +101,9 @@ public sealed class EmployeeDocumentTypeService(IEmployeeDocumentRepository repo
         if (expected is null || !current.SequenceEqual(expected)) throw new StaleRecordException();
     }
 
-    private static EmployeeDocumentTypeResponse Map(EmployeeDocumentType type, int documentCount) =>
+    internal static EmployeeDocumentTypeResponse Map(EmployeeDocumentType type, int documentCount) =>
         new(type.Id, type.Code, type.Name, type.Description, type.Category, type.IsRequired,
+            type.AllowsEmployeeSelfService,
             type.RequiredDepartmentId, type.RequiredPositionId, type.RequiredEmploymentTypeId,
             type.RequiredEmploymentStatusId, type.DueWithinDays, type.GracePeriodDays, type.AllowsExemption,
             type.RequiresExpiration, type.ExpirationReminderDays,
@@ -122,39 +124,118 @@ public sealed class EmployeeDocumentService(
 
     private EmployeeReadScope ReadScope(string permission = "employees.documents.read") =>
         scopeResolver?.Resolve(permission) ?? EmployeeReadScope.Global;
-    private Task<DateOnly> BusinessDateAsync(Guid employeeId, CancellationToken ct) =>
-        organization.BusinessDateAsync(employeeId, ReadScope("employees.read"), ct);
+    private Task<DateOnly> BusinessDateAsync(Guid employeeId, CancellationToken ct,
+        string permission = "employees.read") =>
+        organization.BusinessDateAsync(employeeId, ReadScope(permission), ct);
 
-    public async Task<EmployeeDocumentResponse[]> ListAsync(Guid employeeId, CancellationToken ct)
+    public async Task<EmployeeDocumentResponse[]> ListSelfAsync(CancellationToken ct)
     {
-        await LoadVisibleEmployeeAsync(employeeId, ct);
+        var employeeId = await LoadSelfEmployeeAsync("employees.documents.self.read", ct);
+        await LoadVisibleEmployeeAsync(employeeId, ct, "employees.documents.self.read",
+            "employees.documents.self.read");
+        var today = await BusinessDateAsync(employeeId, ct, "employees.documents.self.read");
+        var documentsForEmployee = await documents.ReadEmployeeDocumentsAsync(employeeId, ct);
+        return documentsForEmployee.Where(document =>
+                document.Status != EmployeeDocumentStatus.Archived &&
+                document.DocumentType.AllowsEmployeeSelfService)
+            .OrderByDescending(document => document.UploadedAtUtc)
+            .ThenBy(document => document.OriginalFileName, StringComparer.OrdinalIgnoreCase)
+            .Select(document => EmployeeDocumentResponse.From(document, today)).ToArray();
+    }
+
+    public async Task<EmployeeDocumentTypeResponse[]> ListSelfServiceTypesAsync(CancellationToken ct)
+    {
+        await LoadSelfEmployeeAsync("employees.documents.self.read", ct);
+        var types = await documents.DocumentTypesAsync(ct);
+        return types.Where(type => type.IsActive && type.AllowsEmployeeSelfService)
+            .OrderBy(type => type.SortOrder).ThenBy(type => type.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(type => EmployeeDocumentTypeService.Map(type, 0)).ToArray();
+    }
+
+    public async Task<EmployeeCompletenessResponse> GetSelfCompletenessAsync(CancellationToken ct)
+    {
+        var employeeId = await LoadSelfEmployeeAsync("employees.documents.self.read", ct);
+        var scope = ReadScope("employees.documents.self.read");
+        var completeness = await organization.EmployeeCompletenessReadAsync(
+            employeeId, scope, EmployeeReadScope.None, scope, EmployeeReadScope.None, ct)
+            ?? throw new KeyNotFoundException();
+        var selfServiceTypeIds = (await documents.DocumentTypesAsync(ct))
+            .Where(type => type.AllowsEmployeeSelfService)
+            .Select(type => type.Id)
+            .ToHashSet();
+        var requirements = (completeness.DocumentRequirements ?? [])
+            .Where(requirement => selfServiceTypeIds.Contains(requirement.DocumentTypeId))
+            .ToArray();
+        var sections = completeness.Sections.Where(section => section.Key != "documents").ToList();
+        if (completeness.DocumentsAccess)
+        {
+            var missing = requirements
+                .Where(item => item.Status is not ("Compliant" or "Expiring" or "Exempt"))
+                .Select(item => $"{item.DocumentTypeName} ({item.Status})")
+                .ToArray();
+            sections.Add(new EmployeeCompletenessSectionResponse(
+                "documents", "Supporting documents", missing.Length == 0,
+                requirements.Length - missing.Length, requirements.Length, missing));
+        }
+        var required = sections.Sum(section => section.RequiredCount);
+        var completed = sections.Sum(section => section.CompletedCount);
+        var percentage = required == 0 ? 100 :
+            (int)Math.Round(completed * 100.0 / required, MidpointRounding.AwayFromZero);
+        return completeness with
+        {
+            Percentage = percentage,
+            Sections = sections.ToArray(),
+            DocumentRequirements = requirements
+        };
+    }
+
+    public async Task<EmployeeDocumentResponse[]> ListAsync(Guid employeeId, CancellationToken ct,
+        string readPermission = "employees.documents.read", bool selfService = false)
+    {
+        await LoadVisibleEmployeeAsync(employeeId, ct, readPermission, readPermission);
         var list = await documents.ReadEmployeeDocumentsAsync(employeeId, ct);
-        var today = await BusinessDateAsync(employeeId, ct);
-        var includeVerificationReasons = await HasVerificationAccessAsync(employeeId, ct);
-        return list.OrderByDescending(d => d.UploadedAtUtc)
+        var today = await BusinessDateAsync(employeeId, ct,
+            selfService ? "employees.documents.self.read" : "employees.read");
+        var includeVerificationReasons = !selfService && await HasVerificationAccessAsync(employeeId, ct);
+        return list.Where(document => !selfService || document.Status != EmployeeDocumentStatus.Archived)
+            .OrderByDescending(d => d.UploadedAtUtc)
             .ThenBy(d => d.OriginalFileName, StringComparer.OrdinalIgnoreCase)
             .Select(d => EmployeeDocumentResponse.From(d, today, includeVerificationReasons)).ToArray();
     }
 
-    public async Task<EmployeeDocumentResponse> GetAsync(Guid employeeId, Guid documentId, CancellationToken ct)
+    public async Task<EmployeeDocumentResponse> GetSelfAsync(Guid documentId, CancellationToken ct)
     {
-        await LoadVisibleEmployeeAsync(employeeId, ct);
+        var employeeId = await LoadSelfEmployeeAsync("employees.documents.self.read", ct);
+        return await GetAsync(employeeId, documentId, ct, "employees.documents.self.read", true);
+    }
+
+    public async Task<EmployeeDocumentResponse> GetAsync(Guid employeeId, Guid documentId, CancellationToken ct,
+        string readPermission = "employees.documents.read", bool selfService = false)
+    {
+        await LoadVisibleEmployeeAsync(employeeId, ct, readPermission, readPermission);
         var document = await documents.ReadDocumentAsync(employeeId, documentId, ct)
             ?? throw new KeyNotFoundException();
-        var includeVerificationReasons = await HasVerificationAccessAsync(employeeId, ct);
-        return EmployeeDocumentResponse.From(document, await BusinessDateAsync(employeeId, ct),
+        if (selfService && (document.Status == EmployeeDocumentStatus.Archived ||
+                            !document.DocumentType.AllowsEmployeeSelfService))
+            throw new KeyNotFoundException();
+        var includeVerificationReasons = !selfService && await HasVerificationAccessAsync(employeeId, ct);
+        return EmployeeDocumentResponse.From(document, await BusinessDateAsync(employeeId, ct,
+                selfService ? "employees.documents.self.read" : "employees.read"),
             includeVerificationReasons);
     }
 
     public async Task<EmployeeDocumentResponse> UploadAsync(Guid employeeId, EmployeeDocumentFileInput file,
         Guid documentTypeId, DateOnly? expirationDate, Guid? actor, CancellationToken ct,
         DateOnly? issueDate = null, string? issuingAuthority = null, string? remarks = null,
-        bool allowDuplicate = false)
+        bool allowDuplicate = false, string writePermission = "employees.documents.manage",
+        string readPermission = "employees.documents.read", bool selfService = false)
     {
-        await LoadWritableEmployeeAsync(employeeId, ct);
+        await LoadWritableEmployeeAsync(employeeId, ct, writePermission, readPermission);
         var actorId = RequireActor(actor);
         var type = await documents.GetDocumentTypeEntityAsync(documentTypeId, ct);
         if (!type.IsActive) throw new ArgumentException("Select an active document type.");
+        if (selfService && !type.AllowsEmployeeSelfService)
+            throw new UnauthorizedAccessException("This document type is not available for employee self-service.");
         ValidateDocumentMetadata(issueDate, issuingAuthority, remarks);
         expirationDate = ResolveExpiration(type, issueDate, expirationDate);
         ValidateExpirationRequirement(type, expirationDate);
@@ -225,19 +306,37 @@ public sealed class EmployeeDocumentService(
             await TryDeleteAsync(storageKey, ct);
             throw;
         }
-        return await GetAsync(employeeId, documentId, ct);
+        return await GetAsync(employeeId, documentId, ct, readPermission, selfService);
+    }
+
+    public async Task<EmployeeDocumentResponse> UploadSelfAsync(EmployeeDocumentFileInput file,
+        Guid documentTypeId, DateOnly? expirationDate, Guid? actor, CancellationToken ct,
+        DateOnly? issueDate = null, string? issuingAuthority = null, string? remarks = null,
+        bool allowDuplicate = false)
+    {
+        var employeeId = await LoadSelfEmployeeAsync("employees.documents.self.manage", ct);
+        return await UploadAsync(employeeId, file, documentTypeId, expirationDate, actor, ct,
+            issueDate, issuingAuthority, remarks, allowDuplicate, "employees.documents.self.manage",
+            "employees.documents.self.read", true);
     }
 
     public async Task<EmployeeDocumentResponse> ReplaceAsync(Guid employeeId, Guid documentId,
         EmployeeDocumentFileInput file, DateOnly? expirationDate, byte[]? rowVersion, Guid? actor,
         CancellationToken ct, DateOnly? issueDate = null, string? issuingAuthority = null, string? remarks = null,
-        bool allowDuplicate = false)
+        bool allowDuplicate = false, string writePermission = "employees.documents.manage",
+        string readPermission = "employees.documents.read", bool selfService = false)
     {
-        await LoadWritableEmployeeAsync(employeeId, ct);
+        await LoadWritableEmployeeAsync(employeeId, ct, writePermission, readPermission);
         var actorId = RequireActor(actor);
         var existingDocument = await documents.ReadDocumentAsync(employeeId, documentId, ct)
             ?? throw new KeyNotFoundException();
         var type = await documents.GetDocumentTypeEntityAsync(existingDocument.DocumentTypeId, ct);
+        var selfServiceDate = selfService
+            ? await BusinessDateAsync(employeeId, ct, "employees.documents.self.read")
+            : default;
+        if (selfService && (!type.AllowsEmployeeSelfService ||
+                !CanEmployeeReplace(existingDocument, type, selfServiceDate)))
+            throw new UnauthorizedAccessException("Only submitted corrections or expired/expiring self-service documents can be replaced.");
         issueDate ??= existingDocument.IssueDate;
         issuingAuthority ??= existingDocument.IssuingAuthority;
         remarks ??= existingDocument.Remarks;
@@ -259,6 +358,9 @@ public sealed class EmployeeDocumentService(
                 CheckVersion(document.RowVersion, rowVersion);
                 if (document.Status == EmployeeDocumentStatus.Archived)
                     throw new InvalidOperationException("Archived documents cannot be replaced. Restore the document first.");
+                if (selfService && (!type.AllowsEmployeeSelfService ||
+                        !CanEmployeeReplace(document, type, selfServiceDate)))
+                    throw new UnauthorizedAccessException("Only submitted corrections or expired/expiring self-service documents can be replaced.");
                 if (document.Versions.Count >= settings.MaxVersionsPerDocument)
                     throw new InvalidOperationException("This document reached the maximum number of versions.");
                 if (!allowDuplicate && await documents.HasFileHashAsync(employeeId, document.DocumentTypeId,
@@ -300,7 +402,18 @@ public sealed class EmployeeDocumentService(
             await TryDeleteAsync(storageKey, ct);
             throw;
         }
-        return await GetAsync(employeeId, documentId, ct);
+        return await GetAsync(employeeId, documentId, ct, readPermission, selfService);
+    }
+
+    public async Task<EmployeeDocumentResponse> ReplaceSelfAsync(Guid documentId, EmployeeDocumentFileInput file,
+        DateOnly? expirationDate, byte[]? rowVersion, Guid? actor, CancellationToken ct,
+        DateOnly? issueDate = null, string? issuingAuthority = null, string? remarks = null,
+        bool allowDuplicate = false)
+    {
+        var employeeId = await LoadSelfEmployeeAsync("employees.documents.self.manage", ct);
+        return await ReplaceAsync(employeeId, documentId, file, expirationDate, rowVersion, actor, ct,
+            issueDate, issuingAuthority, remarks, allowDuplicate, "employees.documents.self.manage",
+            "employees.documents.self.read", true);
     }
 
     public async Task<EmployeeDocumentResponse> UpdateMetadataAsync(Guid employeeId, Guid documentId,
@@ -458,12 +571,23 @@ public sealed class EmployeeDocumentService(
             rowVersion, actor, ct);
     }
 
-    public async Task<EmployeeDocumentContent> GetContentAsync(Guid employeeId, Guid documentId, Guid versionId,
+    public async Task<EmployeeDocumentContent> GetSelfContentAsync(Guid documentId, Guid versionId,
         CancellationToken ct)
     {
-        await LoadVisibleEmployeeAsync(employeeId, ct);
+        var employeeId = await LoadSelfEmployeeAsync("employees.documents.self.read", ct);
+        return await GetContentAsync(employeeId, documentId, versionId, ct,
+            "employees.documents.self.read", true);
+    }
+
+    public async Task<EmployeeDocumentContent> GetContentAsync(Guid employeeId, Guid documentId, Guid versionId,
+        CancellationToken ct, string readPermission = "employees.documents.read", bool selfService = false)
+    {
+        await LoadVisibleEmployeeAsync(employeeId, ct, readPermission, readPermission);
         var document = await documents.ReadDocumentAsync(employeeId, documentId, ct)
             ?? throw new KeyNotFoundException();
+        if (selfService && (document.Status == EmployeeDocumentStatus.Archived ||
+                            !document.DocumentType.AllowsEmployeeSelfService))
+            throw new KeyNotFoundException();
         var version = document.Versions.SingleOrDefault(v => v.Id == versionId)
             ?? throw new KeyNotFoundException();
         var stream = await storage.OpenReadAsync(version.StorageKey, ct)
@@ -473,15 +597,36 @@ public sealed class EmployeeDocumentService(
         return new EmployeeDocumentContent(stream, version.ContentType, version.OriginalFileName, version.FileSize);
     }
 
-    private async Task LoadVisibleEmployeeAsync(Guid employeeId, CancellationToken ct)
+    private async Task LoadVisibleEmployeeAsync(Guid employeeId, CancellationToken ct,
+        string employeeReadPermission = "employees.read", string documentReadPermission = "employees.documents.read")
     {
-        if (!await organization.IsInScopeAsync(employeeId, ReadScope("employees.read"), ct))
+        if (!await organization.IsInScopeAsync(employeeId, ReadScope(employeeReadPermission), ct))
             throw new KeyNotFoundException();
-        await organization.GetScopedAsync(employeeId, ReadScope("employees.documents.read"), ct);
+        await organization.GetScopedAsync(employeeId, ReadScope(documentReadPermission), ct);
     }
 
     private Task<bool> HasVerificationAccessAsync(Guid employeeId, CancellationToken ct) =>
         organization.IsInScopeAsync(employeeId, ReadScope("employees.documents.verify"), ct);
+
+    private async Task<Guid> LoadSelfEmployeeAsync(string permission, CancellationToken ct)
+    {
+        var employeeId = scopeResolver?.CallerEmployeeId
+            ?? throw new UnauthorizedAccessException("The signed-in account is not linked to an employee.");
+        if (!await organization.IsInScopeAsync(employeeId, ReadScope(permission), ct))
+            throw new UnauthorizedAccessException("The signed-in employee is outside the selected company scope.");
+        await organization.GetScopedAsync(employeeId, ReadScope(permission), ct);
+        return employeeId;
+    }
+
+    private static bool CanEmployeeReplace(EmployeeDocument document, EmployeeDocumentType type, DateOnly today)
+    {
+        if (document.Status != EmployeeDocumentStatus.Active) return false;
+        if (document.VerificationStatus is EmployeeDocumentVerificationStatus.Rejected or
+            EmployeeDocumentVerificationStatus.NeedsCorrection) return true;
+        return document.VerificationStatus == EmployeeDocumentVerificationStatus.Verified &&
+               document.ExpirationDate.HasValue &&
+               document.ExpirationDate.Value <= today.AddDays(type.ExpirationReminderDays);
+    }
 
     private static bool RequirementApplies(EmployeeDocumentType type, Employee employee) =>
         (!type.RequiredDepartmentId.HasValue || type.RequiredDepartmentId.Value == employee.DepartmentId) &&
@@ -496,11 +641,12 @@ public sealed class EmployeeDocumentService(
             exemption.ExpiresOn.HasValue && exemption.ExpiresOn.Value < today ? "Expired" : "Active",
             exemption.CreatedAtUtc, exemption.RowVersion);
 
-    private async Task LoadWritableEmployeeAsync(Guid employeeId, CancellationToken ct)
+    private async Task LoadWritableEmployeeAsync(Guid employeeId, CancellationToken ct,
+        string writePermission = "employees.documents.manage", string employeeReadPermission = "employees.read")
     {
-        if (!await organization.IsInScopeAsync(employeeId, ReadScope("employees.read"), ct))
+        if (!await organization.IsInScopeAsync(employeeId, ReadScope(employeeReadPermission), ct))
             throw new KeyNotFoundException();
-        var employee = await organization.GetScopedAsync(employeeId, ReadScope("employees.documents.manage"), ct);
+        var employee = await organization.GetScopedAsync(employeeId, ReadScope(writePermission), ct);
         if (employee.IsArchived) throw new ArgumentException("Archived employee records are read-only.");
     }
 

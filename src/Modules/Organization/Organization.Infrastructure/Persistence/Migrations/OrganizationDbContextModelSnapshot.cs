@@ -888,6 +888,11 @@ namespace Organization.Infrastructure.Persistence.Migrations
                         .HasColumnType("nvarchar(100)")
                         .HasDefaultValue(".pdf,.jpg,.jpeg,.png,.docx");
 
+                    b.Property<bool>("AllowsEmployeeSelfService")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<bool>("AllowsExemption")
                         .HasColumnType("bit");
 

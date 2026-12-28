@@ -59,6 +59,7 @@ public sealed class EmployeeDocumentType : ICompanyOwned
     public string? Description { get; set; }
     public string Category { get; set; } = "OTHER";
     public bool IsRequired { get; set; }
+    public bool AllowsEmployeeSelfService { get; set; }
     public Guid? RequiredDepartmentId { get; set; }
     public Guid? RequiredPositionId { get; set; }
     public Guid? RequiredEmploymentTypeId { get; set; }

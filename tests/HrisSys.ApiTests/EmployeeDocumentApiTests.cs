@@ -115,6 +115,17 @@ public sealed class EmployeeDocumentApiTests : WebApplicationFactory<Program>
         response.EnsureSuccessStatusCode();
     }
 
+    private static async Task AssignOwnRoleAsync(HttpClient admin, UserResponse user, Guid roleId)
+    {
+        var response = await admin.PutAsJsonAsync($"/api/users/{user.Id}/roles",
+            new
+            {
+                assignments = new[] { new { roleId, scopes = new[] { new { scopeType = ScopeType.Own } } } },
+                rowVersion = user.RowVersion
+            });
+        response.EnsureSuccessStatusCode();
+    }
+
     private static byte[] Pdf(string marker) =>
         Encoding.ASCII.GetBytes($"%PDF-1.4\n% {marker}\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n");
 
@@ -489,6 +500,138 @@ public sealed class EmployeeDocumentApiTests : WebApplicationFactory<Program>
             var document = (await upload.Content.ReadFromJsonAsync<EmployeeDocumentResponse>())!;
             Assert.Equal(expectedExpiring, document.IsExpiringSoon);
             Assert.False(document.IsExpired);
+        }
+    }
+
+    [Fact]
+    public async Task EmployeeSelfServiceIsOwnScopedAndOnlyExposesConfiguredDocumentTypes()
+    {
+        try
+        {
+            using var admin = await StartAsync();
+            var employee = await CreateEmployeeAsync(admin, "DOC-SELF-API-01", OrganizationSeeder.HrDepartmentId);
+            var otherEmployee = await CreateEmployeeAsync(admin, "DOC-SELF-API-02", OrganizationSeeder.HrDepartmentId);
+            var types = (await admin.GetFromJsonAsync<EmployeeDocumentTypeResponse[]>(
+                "/api/organization/document-types"))!;
+            var pdsType = Assert.Single(types, type => type.Id == OrganizationSeeder.PersonalDataSheetTypeId);
+            var enableSelfService = await admin.PutAsJsonAsync($"/api/organization/document-types/{pdsType.Id}",
+                new
+                {
+                    code = pdsType.Code,
+                    name = pdsType.Name,
+                    description = pdsType.Description,
+                    category = pdsType.Category,
+                    isRequired = pdsType.IsRequired,
+                    allowsEmployeeSelfService = true,
+                    requiredDepartmentId = pdsType.RequiredDepartmentId,
+                    requiredPositionId = pdsType.RequiredPositionId,
+                    requiredEmploymentTypeId = pdsType.RequiredEmploymentTypeId,
+                    requiredEmploymentStatusId = pdsType.RequiredEmploymentStatusId,
+                    dueWithinDays = pdsType.DueWithinDays,
+                    gracePeriodDays = pdsType.GracePeriodDays,
+                    allowsExemption = pdsType.AllowsExemption,
+                    requiresExpiration = pdsType.RequiresExpiration,
+                    expirationReminderDays = pdsType.ExpirationReminderDays,
+                    validityPeriodDays = pdsType.ValidityPeriodDays,
+                    maxFileSizeBytes = pdsType.MaxFileSizeBytes,
+                    allowedExtensions = pdsType.AllowedExtensions,
+                    isActive = pdsType.IsActive,
+                    sortOrder = pdsType.SortOrder,
+                    rowVersion = pdsType.RowVersion
+                });
+            enableSelfService.EnsureSuccessStatusCode();
+
+            var permissions = (await admin.GetFromJsonAsync<PermissionResponse[]>("/api/permissions"))!;
+            var role = await CreateRoleAsync(admin, "EmployeeDocumentSelfService",
+                permissions.Single(permission => permission.Code == "employees.documents.self.read").Id,
+                permissions.Single(permission => permission.Code == "employees.documents.self.manage").Id);
+            var user = await CreateUserAsync(admin, "document.self", employee.Id);
+            await AssignOwnRoleAsync(admin, user, role.Id);
+            using var self = CreateBrowserClient();
+            await LoginAsync(self, "document.self", password);
+
+            var allowedTypes = await self.GetFromJsonAsync<EmployeeDocumentTypeResponse[]>(
+                "/api/organization/me/document-types");
+            Assert.Equal(new[] { OrganizationSeeder.PersonalDataSheetTypeId },
+                allowedTypes!.Select(type => type.Id).ToArray());
+            Assert.Equal(HttpStatusCode.Forbidden,
+                (await self.GetAsync($"/api/organization/employees/{employee.Id}/documents")).StatusCode);
+
+            var otherDocumentResponse = await admin.PostAsync(
+                $"/api/organization/employees/{employee.Id}/documents",
+                Form(Pdf("hr-only-contract"), "contract.pdf", "application/pdf",
+                    OrganizationSeeder.EmploymentContractTypeId));
+            otherDocumentResponse.EnsureSuccessStatusCode();
+            var otherDocument = (await otherDocumentResponse.Content.ReadFromJsonAsync<EmployeeDocumentResponse>())!;
+            var otherEmployeeDocument = await admin.PostAsync(
+                $"/api/organization/employees/{otherEmployee.Id}/documents",
+                Form(Pdf("other-employee"), "other.pdf", "application/pdf",
+                    OrganizationSeeder.PersonalDataSheetTypeId));
+            otherEmployeeDocument.EnsureSuccessStatusCode();
+            var otherEmployeeRecord = (await otherEmployeeDocument.Content.ReadFromJsonAsync<EmployeeDocumentResponse>())!;
+
+            var uploadResponse = await self.PostAsync("/api/organization/me/documents",
+                Form(Pdf("self-v1"), "pds.pdf", "application/pdf", OrganizationSeeder.PersonalDataSheetTypeId));
+            uploadResponse.EnsureSuccessStatusCode();
+            var submitted = (await uploadResponse.Content.ReadFromJsonAsync<EmployeeDocumentResponse>())!;
+            Assert.Equal(employee.Id, submitted.EmployeeId);
+            Assert.Equal("Pending", submitted.VerificationStatus);
+
+            var duplicate = await self.PostAsync("/api/organization/me/documents",
+                Form(Pdf("self-v1"), "pds-copy.pdf", "application/pdf", OrganizationSeeder.PersonalDataSheetTypeId));
+            Assert.Equal(HttpStatusCode.BadRequest, duplicate.StatusCode);
+            var disallowedType = await self.PostAsync("/api/organization/me/documents",
+                Form(Pdf("self-contract"), "contract.pdf", "application/pdf",
+                    OrganizationSeeder.EmploymentContractTypeId));
+            Assert.Equal(HttpStatusCode.Forbidden, disallowedType.StatusCode);
+
+            var selfDocuments = (await self.GetFromJsonAsync<EmployeeDocumentResponse[]>(
+                "/api/organization/me/documents"))!;
+            Assert.Equal(new[] { submitted.Id }, selfDocuments.Select(document => document.Id).ToArray());
+            Assert.DoesNotContain(selfDocuments, document => document.Id == otherDocument.Id);
+            Assert.DoesNotContain(selfDocuments, document => document.Id == otherEmployeeRecord.Id);
+            var completeness = (await self.GetFromJsonAsync<EmployeeCompletenessResponse>(
+                "/api/organization/me/completeness"))!;
+            Assert.True(completeness.DocumentsAccess);
+            Assert.Equal(new[] { OrganizationSeeder.PersonalDataSheetTypeId },
+                completeness.DocumentRequirements!.Select(item => item.DocumentTypeId).ToArray());
+            var requirement = Assert.Single(completeness.DocumentRequirements!);
+            Assert.Equal("PendingVerification", requirement.Status);
+
+            Assert.Equal(HttpStatusCode.NotFound, (await self.GetAsync(
+                $"/api/organization/me/documents/{otherDocument.Id}/versions/{otherDocument.CurrentVersionId}/content")).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await self.GetAsync(
+                $"/api/organization/me/documents/{otherEmployeeRecord.Id}/versions/{otherEmployeeRecord.CurrentVersionId}/content")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await self.PostAsync(
+                $"/api/organization/me/documents/{submitted.Id}/replace",
+                Form(Pdf("premature-replace"), "replacement.pdf", "application/pdf",
+                    null, null, submitted.RowVersion))).StatusCode);
+
+            var correction = await admin.PostAsJsonAsync(
+                $"/api/organization/employees/{employee.Id}/documents/{submitted.Id}/verification",
+                new { decision = "NeedsCorrection", reason = "Please upload a readable copy.", rowVersion = submitted.RowVersion });
+            correction.EnsureSuccessStatusCode();
+            var needsCorrection = (await correction.Content.ReadFromJsonAsync<EmployeeDocumentResponse>())!;
+            var replaceResponse = await self.PostAsync(
+                $"/api/organization/me/documents/{submitted.Id}/replace",
+                Form(Pdf("self-v2"), "pds-corrected.pdf", "application/pdf",
+                    null, null, needsCorrection.RowVersion));
+            replaceResponse.EnsureSuccessStatusCode();
+            var resubmitted = (await replaceResponse.Content.ReadFromJsonAsync<EmployeeDocumentResponse>())!;
+            Assert.Equal("Pending", resubmitted.VerificationStatus);
+            Assert.Equal(2, resubmitted.VersionCount);
+            Assert.Null(resubmitted.VerificationHistory.Last().Reason);
+        }
+        finally
+        {
+            try
+            {
+                if (Directory.Exists(storagePath)) Directory.Delete(storagePath, true);
+            }
+            catch
+            {
+                // Temp cleanup is best-effort on locked files.
+            }
         }
     }
 }

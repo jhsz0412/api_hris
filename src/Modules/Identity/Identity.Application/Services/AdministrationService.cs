@@ -18,6 +18,7 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
          "employees.history.read", "employees.documents.read", "employees.documents.manage",
          "employees.documents.verify",
          "employees.documents.requirements.manage",
+         "employees.documents.self.read", "employees.documents.self.manage",
          "departments.read", "departments.manage", "positions.read", "positions.manage",
          "approvals.workflows.read", "approvals.workflows.manage", "approvals.inbox.read", "approvals.tasks.decide", "approvals.requests.cancel",
          "leave.policies.read", "leave.policies.manage", "leave.calendar.read", "leave.calendar.manage",
