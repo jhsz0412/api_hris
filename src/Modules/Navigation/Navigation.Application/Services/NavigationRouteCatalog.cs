@@ -46,6 +46,8 @@ public static class NavigationRouteCatalog
         "/recruitment/postings",
         "/recruitment/candidates",
         "/recruitment/talent-pool",
+        "/recruitment/opportunities",
+        "/recruitment/my-applications",
         "/employee-relations/code-of-conduct",
         "/employee-relations/incidents",
         "/employee-relations/cases",

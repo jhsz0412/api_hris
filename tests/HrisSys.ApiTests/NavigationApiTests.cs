@@ -102,6 +102,19 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
     }
 
     [Fact]
+    public async Task CareersAndInternalOpportunityRoutesRespectTheirPublicAndStaffBoundaries()
+    {
+        using var anonymous = BrowserClient();
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync("/api/careers/UNCONFIGURED/jobs")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/recruitment/opportunities")).StatusCode);
+        for (var attempt = 0; attempt < 5; attempt++)
+            Assert.Equal(HttpStatusCode.NotFound, (await anonymous.PostAsJsonAsync(
+                "/api/careers/UNCONFIGURED/jobs/11111111-1111-1111-1111-111111111111/verify", new { email = "candidate@example.invalid" })).StatusCode);
+        Assert.Equal(HttpStatusCode.TooManyRequests, (await anonymous.PostAsJsonAsync(
+            "/api/careers/UNCONFIGURED/jobs/11111111-1111-1111-1111-111111111111/verify", new { email = "candidate@example.invalid" })).StatusCode);
+    }
+
+    [Fact]
     public async Task TreeRequiresAuthenticationAndFiltersByEffectivePermissions()
     {
         using var anonymous = BrowserClient();
@@ -126,7 +139,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
             adminWorkspace.Items.Single(i => i.Code == "employee-relations").Children.Select(i => i.Code));
         Assert.Equal(new[] { "approvals.inbox", "approvals.workflows" },
             adminWorkspace.Items.Single(i => i.Code == "approvals").Children.Select(i => i.Code));
-        Assert.Equal(new[] { "/recruitment/manpower", "/recruitment/my-manpower", "/recruitment/vacancies", "/recruitment/postings", "/recruitment/candidates", "/recruitment/talent-pool", "/recruitment/settings" },
+        Assert.Equal(new[] { "/recruitment/manpower", "/recruitment/my-manpower", "/recruitment/vacancies", "/recruitment/postings", "/recruitment/candidates", "/recruitment/talent-pool", "/recruitment/opportunities", "/recruitment/my-applications", "/recruitment/settings" },
             adminWorkspace.Items.Single(i => i.Code == "recruitment").Children.Select(item => item.Route));
         Assert.Equal(new[] { "leave.policies", "leave.balances.admin", "leave.administration", "leave.balances",
             "leave.applications" },
@@ -190,7 +203,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var seededSections = (await admin.GetFromJsonAsync<MenuSectionResponse[]>("/api/navigation/sections"))!;
         Assert.Equal(2, seededSections.Length);
         var seededItems = (await admin.GetFromJsonAsync<MenuItemResponse[]>("/api/navigation/items"))!;
-        Assert.Equal(59, seededItems.Length);
+        Assert.Equal(61, seededItems.Length);
         var initialAudit = await admin.GetFromJsonAsync<NavigationPageResult<NavigationAuditLogResponse>>(
             "/api/navigation/audit");
         Assert.Equal(0, initialAudit!.Total);

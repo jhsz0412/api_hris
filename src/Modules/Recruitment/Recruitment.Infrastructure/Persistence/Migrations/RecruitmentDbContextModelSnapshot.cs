@@ -342,6 +342,139 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
                     b.ToTable("CandidateNotes", "recruitment");
                 });
 
+            modelBuilder.Entity("Recruitment.Domain.CareerAccessGrant", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("IssuedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("PostingId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("SubmissionKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "ApplicationId");
+
+                    b.HasIndex("CompanyId", "PostingId");
+
+                    b.HasIndex("CompanyId", "Reference")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "SubmissionKey")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "TokenHash")
+                        .IsUnique();
+
+                    b.ToTable("CareerAccessGrants", "recruitment");
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.CareerVerification", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Email")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime>("IssuedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("NormalizedEmail")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("nvarchar(254)");
+
+                    b.Property<Guid>("PostingId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("SubmissionKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(64)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAtUtc");
+
+                    b.HasIndex("CompanyId", "PostingId");
+
+                    b.HasIndex("CompanyId", "TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "NormalizedEmail", "IssuedAtUtc");
+
+                    b.ToTable("CareerVerifications", "recruitment");
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.EmployeeApplicationDocument", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("DocumentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("LinkedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("VersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CompanyId", "ApplicationId", "DocumentId");
+
+                    b.ToTable("EmployeeApplicationDocuments", "recruitment");
+                });
+
             modelBuilder.Entity("Recruitment.Domain.JobApplication", b =>
                 {
                     b.Property<Guid>("Id")
@@ -385,6 +518,9 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<Guid?>("PostingId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -408,8 +544,6 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasAlternateKey("CompanyId", "Id");
-
                     b.HasIndex("CompanyId", "Number")
                         .IsUnique();
 
@@ -420,11 +554,11 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
                     b.HasIndex("CompanyId", "SubmissionKey")
                         .IsUnique();
 
-                    b.HasIndex("CompanyId", "VacancyId");
-
                     b.HasIndex("CompanyId", "CandidateId", "VacancyId")
                         .IsUnique()
                         .HasFilter("[IsActive] = 1");
+
+                    b.HasIndex("CompanyId", "VacancyId", "PostingId");
 
                     b.ToTable("JobApplications", "recruitment", t =>
                         {
@@ -1120,6 +1254,42 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Recruitment.Domain.CareerAccessGrant", b =>
+                {
+                    b.HasOne("Recruitment.Domain.JobApplication", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ApplicationId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("Recruitment.Domain.JobPosting", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "PostingId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.CareerVerification", b =>
+                {
+                    b.HasOne("Recruitment.Domain.JobPosting", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "PostingId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.EmployeeApplicationDocument", b =>
+                {
+                    b.HasOne("Recruitment.Domain.JobApplication", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ApplicationId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Recruitment.Domain.JobApplication", b =>
                 {
                     b.HasOne("Recruitment.Domain.Candidate", null)
@@ -1149,6 +1319,12 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+
+                    b.HasOne("Recruitment.Domain.JobPosting", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "VacancyId", "PostingId")
+                        .HasPrincipalKey("CompanyId", "VacancyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Recruitment.Domain.JobPosting", b =>

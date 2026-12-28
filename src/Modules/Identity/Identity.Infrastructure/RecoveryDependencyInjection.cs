@@ -18,6 +18,7 @@ public static class RecoveryDependencyInjection
             .ValidateOnStart();
         services.TryAddSingleton(TimeProvider.System);
         services.TryAddSingleton<IAccountActionEmail, SmtpAccountActionEmail>();
+        services.TryAddSingleton<ITransactionalEmail, SmtpTransactionalEmail>();
         services.AddScoped<IAccountActionStore, AccountActionStore>();
         services.AddScoped<AccountActionService>();
         services.AddSingleton<PasswordRecoveryWorker>();

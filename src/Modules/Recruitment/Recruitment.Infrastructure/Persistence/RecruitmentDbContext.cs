@@ -23,6 +23,9 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
     public DbSet<CandidateEvent> CandidateEvents => Set<CandidateEvent>();
     public DbSet<CandidateFile> CandidateFiles => Set<CandidateFile>();
     public DbSet<JobApplication> JobApplications => Set<JobApplication>();
+    public DbSet<CareerVerification> CareerVerifications => Set<CareerVerification>();
+    public DbSet<CareerAccessGrant> CareerAccessGrants => Set<CareerAccessGrant>();
+    public DbSet<EmployeeApplicationDocument> EmployeeApplicationDocuments => Set<EmployeeApplicationDocument>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -107,6 +110,7 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
         });
         VacancyModel.Configure(builder);
         CandidateModel.Configure(builder);
+        CareersModel.Configure(builder);
     }
 
     private static void ConfigureSetting<T>(EntityTypeBuilder<T> builder) where T : RecruitmentSetting

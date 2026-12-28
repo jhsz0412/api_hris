@@ -54,6 +54,7 @@ var organizationEnabled = config.GetValue("Organization:Enabled", true);
 if (organizationEnabled)
 {
     services.AddOrganizationInfrastructure(config, builder.Environment);
+    services.AddCareersOrganizationDirectory();
     services.AddApprovalsInfrastructure(config);
     services.AddLeaveInfrastructure(config);
     services.AddSchedulingInfrastructure(config);
@@ -70,6 +71,9 @@ if (organizationEnabled)
     services.AddScoped<IManpowerFileStorage, ManpowerFileStorage>();
     services.AddScoped<ICandidateFileStorage, CandidateFileStorage>();
     services.AddScoped<ICandidateEmploymentDirectory, CandidateEmploymentDirectory>();
+    services.AddScoped<ICareersDirectory, CareersDirectory>();
+    services.AddSingleton<ICareersPolicy, CareersPolicy>();
+    services.AddScoped<ICareerEmail, CareersEmail>();
     services.AddScoped<IManpowerRecoveryCompany, ManpowerRecoveryCompany>();
     services.AddScoped<IVacancyDirectory, VacancyDirectory>();
     services.AddScoped<IEmployeeRelationsAccess, EmployeeRelationsAccess>();
@@ -133,6 +137,10 @@ services.AddRateLimiter(o =>
         o.AddPolicy(policy, context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 20, Window = TimeSpan.FromMinutes(1) }));
+    foreach (var (policy, limit, window) in new[] { ("careers-read", 120, 1), ("careers-email", 5, 10), ("careers-write", 20, 1) })
+        o.AddPolicy(policy, context => RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            _ => new FixedWindowRateLimiterOptions { PermitLimit = limit, Window = TimeSpan.FromMinutes(window) }));
 });
 
 var secret = config["Jwt:SecretKey"];

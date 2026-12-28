@@ -3,7 +3,8 @@ using Recruitment.Domain;
 namespace Recruitment.Application;
 
 public sealed class CandidateService(IRecruitmentAccess access, ICandidateRepository repository, ICandidateEmploymentDirectory employees,
-    IRecruitmentSettingsRepository settings, ICandidateFileStorage storage, IVacancyRepository vacancies, IVacancyDirectory date, TimeProvider clock)
+    IRecruitmentSettingsRepository settings, ICandidateFileStorage storage, IVacancyRepository vacancies, IVacancyDirectory date,
+    ApplicationRegistration registration, TimeProvider clock)
 {
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
 
@@ -220,12 +221,7 @@ public sealed class CandidateService(IRecruitmentAccess access, ICandidateReposi
             }
             if (await repository.HasActiveApplicationAsync(actor.CompanyId, id, vacancy.Id, ct))
                 throw new InvalidOperationException("This candidate already has an active application to the vacancy.");
-            var pipeline = await settings.LoadPipelineAsync(actor.CompanyId, vacancy.PipelineId, ct) ?? throw new KeyNotFoundException();
-            var stageIds = pipeline.Stages.OrderBy(x => x.Position).Select(x => x.StageId).ToArray();
-            var stages = (await settings.LoadStagesAsync(actor.CompanyId, stageIds, ct)).Where(x => x.IsActive).ToDictionary(x => x.Id);
-            if (stages.Count != stageIds.Length) throw new InvalidOperationException("The vacancy pipeline contains unavailable stages.");
-            var snapshot = stageIds.Select((key, index) => new ApplicationStage(key, stages[key].Code, stages[key].Name, index + 1)).ToArray();
-            var item = new JobApplication(candidate, vacancy, pipeline, snapshot, input.SubmissionKey, today, Now);
+            var item = await registration.CreateAsync(candidate, vacancy, null, input.SubmissionKey, today, Now, ct);
             repository.Add(item);
             Record(actor, candidate, "Application registered");
             return Describe(item, vacancy.Title);

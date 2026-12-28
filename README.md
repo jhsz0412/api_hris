@@ -14,6 +14,8 @@ Approved manpower requests are the requisitions for Recruitment vacancies. A req
 
 Recruitment candidates and vacancy applications are separate records. Candidate profiles support company-scoped duplicate review, consent, talent categories, confidential notes and private document access.
 
+Careers requires a company privacy notice, and anonymous listings require explicit company opt-in. External applications also require the configured SMTP delivery service. See the Recruitment guide for the configuration keys and authorization rules.
+
 [First-time setup](#first-time-setup) · [Configuration](#configuration) · [Verification](#verification) · [Deployment](#deployment) · [Architecture](#architecture) · [API reference](#api-reference) · [Troubleshooting](#troubleshooting)
 
 ## Run an initialized checkout

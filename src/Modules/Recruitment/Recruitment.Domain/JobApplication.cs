@@ -10,15 +10,18 @@ public sealed class JobApplication
     private JobApplication() { }
 
     public JobApplication(Candidate candidate, Vacancy vacancy, RecruitmentPipeline pipeline, ApplicationStage[] stages,
-        Guid key, DateOnly today, DateTime now)
+        Guid key, DateOnly today, DateTime now, JobPosting? posting = null)
     {
         if (candidate.CompanyId != vacancy.CompanyId || pipeline.CompanyId != vacancy.CompanyId || pipeline.Id != vacancy.PipelineId ||
             candidate.Disposition != CandidateDisposition.Active || !candidate.RecruitmentConsent || !vacancy.AcceptingApplications(today) || !pipeline.IsActive)
             throw new InvalidOperationException("This candidate or vacancy is unavailable for applications.");
         if (key == Guid.Empty || stages.Length == 0) throw new ArgumentException("The application needs a submission key and configured stages.");
+        if (posting is not null && (posting.CompanyId != vacancy.CompanyId || posting.VacancyId != vacancy.Id || posting.Status != PostingStatus.Published))
+            throw new InvalidOperationException("The selected posting is unavailable for applications.");
         CompanyId = vacancy.CompanyId;
         CandidateId = OriginalCandidateId = candidate.Id;
         VacancyId = vacancy.Id;
+        PostingId = posting?.Id;
         PipelineId = pipeline.Id;
         PipelineRevision = pipeline.Revision;
         PipelineSnapshotJson = JsonSerializer.Serialize(stages, Json);
@@ -33,6 +36,7 @@ public sealed class JobApplication
     public Guid CandidateId { get; private set; }
     public Guid OriginalCandidateId { get; private set; }
     public Guid VacancyId { get; private set; }
+    public Guid? PostingId { get; private set; }
     public Guid PipelineId { get; private set; }
     public int PipelineRevision { get; private set; }
     public Guid CurrentStageId { get; private set; }

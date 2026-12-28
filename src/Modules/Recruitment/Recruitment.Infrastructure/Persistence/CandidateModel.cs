@@ -86,6 +86,8 @@ internal static class CandidateModel
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             application.HasOne<RecruitmentPipeline>().WithMany().HasForeignKey(x => new { x.CompanyId, Id = x.PipelineId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            application.HasOne<JobPosting>().WithMany().HasForeignKey(x => new { x.CompanyId, x.VacancyId, Id = x.PostingId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.VacancyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

@@ -24,8 +24,9 @@ Hiring must resolve an existing person and company employment before any create,
 | 1 | `baf3475` | `8047f8e` | Company references, pipeline configuration, permissions, menu and schema |
 | 2 | `46fade4` | `8d96361` | Request drafts, approval and return, company queue, compensation permissions, attachment access |
 | 3 | `54718e3` | `00f8f28` | Approved demand, vacancy allocation and posting channels |
-| 4 | Commit introducing the candidate registry | `93a12f4` | Candidate profiles, applications, duplicate review, consent and talent pool |
-| 5–15 | Pending | Pending | Start with published careers and online intake |
+| 4 | `e16da07` | `93a12f4` | Candidate profiles, applications, duplicate review, consent and talent pool |
+| 5 | Commit introducing careers | `abdefa7` | Public careers, verified external applications, internal opportunities and scoped tracking |
+| 6–15 | Pending | Pending | Start with pipeline transitions and screening |
 
 ## Phase 1 — Company settings
 
@@ -70,3 +71,15 @@ The Talent Pool is a consented view of the candidate registry with company categ
 `AddCandidatesAndApplications` adds candidate and application tables, company keys and a unique active application index, and extends the reference kind constraint for talent pool categories. Nine targeted integration tests, three Navigation API tests, the API build, frontend build, feature lint and module registration test passed. The candidate SQL test covers contact matching, company isolation, explicit merge, document and application origins, consent, confidentiality and legal hold.
 
 The generated idempotent migration SQL and EF model snapshot were verified against the additive schema changes. No candidate disposal or production data changes were run.
+
+## Phase 5 — Careers and applications
+
+`/careers/:company` lists company jobs whose external posting is published, vacancy and pipeline are active, capacity remains, and the application date is in the inclusive company-local window. It returns one result per vacancy across posting channels. The public DTO contains only posting content selected for publication, public Organization labels and an explicitly visible compensation range. Internal postings use separate authenticated endpoints. Public and internal applications use the same candidate and job application lifecycle.
+
+Configure `Recruitment:Careers:Companies:<COMPANY_CODE>:PrivacyVersion` and `PrivacyNotice` for the employer's policy. Set `PublicEnabled` to true to expose that company's external careers. External applications also depend on the SMTP transport configured in `Identity:Recovery`; it sends a careers verification link without creating an Identity account. Configure `Cors:Origin` for the public frontend origin. Existing transport verification and browser request protections still apply. No privacy notice text, SMTP credentials or production company opt-ins are seeded.
+
+The verification link is scoped to a company and posting, expires after 30 minutes and can complete one logical submission. Mail requests use IP and email rate limits. The posting and window are checked again in the application transaction. A successful response returns a 30-day opaque access code scoped to the applicant receipt. Tokens are stored as digests, can be revoked, and go in POST bodies. A retry with the same verification proof and submission key rotates the tracking code and retains the same reference. Duplicate contact for an active application to the same vacancy yields a neutral receipt without exposing the earlier application. Reuse across vacancies requires an earlier valid access code and the same verified email. Contact matches alone do not authorize profile reuse or merging.
+
+Internal users with `recruitment.opportunities.own` apply as their authenticated employment, without reentering identity data. A candidate may link up to ten verified and current Employee Files versions visible through the existing self-service permission. Links carry the employee, document and version IDs. The source record and file stay in Employee Files. Staff file discovery and pre-employment verification will use source authorization in Phase 11. The My Applications route shows only applications owned by the authenticated company employee. External users can attach an optional resume through the existing private storage and validation hook.
+
+Phase 5 passed eight targeted integration tests and five API tests, including public rate limiting and the existing Identity recovery flow. The DatabaseSetup build, frontend build, feature lint and module registration test passed. The additive `AddCareersApplications` SQL and model snapshot were verified. The tests used isolated SQL Server and a mail stub.

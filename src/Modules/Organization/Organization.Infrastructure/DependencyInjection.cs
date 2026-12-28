@@ -12,6 +12,9 @@ namespace Organization.Infrastructure;
 
 public static class DependencyInjection
 {
+    public static IServiceCollection AddCareersOrganizationDirectory(this IServiceCollection services) =>
+        services.AddScoped<ICareersOrganizationDirectory, CareersOrganizationDirectory>();
+
     public static IServiceCollection AddOrganizationInfrastructure(this IServiceCollection services, IConfiguration config,
         IHostEnvironment? environment = null)
     {

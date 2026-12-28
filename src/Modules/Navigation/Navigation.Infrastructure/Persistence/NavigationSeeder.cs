@@ -58,6 +58,8 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid RecruitmentPostingsId = new("9f1a0a10-0237-4a01-8a01-000000000237");
     public static readonly Guid RecruitmentCandidatesId = new("9f1a0a10-0238-4a01-8a01-000000000238");
     public static readonly Guid RecruitmentTalentPoolId = new("9f1a0a10-0239-4a01-8a01-000000000239");
+    public static readonly Guid RecruitmentOpportunitiesId = new("9f1a0a10-0240-4a01-8a01-000000000240");
+    public static readonly Guid RecruitmentMyApplicationsId = new("9f1a0a10-0241-4a01-8a01-000000000241");
     public static readonly Guid OrganizationGroupId = new("9f1a0a10-0301-4a01-8a01-000000000301");
     public static readonly Guid ApprovalManagementGroupId = new("9f1a0a10-0302-4a01-8a01-000000000302");
     public static readonly Guid LeaveManagementGroupId = new("9f1a0a10-0303-4a01-8a01-000000000303");
@@ -233,6 +235,14 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Find candidates who consented to future recruitment contact.", workspace.Id, recruitmentGroup.Id,
             "Users", "/recruitment/talent-pool", null, MenuType.InternalLink, 51, true, true, true, false, false,
             ["recruitment.candidates.read"]);
+        EnsureItem(RecruitmentOpportunitiesId, "recruitment.opportunities", "Internal Job Opportunities",
+            "View and apply to vacancies open to employees.", workspace.Id, recruitmentGroup.Id,
+            "Briefcase", "/recruitment/opportunities", null, MenuType.InternalLink, 80, true, true, true, false, false,
+            ["recruitment.opportunities.own"]);
+        EnsureItem(RecruitmentMyApplicationsId, "recruitment.my-applications", "My Applications",
+            "Track your internal applications.", workspace.Id, recruitmentGroup.Id,
+            "FileText", "/recruitment/my-applications", null, MenuType.InternalLink, 81, true, true, true, false, false,
+            ["recruitment.opportunities.own"]);
         EnsureItem(EmployeeRelationsReferenceDataId, "employee-relations.references", "Reference Data",
             "Configure Employee Relations incident, violation, severity, action and closure reference values.",
             workspace.Id, employeeRelationsGroup.Id, "Tags", "/employee-relations/reference-data", null,
