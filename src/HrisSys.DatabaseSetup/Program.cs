@@ -14,6 +14,7 @@ using Timekeeping.Application;
 using Timekeeping.Infrastructure;
 using Timekeeping.Infrastructure.Persistence;
 using Timekeeping.Infrastructure.Repositories;
+using EmployeeRelations.Infrastructure.Persistence;
 
 var config = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory)
     .AddJsonFile("appsettings.json").AddEnvironmentVariables().Build();
@@ -41,10 +42,14 @@ await timekeeping.Database.MigrateAsync();
 await using var personnel = new PersonnelManagementDbContext(
     new DbContextOptionsBuilder<PersonnelManagementDbContext>().UseSqlServer(connection).Options);
 await personnel.Database.MigrateAsync();
+await using var employeeRelations = new EmployeeRelationsDbContext(
+    new DbContextOptionsBuilder<EmployeeRelationsDbContext>().UseSqlServer(connection).Options);
+await employeeRelations.Database.MigrateAsync();
 var organizationSeeder = new OrganizationSeeder(organization);
 await organizationSeeder.SeedAsync();
 var companyIds = await organization.Companies.IgnoreQueryFilters().Select(company => company.Id).ToArrayAsync();
 await new PersonnelReferenceSeeder(personnel).SeedAsync(companyIds);
+await new EmployeeRelationsReferenceSeeder(employeeRelations).SeedAsync(companyIds);
 var settings = config.GetSection("Identity").Get<IdentitySettings>() ?? new IdentitySettings();
 if (!settings.IsValid()) throw new InvalidOperationException("Invalid Identity settings.");
 var seeder = new IdentitySeeder(identity, new PasswordService(settings));

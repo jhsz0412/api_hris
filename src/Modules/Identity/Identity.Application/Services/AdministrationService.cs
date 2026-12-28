@@ -33,6 +33,7 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
          "personnel.overview.read", "personnel.history.read",
          "personnel.contract-types.read", "personnel.contract-types.manage",
          "personnel.movement-types.read", "personnel.movement-types.manage",
+         "employee-relations.references.read", "employee-relations.references.manage",
          "employment.read", "employment.manage", "companies.read", "companies.manage",
          "navigation.menus.read", "navigation.menus.manage", "navigation.sections.manage",
          "navigation.preview.read", "navigation.audit.read", "identity.group.read", "identity.group.write"];

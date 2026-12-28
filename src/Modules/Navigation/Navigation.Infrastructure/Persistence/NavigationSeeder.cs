@@ -40,12 +40,14 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid EmployeeMovementsId = new("9f1a0a10-0219-4a01-8a01-000000000219");
     public static readonly Guid PersonnelOverviewId = new("9f1a0a10-0220-4a01-8a01-000000000220");
     public static readonly Guid EmploymentHistoryId = new("9f1a0a10-0221-4a01-8a01-000000000221");
+    public static readonly Guid EmployeeRelationsReferenceDataId = new("9f1a0a10-0222-4a01-8a01-000000000222");
     public static readonly Guid OrganizationGroupId = new("9f1a0a10-0301-4a01-8a01-000000000301");
     public static readonly Guid ApprovalManagementGroupId = new("9f1a0a10-0302-4a01-8a01-000000000302");
     public static readonly Guid LeaveManagementGroupId = new("9f1a0a10-0303-4a01-8a01-000000000303");
     public static readonly Guid WorkshiftSchedulesGroupId = new("9f1a0a10-0304-4a01-8a01-000000000304");
     public static readonly Guid NavigationGroupId = new("9f1a0a10-0305-4a01-8a01-000000000305");
     public static readonly Guid PersonnelManagementGroupId = new("9f1a0a10-0306-4a01-8a01-000000000306");
+    public static readonly Guid EmployeeRelationsGroupId = new("9f1a0a10-0307-4a01-8a01-000000000307");
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
@@ -178,6 +180,15 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Configure company employee movement types.", workspace.Id, personnelManagementGroup.Id,
             "ArrowRightLeft", "/personnel/movement-types", null, MenuType.InternalLink, 20, true, true, true,
             false, false, ["personnel.movement-types.read"]);
+
+        var employeeRelationsGroup = EnsureItem(EmployeeRelationsGroupId, "employee-relations", "Employee Relations",
+            "Incident reports, disciplinary cases and employee relations configuration.", workspace.Id, null,
+            "Scale", null, null, MenuType.Group, 26, true, true, false, false, false, []);
+        EnsureItem(EmployeeRelationsReferenceDataId, "employee-relations.references", "Reference Data",
+            "Configure Employee Relations incident, violation, severity, action and closure reference values.",
+            workspace.Id, employeeRelationsGroup.Id, "Tags", "/employee-relations/reference-data", null,
+            MenuType.InternalLink, 1, true, true, true, false, false,
+            ["employee-relations.references.read"]);
 
         var approvalManagementGroup = EnsureItem(ApprovalManagementGroupId, "approvals", "Approval Management",
             "Approval inbox and workflow configuration.", workspace.Id, null, "ListTree", null, null,

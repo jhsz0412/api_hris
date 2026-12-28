@@ -1,0 +1,49 @@
+using BuildingBlocks.Infrastructure;
+using EmployeeRelations.Domain;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+
+namespace EmployeeRelations.Infrastructure.Persistence;
+
+internal sealed class EmployeeRelationsCompanyReference
+{
+    public Guid Id { get; set; }
+}
+
+public sealed class EmployeeRelationsDbContext(
+    DbContextOptions<EmployeeRelationsDbContext> options,
+    IHttpContextAccessor? http = null) : AuditedDbContext(options, http)
+{
+    public DbSet<IncidentType> IncidentTypes => Set<IncidentType>();
+    public DbSet<ViolationClassification> ViolationClassifications => Set<ViolationClassification>();
+    public DbSet<SeverityLevel> SeverityLevels => Set<SeverityLevel>();
+    public DbSet<DisciplinaryActionType> DisciplinaryActionTypes => Set<DisciplinaryActionType>();
+    public DbSet<CaseClosureReason> CaseClosureReasons => Set<CaseClosureReason>();
+
+    public override async Task<int> SaveChangesAsync(CancellationToken ct = default)
+    {
+        ChangeTracker.DetectChanges();
+        foreach (var entry in ChangeTracker.Entries<EmployeeRelationsReferenceRecord>()
+            .Where(x => x.State is EntityState.Added or EntityState.Modified or EntityState.Deleted))
+        {
+            if (entry.State == EntityState.Deleted)
+                throw new InvalidOperationException("Employee Relations reference records cannot be deleted.");
+            if (entry.State == EntityState.Modified && entry.Property(x => x.CompanyId).IsModified)
+                throw new InvalidOperationException("Company ownership is immutable.");
+            entry.Entity.Validate();
+            if (!Database.IsRelational())
+                entry.Property(x => x.RowVersion).CurrentValue = Guid.NewGuid().ToByteArray();
+        }
+        return await base.SaveChangesAsync(ct);
+    }
+
+    public override int SaveChanges() => SaveChangesAsync().GetAwaiter().GetResult();
+    public override int SaveChanges(bool acceptAllChangesOnSuccess) =>
+        SaveChangesAsync(acceptAllChangesOnSuccess).GetAwaiter().GetResult();
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        model.HasDefaultSchema("EmployeeRelations");
+        model.ApplyConfigurationsFromAssembly(typeof(EmployeeRelationsDbContext).Assembly);
+    }
+}
