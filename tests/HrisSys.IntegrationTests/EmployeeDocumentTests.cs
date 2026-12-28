@@ -163,6 +163,7 @@ public sealed class EmployeeDocumentTests : IDisposable
             Name = "Policy Document",
             Category = "MEDICAL",
             RequiresExpiration = true,
+            ValidityPeriodDays = 365,
             MaxFileSizeBytes = 1024 * 1024,
             AllowedExtensions = ".pdf",
             SortOrder = 11
@@ -178,7 +179,25 @@ public sealed class EmployeeDocumentTests : IDisposable
             File(new byte[1024 * 1024 + 1], "record.pdf"), type.Id, today.AddDays(10), actor, default));
 
         var uploaded = await documents.UploadAsync(employee.Id,
-            File(Pdf("valid"), "record.pdf"), type.Id, today.AddDays(10), actor, default);
+            File(Pdf("valid"), "record.pdf"), type.Id, null, actor, default, issueDate: today);
+        Assert.Equal(today.AddDays(365), uploaded.ExpirationDate);
+        Assert.Equal(today, uploaded.IssueDate);
+        var storedFiles = Directory.GetFiles(storagePath, "*", SearchOption.AllDirectories).Length;
+        await Assert.ThrowsAsync<ArgumentException>(() => documents.UploadAsync(employee.Id,
+            File(Pdf("valid"), "record.pdf"), type.Id, null, actor, default, issueDate: today));
+        Assert.Equal(storedFiles, Directory.GetFiles(storagePath, "*", SearchOption.AllDirectories).Length);
+        var intentionalCopy = await documents.UploadAsync(employee.Id,
+            File(Pdf("valid"), "record.pdf"), type.Id, null, actor, default, issueDate: today,
+            allowDuplicate: true);
+        Assert.NotEqual(uploaded.Id, intentionalCopy.Id);
+        await Assert.ThrowsAsync<ArgumentException>(() => documents.UpdateMetadataAsync(employee.Id, uploaded.Id,
+            new EmployeeDocumentUpdateRequest
+            {
+                DocumentTypeId = type.Id,
+                IssueDate = today,
+                ExpirationDate = today.AddDays(-1),
+                RowVersion = uploaded.RowVersion
+            }, actor, default));
         await Assert.ThrowsAsync<ArgumentException>(() => documents.UpdateMetadataAsync(employee.Id, uploaded.Id,
             new EmployeeDocumentUpdateRequest
             {
@@ -262,10 +281,16 @@ public sealed class EmployeeDocumentTests : IDisposable
             new EmployeeDocumentUpdateRequest
             {
                 DocumentTypeId = OrganizationSeeder.EmploymentContractTypeId,
+                IssueDate = new DateOnly(2026, 1, 1),
+                IssuingAuthority = " HR Office ",
                 ExpirationDate = null,
+                Remarks = " Reviewed ",
                 RowVersion = replaced.RowVersion
             }, actor, default);
         Assert.Equal("Employment Contract", updated.DocumentTypeName);
+        Assert.Equal(new DateOnly(2026, 1, 1), updated.IssueDate);
+        Assert.Equal("HR Office", updated.IssuingAuthority);
+        Assert.Equal("Reviewed", updated.Remarks);
         Assert.Null(updated.ExpirationDate);
         Assert.False(updated.IsExpired);
 

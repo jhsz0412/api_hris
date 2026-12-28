@@ -88,6 +88,14 @@ public sealed class EmployeeDocumentRepository(OrganizationDbContext db) : IEmpl
             .Include(d => d.Versions)
             .SingleOrDefaultAsync(d => d.EmployeeId == employeeId && d.Id == documentId, ct);
 
+    public Task<bool> HasFileHashAsync(Guid employeeId, Guid documentTypeId, string contentSha256,
+        Guid? excludeDocumentId, CancellationToken ct) =>
+        db.EmployeeDocumentVersions.AsNoTracking().AnyAsync(v =>
+            v.ContentSha256 == contentSha256 &&
+            db.EmployeeDocuments.Any(d => d.Id == v.DocumentId && d.EmployeeId == employeeId &&
+                d.DocumentTypeId == documentTypeId &&
+                (!excludeDocumentId.HasValue || d.Id != excludeDocumentId.Value)), ct);
+
     public void AddDocument(EmployeeDocument document) => db.EmployeeDocuments.Add(document);
 
     public void AddDocumentVersion(EmployeeDocumentVersion version) => db.EmployeeDocumentVersions.Add(version);

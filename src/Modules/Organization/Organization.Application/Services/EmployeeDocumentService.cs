@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Security.Cryptography;
 using Organization.Application.DTOs;
 using Organization.Application.Interfaces;
 using Organization.Domain.Entities;
@@ -104,6 +105,9 @@ public sealed class EmployeeDocumentService(
     DocumentStorageSettings settings,
     IEmployeeReadScopeResolver? scopeResolver = null)
 {
+    public const string DuplicateFileMessage =
+        "An identical file already exists for this employee and document type. Confirm to add another copy.";
+
     private EmployeeReadScope ReadScope(string permission = "employees.documents.read") =>
         scopeResolver?.Resolve(permission) ?? EmployeeReadScope.Global;
     private static DateOnly Today() => DateOnly.FromDateTime(DateTime.UtcNow);
@@ -127,14 +131,18 @@ public sealed class EmployeeDocumentService(
     }
 
     public async Task<EmployeeDocumentResponse> UploadAsync(Guid employeeId, EmployeeDocumentFileInput file,
-        Guid documentTypeId, DateOnly? expirationDate, Guid? actor, CancellationToken ct)
+        Guid documentTypeId, DateOnly? expirationDate, Guid? actor, CancellationToken ct,
+        DateOnly? issueDate = null, string? issuingAuthority = null, string? remarks = null,
+        bool allowDuplicate = false)
     {
         await LoadWritableEmployeeAsync(employeeId, ct);
         var actorId = RequireActor(actor);
-        EmployeeDocumentRules.ValidateExpiration(expirationDate);
         var type = await documents.GetDocumentTypeEntityAsync(documentTypeId, ct);
         if (!type.IsActive) throw new ArgumentException("Select an active document type.");
+        ValidateDocumentMetadata(issueDate, issuingAuthority, remarks);
+        expirationDate = ResolveExpiration(type, issueDate, expirationDate);
         ValidateExpirationRequirement(type, expirationDate);
+        EmployeeDocumentRules.ValidateExpiration(expirationDate);
         var validated = await ReadAndValidateFileAsync(file, type, ct);
         var now = DateTime.UtcNow;
         var documentId = Guid.NewGuid();
@@ -145,6 +153,9 @@ public sealed class EmployeeDocumentService(
         {
             await documents.WriteAsync(async () =>
             {
+                if (!allowDuplicate && await documents.HasFileHashAsync(employeeId, type.Id,
+                        validated.ContentSha256, null, ct))
+                    throw new ArgumentException(DuplicateFileMessage);
                 var document = new EmployeeDocument
                 {
                     Id = documentId,
@@ -156,7 +167,10 @@ public sealed class EmployeeDocumentService(
                     FileSize = validated.Content.Length,
                     UploadedByUserId = actorId,
                     UploadedAtUtc = now,
+                    IssueDate = issueDate,
+                    IssuingAuthority = issuingAuthority,
                     ExpirationDate = expirationDate,
+                    Remarks = remarks,
                     Status = EmployeeDocumentStatus.Active
                 };
                 document.Validate();
@@ -170,7 +184,8 @@ public sealed class EmployeeDocumentService(
                     ContentType = validated.ContentType,
                     FileSize = validated.Content.Length,
                     UploadedByUserId = actorId,
-                    UploadedAtUtc = now
+                    UploadedAtUtc = now,
+                    ContentSha256 = validated.ContentSha256
                 };
                 version.Validate();
                 documents.AddDocument(document);
@@ -187,15 +202,22 @@ public sealed class EmployeeDocumentService(
     }
 
     public async Task<EmployeeDocumentResponse> ReplaceAsync(Guid employeeId, Guid documentId,
-        EmployeeDocumentFileInput file, DateOnly? expirationDate, byte[]? rowVersion, Guid? actor, CancellationToken ct)
+        EmployeeDocumentFileInput file, DateOnly? expirationDate, byte[]? rowVersion, Guid? actor,
+        CancellationToken ct, DateOnly? issueDate = null, string? issuingAuthority = null, string? remarks = null,
+        bool allowDuplicate = false)
     {
         await LoadWritableEmployeeAsync(employeeId, ct);
         var actorId = RequireActor(actor);
-        EmployeeDocumentRules.ValidateExpiration(expirationDate);
         var existingDocument = await documents.ReadDocumentAsync(employeeId, documentId, ct)
             ?? throw new KeyNotFoundException();
         var type = await documents.GetDocumentTypeEntityAsync(existingDocument.DocumentTypeId, ct);
+        issueDate ??= existingDocument.IssueDate;
+        issuingAuthority ??= existingDocument.IssuingAuthority;
+        remarks ??= existingDocument.Remarks;
+        ValidateDocumentMetadata(issueDate, issuingAuthority, remarks);
+        expirationDate = ResolveExpiration(type, issueDate, expirationDate);
         ValidateExpirationRequirement(type, expirationDate);
+        EmployeeDocumentRules.ValidateExpiration(expirationDate);
         var validated = await ReadAndValidateFileAsync(file, type, ct);
         var now = DateTime.UtcNow;
         var versionId = Guid.NewGuid();
@@ -212,6 +234,9 @@ public sealed class EmployeeDocumentService(
                     throw new InvalidOperationException("Archived documents cannot be replaced. Restore the document first.");
                 if (document.Versions.Count >= settings.MaxVersionsPerDocument)
                     throw new InvalidOperationException("This document reached the maximum number of versions.");
+                if (!allowDuplicate && await documents.HasFileHashAsync(employeeId, document.DocumentTypeId,
+                        validated.ContentSha256, null, ct))
+                    throw new ArgumentException(DuplicateFileMessage);
                 var nextVersion = document.Versions.Count == 0 ? 1 : document.Versions.Max(v => v.VersionNumber) + 1;
                 var version = new EmployeeDocumentVersion
                 {
@@ -223,11 +248,12 @@ public sealed class EmployeeDocumentService(
                     ContentType = validated.ContentType,
                     FileSize = validated.Content.Length,
                     UploadedByUserId = actorId,
-                    UploadedAtUtc = now
+                    UploadedAtUtc = now,
+                    ContentSha256 = validated.ContentSha256
                 };
                 version.Validate();
                 document.Replace(validated.FileName, storageKey, validated.ContentType, validated.Content.Length,
-                    expirationDate, actorId, now);
+                    expirationDate, actorId, now, issueDate, issuingAuthority, remarks);
                 documents.AddDocumentVersion(version);
                 return document;
             }, ct);
@@ -245,7 +271,7 @@ public sealed class EmployeeDocumentService(
     {
         await LoadWritableEmployeeAsync(employeeId, ct);
         var actorId = RequireActor(actor);
-        EmployeeDocumentRules.ValidateExpiration(request.ExpirationDate);
+        ValidateDocumentMetadata(request.IssueDate, request.IssuingAuthority, request.Remarks);
         await documents.WriteAsync(async () =>
         {
             var document = await documents.FindDocumentForUpdateAsync(employeeId, documentId, ct)
@@ -254,9 +280,12 @@ public sealed class EmployeeDocumentService(
             var type = await documents.GetDocumentTypeEntityAsync(request.DocumentTypeId, ct);
             if (request.DocumentTypeId != document.DocumentTypeId && !type.IsActive)
                 throw new ArgumentException("Select an active document type.");
-            ValidateExpirationRequirement(type, request.ExpirationDate);
+            var expirationDate = ResolveExpiration(type, request.IssueDate, request.ExpirationDate);
+            ValidateExpirationRequirement(type, expirationDate);
+            EmployeeDocumentRules.ValidateExpiration(expirationDate);
             ValidateFilePolicy(type, document.OriginalFileName, document.FileSize);
-            document.UpdateMetadata(type.Id, request.ExpirationDate, actorId, DateTime.UtcNow);
+            document.UpdateMetadata(type.Id, expirationDate, actorId, DateTime.UtcNow,
+                request.IssueDate, request.IssuingAuthority, request.Remarks);
             return document;
         }, ct);
         return await GetAsync(employeeId, documentId, ct);
@@ -346,13 +375,39 @@ public sealed class EmployeeDocumentService(
         var scan = await scanner.ScanAsync(scanStream, fileName, type.ContentType, ct);
         if (scan.Verdict != FileScanVerdict.Clean)
             throw new ArgumentException("The file failed the security scan and was not accepted.");
-        return new ValidatedUpload(fileName, type.ContentType, type.Extension, bytes);
+        return new ValidatedUpload(fileName, type.ContentType, type.Extension, bytes,
+            Convert.ToHexString(SHA256.HashData(bytes)));
     }
 
     private static void ValidateExpirationRequirement(EmployeeDocumentType type, DateOnly? expirationDate)
     {
         if (type.RequiresExpiration && !expirationDate.HasValue)
             throw new ArgumentException("An expiration date is required for this document type.");
+    }
+
+    private static DateOnly? ResolveExpiration(EmployeeDocumentType type, DateOnly? issueDate,
+        DateOnly? expirationDate)
+    {
+        if (expirationDate.HasValue || !issueDate.HasValue || !type.ValidityPeriodDays.HasValue)
+            return expirationDate;
+        try
+        {
+            return issueDate.Value.AddDays(type.ValidityPeriodDays.Value);
+        }
+        catch (ArgumentOutOfRangeException)
+        {
+            throw new ArgumentException("The configured validity period produces an invalid expiration date.");
+        }
+    }
+
+    private static void ValidateDocumentMetadata(DateOnly? issueDate, string? issuingAuthority, string? remarks)
+    {
+        if (issueDate.HasValue && issueDate.Value == default)
+            throw new ArgumentException("Issue date is not valid.");
+        if (issuingAuthority?.Trim().Length > 200)
+            throw new ArgumentException("Issuing authority must be at most 200 characters.");
+        if (remarks?.Trim().Length > 1000)
+            throw new ArgumentException("Remarks must be at most 1000 characters.");
     }
 
     private static void ValidateFilePolicy(EmployeeDocumentType type, string fileName, long fileSize)
@@ -406,5 +461,6 @@ public sealed class EmployeeDocumentService(
         if (!current.SequenceEqual(expected)) throw new StaleRecordException();
     }
 
-    private sealed record ValidatedUpload(string FileName, string ContentType, string Extension, byte[] Content);
+    private sealed record ValidatedUpload(string FileName, string ContentType, string Extension, byte[] Content,
+        string ContentSha256);
 }

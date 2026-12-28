@@ -107,7 +107,10 @@ public sealed class EmployeeDocument : ICompanyOwned
     public long FileSize { get; set; }
     public Guid UploadedByUserId { get; set; }
     public DateTime UploadedAtUtc { get; set; }
+    public DateOnly? IssueDate { get; set; }
+    public string? IssuingAuthority { get; set; }
     public DateOnly? ExpirationDate { get; set; }
+    public string? Remarks { get; set; }
     public EmployeeDocumentStatus Status { get; set; } = EmployeeDocumentStatus.Active;
     public DateTime CreatedAtUtc { get; private set; }
     public Guid? CreatedByUserId { get; private set; }
@@ -129,12 +132,22 @@ public sealed class EmployeeDocument : ICompanyOwned
         if (FileSize <= 0) throw new ArgumentException("Document file size must be greater than zero.");
         if (UploadedByUserId == Guid.Empty) throw new ArgumentException("Document uploader is required.");
         if (UploadedAtUtc == default) throw new ArgumentException("Document upload date is required.");
+        if (IssueDate.HasValue && IssueDate.Value == default)
+            throw new ArgumentException("Issue date is not valid.");
+        IssuingAuthority = NormalizeText(IssuingAuthority);
+        Remarks = NormalizeText(Remarks);
+        if (IssuingAuthority is { Length: > 200 })
+            throw new ArgumentException("Issuing authority must be at most 200 characters.");
+        if (Remarks is { Length: > 1000 }) throw new ArgumentException("Remarks must be at most 1000 characters.");
         EmployeeDocumentRules.ValidateExpiration(ExpirationDate);
+        if (IssueDate.HasValue && ExpirationDate.HasValue && ExpirationDate.Value < IssueDate.Value)
+            throw new ArgumentException("Expiration date cannot be before the issue date.");
         if (!Enum.IsDefined(Status)) throw new ArgumentException("Document status is not valid.");
     }
 
     public void Replace(string originalFileName, string storageKey, string contentType, long fileSize,
-        DateOnly? expirationDate, Guid actorUserId, DateTime now)
+        DateOnly? expirationDate, Guid actorUserId, DateTime now, DateOnly? issueDate = null,
+        string? issuingAuthority = null, string? remarks = null)
     {
         if (actorUserId == Guid.Empty) throw new ArgumentException("Document uploader is required.");
         OriginalFileName = originalFileName;
@@ -143,19 +156,31 @@ public sealed class EmployeeDocument : ICompanyOwned
         FileSize = fileSize;
         UploadedByUserId = actorUserId;
         UploadedAtUtc = now;
+        IssueDate = issueDate ?? IssueDate;
+        IssuingAuthority = NormalizeText(issuingAuthority) ?? IssuingAuthority;
         ExpirationDate = expirationDate;
+        Remarks = NormalizeText(remarks) ?? Remarks;
         Status = EmployeeDocumentStatus.Active;
         Validate();
     }
 
-    public void UpdateMetadata(Guid documentTypeId, DateOnly? expirationDate, Guid actorUserId, DateTime now)
+    public void UpdateMetadata(Guid documentTypeId, DateOnly? expirationDate, Guid actorUserId, DateTime now,
+        DateOnly? issueDate = null, string? issuingAuthority = null, string? remarks = null)
     {
         if (documentTypeId == Guid.Empty) throw new ArgumentException("Document type is required.");
+        if (issueDate.HasValue && issueDate.Value == default)
+            throw new ArgumentException("Issue date is not valid.");
         EmployeeDocumentRules.ValidateExpiration(expirationDate);
         DocumentTypeId = documentTypeId;
+        IssueDate = issueDate;
+        IssuingAuthority = NormalizeText(issuingAuthority);
         ExpirationDate = expirationDate;
+        Remarks = NormalizeText(remarks);
         Validate();
     }
+
+    private static string? NormalizeText(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
 
     public void SetStatus(EmployeeDocumentStatus status, Guid actorUserId, DateTime now)
     {
@@ -175,6 +200,7 @@ public sealed class EmployeeDocumentVersion : ICompanyOwned
     public string StorageKey { get; set; } = string.Empty;
     public string ContentType { get; set; } = string.Empty;
     public long FileSize { get; set; }
+    public string? ContentSha256 { get; set; }
     public Guid UploadedByUserId { get; set; }
     public DateTime UploadedAtUtc { get; set; }
     public DateTime CreatedAtUtc { get; private set; }
@@ -192,6 +218,9 @@ public sealed class EmployeeDocumentVersion : ICompanyOwned
         if (string.IsNullOrWhiteSpace(ContentType) || ContentType.Length > 100)
             throw new ArgumentException("Document content type is required and must be at most 100 characters.");
         if (FileSize <= 0) throw new ArgumentException("Document file size must be greater than zero.");
+        if (ContentSha256 is not null &&
+            (ContentSha256.Length != 64 || !ContentSha256.All(Uri.IsHexDigit)))
+            throw new ArgumentException("Document checksum must be a SHA-256 hexadecimal value.");
         if (UploadedByUserId == Guid.Empty) throw new ArgumentException("Document uploader is required.");
         if (UploadedAtUtc == default) throw new ArgumentException("Document upload date is required.");
     }

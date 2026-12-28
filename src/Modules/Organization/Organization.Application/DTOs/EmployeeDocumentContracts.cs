@@ -60,7 +60,10 @@ public sealed record EmployeeDocumentFileInput(Stream Content, string FileName, 
 public sealed class EmployeeDocumentUpdateRequest
 {
     public Guid DocumentTypeId { get; init; }
+    public DateOnly? IssueDate { get; init; }
+    [MaxLength(200)] public string? IssuingAuthority { get; init; }
     public DateOnly? ExpirationDate { get; init; }
+    [MaxLength(1000)] public string? Remarks { get; init; }
     public byte[]? RowVersion { get; init; }
 }
 
@@ -92,7 +95,10 @@ public sealed record EmployeeDocumentResponse(
     long FileSize,
     Guid UploadedByUserId,
     DateTime UploadedAtUtc,
+    DateOnly? IssueDate,
+    string? IssuingAuthority,
     DateOnly? ExpirationDate,
+    string? Remarks,
     string Status,
     bool IsExpired,
     bool IsExpiringSoon,
@@ -114,7 +120,10 @@ public sealed record EmployeeDocumentResponse(
         document.FileSize,
         document.UploadedByUserId,
         document.UploadedAtUtc,
+        document.IssueDate,
+        document.IssuingAuthority,
         document.ExpirationDate,
+        document.Remarks,
         document.Status.ToString(),
         EmployeeDocumentRules.IsExpired(document.ExpirationDate, today),
         EmployeeDocumentRules.IsExpiringSoon(document.ExpirationDate, today),

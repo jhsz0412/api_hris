@@ -28,7 +28,8 @@ public sealed class EmployeeDocumentsController(EmployeeDocumentService service)
         await using var stream = form.File.OpenReadStream();
         return await service.UploadAsync(employeeId,
             new EmployeeDocumentFileInput(stream, form.File.FileName, form.File.ContentType, form.File.Length),
-            form.DocumentTypeId, ParseDateOnly(form.ExpirationDate), ActorId(), ct);
+            form.DocumentTypeId, ParseDateOnly(form.ExpirationDate), ActorId(), ct,
+            ParseDateOnly(form.IssueDate, "Issue date"), form.IssuingAuthority, form.Remarks, form.AllowDuplicate);
     }
 
     [HttpPost("{documentId:guid}/replace"), Authorize(Policy = "permission:employees.documents.manage")]
@@ -40,7 +41,8 @@ public sealed class EmployeeDocumentsController(EmployeeDocumentService service)
         await using var stream = form.File.OpenReadStream();
         return await service.ReplaceAsync(employeeId, documentId,
             new EmployeeDocumentFileInput(stream, form.File.FileName, form.File.ContentType, form.File.Length),
-            ParseDateOnly(form.ExpirationDate), ParseRowVersion(form.RowVersion), ActorId(), ct);
+            ParseDateOnly(form.ExpirationDate), ParseRowVersion(form.RowVersion), ActorId(), ct,
+            ParseDateOnly(form.IssueDate, "Issue date"), form.IssuingAuthority, form.Remarks, form.AllowDuplicate);
     }
 
     [HttpPut("{documentId:guid}"), Authorize(Policy = "permission:employees.documents.manage")]
@@ -76,12 +78,12 @@ public sealed class EmployeeDocumentsController(EmployeeDocumentService service)
 
     private Guid? ActorId() => Guid.TryParse(User.FindFirst("sub")?.Value, out var id) ? id : null;
 
-    private static DateOnly? ParseDateOnly(string? value)
+    private static DateOnly? ParseDateOnly(string? value, string label = "Expiration date")
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
         if (!DateOnly.TryParseExact(value.Trim(), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None,
                 out var date))
-            throw new ArgumentException("Expiration date is not valid.");
+            throw new ArgumentException($"{label} is not valid.");
         return date;
     }
 

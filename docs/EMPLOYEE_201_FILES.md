@@ -22,6 +22,9 @@ The existing Employee Profile route remains the Employee 201 workspace. Its Docu
 - Existing document types remain authoritative, and the seeded Personal Data Sheet requirement remains the only default required type. No new default mandatory types were introduced.
 - Existing document types now have configurable categories, required expiration dates, validity-period policy values, allowed file extensions and optional per-type size limits. Upload, replacement and metadata updates enforce those settings on the server; the existing frontend editor gives matching feedback.
 - The additive `AddEmployeeDocumentTypePolicies` migration backfills categories for known seeded types and leaves custom types in the `OTHER` category. It does not rewrite document identifiers, files or requirement flags.
+- Employee Files captures issue date, issuing authority and remarks. When an issue date and configured validity period are present, the server calculates expiration unless an explicit expiration date is supplied.
+- New file versions store a SHA-256 checksum. A matching active or archived version for the same employee and document type triggers an explicit confirmation before another copy can be created; intentional separate records and versions remain supported.
+- `AddEmployeeDocumentMetadata` and `AddEmployeeDocumentVersionChecksum` are additive migrations. Existing metadata stays null, and physical files are not scanned or moved to backfill checksums.
 - No production database was modified. Generate and review the Organization migration SQL and apply it through the normal DatabaseSetup process during a planned deployment.
 
 ## Data reconciliation
@@ -32,7 +35,8 @@ No record or file was merged, moved or removed. A reliable duplicate scan requir
 
 - Document types support a required flag, and the existing completeness query reports missing configured types, but requirements are not targeted by department, position, employment type or status; there are no grace periods or exemptions.
 - Validity periods are stored as policy configuration but cannot yet calculate expiration because document issue dates are not captured. Company-local renewal reminders are also not configured.
-- Document metadata does not yet include issuing authority, issue date, confidentiality classification or a verifier/rejection history. Verification and correction/resubmission workflows are not implemented.
+- Document confidentiality classification and stricter read permissions for medical and government documents are not implemented. Verification and correction/resubmission workflows are also not implemented.
+- Legacy file versions have no checksum until they are replaced; no automatic cross-record merges or historical-file deduplication was attempted.
 - Expiration warnings use the existing fixed 30-day UTC calculation; company-local reminder policies and renewal notifications are not configured.
 - Employee-scoped self-service document access and uploads are not implemented.
 - Employee Relations integration is limited to the existing permission-checked case-history projection; source evidence, notices, explanations and decisions are not surfaced or copied into Employee 201.

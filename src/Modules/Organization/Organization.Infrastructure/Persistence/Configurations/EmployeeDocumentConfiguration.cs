@@ -11,6 +11,8 @@ public sealed class EmployeeDocumentConfiguration : IEntityTypeConfiguration<Emp
         builder.Property(x => x.OriginalFileName).HasMaxLength(255);
         builder.Property(x => x.StorageKey).HasMaxLength(500);
         builder.Property(x => x.ContentType).HasMaxLength(100);
+        builder.Property(x => x.IssuingAuthority).HasMaxLength(200);
+        builder.Property(x => x.Remarks).HasMaxLength(1000);
         builder.Property(x => x.CreatedAtUtc).HasDefaultValueSql("SYSUTCDATETIME()");
         builder.Property(x => x.RowVersion).IsRowVersion();
         builder.HasIndex(x => x.EmployeeId);
