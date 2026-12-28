@@ -23,7 +23,8 @@ public sealed class CareersSqlServerTests
         var clock = new Clock();
         await using var provider = new ServiceCollection().AddRecruitmentInfrastructure(config).AddSingleton<ICareersDirectory>(directory)
             .AddSingleton<IRecruitmentAccess>(directory).AddSingleton<ICareerEmail>(mail).AddSingleton<TimeProvider>(clock)
-            .AddSingleton<ICareersPolicy, Policy>().AddSingleton<ICandidateFileStorage, TestFiles>().BuildServiceProvider();
+            .AddSingleton<ICareersPolicy, Policy>().AddSingleton<ICandidateFileStorage, TestFiles>()
+            .AddSingleton<IEmployeeApplicationDocumentSource>(directory).BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var sp = scope.ServiceProvider;
         var db = sp.GetRequiredService<RecruitmentDbContext>();
@@ -90,6 +91,23 @@ public sealed class CareersSqlServerTests
             Assert.Equal(directory.Employee, link.EmployeeId);
             Assert.Equal(directory.DocumentId, link.DocumentId);
             Assert.Equal(directory.VersionId, link.VersionId);
+            var linkedFiles = await sp.GetRequiredService<ICareersRepository>()
+                .EmployeeDocumentsAsync(directory.Company, employeeResult.Id, default);
+            Assert.Equal(new EmployeeApplicationDocumentLink(directory.Employee, directory.DocumentId,
+                directory.VersionId), Assert.Single(linkedFiles));
+            var linkedDocumentService = sp.GetRequiredService<EmployeeApplicationDocumentService>();
+            await Assert.ThrowsAsync<KeyNotFoundException>(() =>
+                linkedDocumentService.ListAsync(employeeResult.Id, default));
+            var trackedApplication = await db.JobApplications.SingleAsync(x => x.Id == employeeResult.Id);
+            MoveToPreEmployment(trackedApplication, now);
+            await db.SaveChangesAsync();
+            var visibleDocuments = await linkedDocumentService.ListAsync(employeeResult.Id, default);
+            Assert.Equal(directory.DocumentId, Assert.Single(visibleDocuments).DocumentId);
+            var documentContent = await linkedDocumentService.ContentAsync(employeeResult.Id,
+                directory.DocumentId, directory.VersionId, default);
+            Assert.Equal("Certificate.pdf", documentContent.FileName);
+            Assert.Empty(await sp.GetRequiredService<ICareersRepository>()
+                .EmployeeDocumentsAsync(directory.OtherCompany, employeeResult.Id, default));
             Assert.Equal(0, await db.CandidateFiles.CountAsync());
             directory.Employee = Guid.NewGuid();
             Assert.Empty(await careers.MyApplicationsAsync(default));
@@ -100,7 +118,7 @@ public sealed class CareersSqlServerTests
         finally { await db.Database.EnsureDeletedAsync(); }
     }
 
-    private sealed class Directory : ICareersDirectory, IRecruitmentAccess
+    private sealed class Directory : ICareersDirectory, IRecruitmentAccess, IEmployeeApplicationDocumentSource
     {
         public Guid Company { get; } = Guid.NewGuid();
         public Guid OtherCompany { get; } = Guid.NewGuid();
@@ -115,6 +133,30 @@ public sealed class CareersSqlServerTests
         public Task<InternalOpportunityOptions> EmployeeOptionsAsync(RecruitmentActor actor, CancellationToken ct) =>
             Task.FromResult(new InternalOpportunityOptions("Employee", [new(DocumentId, VersionId, "Verified certificate")]));
         public RecruitmentActor RequireCompany(string permission, bool write) => new(Company, Guid.NewGuid(), Employee);
+        public Task<EmployeeApplicationDocumentItem> GetAsync(Guid employeeId, Guid documentId, Guid versionId,
+            CancellationToken ct) => Task.FromResult(new EmployeeApplicationDocumentItem(documentId, versionId,
+            "Government ID", "Certificate.pdf", "application/pdf", 1024, "Verified", null));
+        public Task<EmployeeApplicationDocumentContent> ContentAsync(Guid employeeId, Guid documentId, Guid versionId,
+            CancellationToken ct) => Task.FromResult(new EmployeeApplicationDocumentContent(
+            new MemoryStream([1, 2, 3]), "application/pdf", "Certificate.pdf", 3));
+    }
+
+    private static void MoveToPreEmployment(JobApplication application, DateTime now)
+    {
+        while (application.CurrentStage().Code != "PRE_EMPLOYMENT")
+        {
+            var current = application.CurrentStage();
+            var next = application.NextStage() ?? throw new InvalidOperationException("The pipeline has no pre-employment stage.");
+            if (current.Code == "SELECTED") application.BeginOffer(now);
+            else if (current.Code == "JOB_OFFER") application.AcceptOffer(now);
+            else if (next.Code == "SELECTED") application.Select(now);
+            else
+            {
+                if (current.Code == "SCREENING")
+                    application.ReviewScreening("Qualified", application.Screening(), now);
+                application.Advance(next.StageId, now);
+            }
+        }
     }
 
     private sealed class Clock : TimeProvider

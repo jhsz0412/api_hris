@@ -21,6 +21,10 @@ public record CareerStatus(string Reference, string Status, DateTime ReceivedAtU
 public record InternalApplicationInput(Guid SubmissionKey, string? PrivacyVersion, bool Consent, Guid[]? EmployeeDocumentIds);
 public record InternalDocumentOption(Guid Id, Guid VersionId, string Name);
 public record InternalOpportunityOptions(string EmployeeName, InternalDocumentOption[] Documents);
+public record EmployeeApplicationDocumentLink(Guid EmployeeId, Guid DocumentId, Guid VersionId);
+public record EmployeeApplicationDocumentItem(Guid DocumentId, Guid VersionId, string DocumentTypeName, string Name,
+    string ContentType, long FileSize, string VerificationStatus, DateOnly? ExpirationDate);
+public record EmployeeApplicationDocumentContent(Stream Content, string ContentType, string FileName, long FileSize);
 
 public interface ICareersDirectory
 {
@@ -52,6 +56,7 @@ public interface ICareersRepository
     Task<CareerAccessGrant?> AccessAsync(Guid company, string hash, bool track, CancellationToken ct);
     Task<CareerAccessGrant?> ReceiptAsync(Guid company, Guid key, CancellationToken ct);
     Task<JobApplication?> ApplicationAsync(Guid company, Guid id, CancellationToken ct);
+    Task<EmployeeApplicationDocumentLink[]> EmployeeDocumentsAsync(Guid company, Guid applicationId, CancellationToken ct);
     Task<Candidate?> InternalCandidateAsync(Guid company, Guid employee, CancellationToken ct);
     Task<bool> ActiveEmailApplicationAsync(Guid company, Guid vacancy, string normalizedEmail, CancellationToken ct);
     Task<bool> HasEmailApplicationAsync(Guid company, Guid vacancy, string normalizedEmail, CancellationToken ct);
@@ -60,4 +65,10 @@ public interface ICareersRepository
     void Add(CareerAccessGrant access);
     void Add(EmployeeApplicationDocument document);
     Task<T> WriteAsync<T>(Func<Task<T>> action, CancellationToken ct);
+}
+
+public interface IEmployeeApplicationDocumentSource
+{
+    Task<EmployeeApplicationDocumentItem> GetAsync(Guid employeeId, Guid documentId, Guid versionId, CancellationToken ct);
+    Task<EmployeeApplicationDocumentContent> ContentAsync(Guid employeeId, Guid documentId, Guid versionId, CancellationToken ct);
 }

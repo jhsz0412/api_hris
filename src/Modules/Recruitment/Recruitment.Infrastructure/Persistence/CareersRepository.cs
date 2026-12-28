@@ -55,6 +55,14 @@ internal sealed class CareersRepository(RecruitmentDbContext db, RecruitmentWrit
     public Task<JobApplication?> ApplicationAsync(Guid company, Guid id, CancellationToken ct) =>
         db.JobApplications.AsNoTracking().SingleOrDefaultAsync(x => x.CompanyId == company && x.Id == id, ct);
 
+    public Task<EmployeeApplicationDocumentLink[]> EmployeeDocumentsAsync(Guid company, Guid applicationId,
+        CancellationToken ct) =>
+        db.EmployeeApplicationDocuments.AsNoTracking()
+            .Where(x => x.CompanyId == company && x.ApplicationId == applicationId)
+            .OrderBy(x => x.DocumentId)
+            .Select(x => new EmployeeApplicationDocumentLink(x.EmployeeId, x.DocumentId, x.VersionId))
+            .ToArrayAsync(ct);
+
     public Task<Candidate?> InternalCandidateAsync(Guid company, Guid employee, CancellationToken ct) =>
         db.Candidates.SingleOrDefaultAsync(x => x.CompanyId == company && x.EmployeeId == employee, ct);
 
