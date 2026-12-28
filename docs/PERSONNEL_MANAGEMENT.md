@@ -56,6 +56,12 @@ No employment contract records or employee movement transactions are created in 
 - Company-scoped permissions `personnel.overview.read` and `personnel.history.read`. A single-company overview requires its permission; a group summary additionally requires group-read authorization and permission in each selected company. History is restricted to exactly one selected company.
 - Frontend Personnel Overview and Employment History routes, filters, read-only data tables and empty/error/loading states; no Organization, contract or movement records are changed by either endpoint.
 
+## Phase 7 scope
+
+- Full backend unit, integration, API and architecture test suite across Personnel Management, Navigation, Approvals and company boundaries.
+- Full frontend suite, lint and production build; reconcile seeded application type and navigation expectations across modules.
+- Confirm Personnel Management EF model has no unapplied model changes. No live database migration is applied by verification.
+
 ## Default reference data
 
 Defaults are seeded per company only when the normalized code does not already exist for that company. Existing rows (including customized names, descriptions or inactive status) are preserved. Seeding is idempotent and runs for all Organization companies in both full setup and `--reference-only` setup modes.
@@ -255,10 +261,8 @@ All paths are registered in `NavigationRouteCatalog.Routes`. The frontend featur
 
 - Backend build: `dotnet build HrisSys.slnx -c Release --no-restore`
 - API tests: `dotnet test tests\HrisSys.ApiTests -c Release --no-build --filter "FullyQualifiedName~PersonnelReferenceApiTests|FullyQualifiedName~EmploymentContractApiTests|FullyQualifiedName~PersonnelOverviewApiTests|FullyQualifiedName~NavigationApiTests"` cover default seeding, validation, concurrency, company isolation, contract lifecycle, overview/history filtering and authorization, and navigation.
-- Navigation persistence/SQL assertions were updated for 36 default menu items and the new group/items.
+- Full backend verification: `dotnet test HrisSys.slnx -c Release --no-restore` (196 tests passed across unit, integration, API and architecture projects). Navigation persistence/SQL assertions cover 39 default menu items, and Approval tests cover all six registered application types including the contract and movement consumers.
 - Model check: `dotnet ef migrations has-pending-model-changes --context PersonnelManagementDbContext -p src\Modules\PersonnelManagement\PersonnelManagement.Infrastructure -s src\HrisSys.Api` reports no pending changes.
-- Frontend: `npm run lint`, `npm run build` and `npx vitest run src/features/personnel-management` in `ui_hris` cover reference, contract and movement flows, overview/history rendering and filtering, read-only permission behavior and company selection.
+- Frontend: `npm run lint` and `npm run build` pass. The full Vitest suite passes 150 tests across 27 files using `npm test -- --maxWorkers=1 --no-file-parallelism` in `ui_hris`; limiting workers avoids unrelated jsdom worker timeouts on constrained environments.
 
-## Planned phases
-
-Phase 7 completes integration checks across Personnel Management, navigation, permissions, company boundaries, migrations and frontend workflows.
+Phase 7 verification is complete. No migrations were applied to a live database.
