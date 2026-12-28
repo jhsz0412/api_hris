@@ -34,11 +34,14 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid MyScheduleId = new("9f1a0a10-0110-4a01-8a01-000000000110");
     public static readonly Guid ScheduleChangesId = new("9f1a0a10-0111-4a01-8a01-000000000111");
     public static readonly Guid RawAttendanceLogsId = new("9f1a0a10-0112-4a01-8a01-000000000112");
+    public static readonly Guid ContractTypesId = new("9f1a0a10-0216-4a01-8a01-000000000216");
+    public static readonly Guid MovementTypesId = new("9f1a0a10-0217-4a01-8a01-000000000217");
     public static readonly Guid OrganizationGroupId = new("9f1a0a10-0301-4a01-8a01-000000000301");
     public static readonly Guid ApprovalManagementGroupId = new("9f1a0a10-0302-4a01-8a01-000000000302");
     public static readonly Guid LeaveManagementGroupId = new("9f1a0a10-0303-4a01-8a01-000000000303");
     public static readonly Guid WorkshiftSchedulesGroupId = new("9f1a0a10-0304-4a01-8a01-000000000304");
     public static readonly Guid NavigationGroupId = new("9f1a0a10-0305-4a01-8a01-000000000305");
+    public static readonly Guid PersonnelManagementGroupId = new("9f1a0a10-0306-4a01-8a01-000000000306");
 
     public async Task SeedAsync(CancellationToken ct = default)
     {
@@ -143,6 +146,18 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             workspace.Id, organizationGroup.Id, "Building2", "/organization/companies", null,
             MenuType.InternalLink, 50, true, true, true, false, false, ["companies.read"],
             legacyPlacement: (workspace.Id, null, 60));
+
+        var personnelManagementGroup = EnsureItem(PersonnelManagementGroupId, "personnel", "Personnel Management",
+            "Employment contracts, employee movements and personnel history.", workspace.Id, null,
+            "FileText", null, null, MenuType.Group, 25, true, true, false, false, false, []);
+        EnsureItem(ContractTypesId, "personnel.contract-types", "Contract Types",
+            "Configure company contract types used by employment contracts.", workspace.Id,
+            personnelManagementGroup.Id, "FileText", "/personnel/contract-types", null, MenuType.InternalLink,
+            10, true, true, true, false, false, ["personnel.contract-types.read"]);
+        EnsureItem(MovementTypesId, "personnel.movement-types", "Movement Types",
+            "Configure company employee movement types.", workspace.Id, personnelManagementGroup.Id,
+            "ArrowRightLeft", "/personnel/movement-types", null, MenuType.InternalLink, 20, true, true, true,
+            false, false, ["personnel.movement-types.read"]);
 
         var approvalManagementGroup = EnsureItem(ApprovalManagementGroupId, "approvals", "Approval Management",
             "Approval inbox and workflow configuration.", workspace.Id, null, "ListTree", null, null,

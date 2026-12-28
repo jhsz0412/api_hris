@@ -1,6 +1,6 @@
 # HrisSys backend
 
-HrisSys is a human resource information system built with ASP.NET Core 10, EF Core 10 and SQL Server. A single Web API hosts the business modules. **Identity** manages accounts and permissions. **Organization** manages employees, departments and positions. **Navigation** stores database-driven menu sections, items, permissions, previews and audit history. **Approvals** manages company approval workflows and previews routing for an employee. See [Approvals Phase 2](docs/APPROVALS_PHASE_2.md). **Leave** manages company leave policies, working calendars, manual balance ledgers and applications routed through Approvals. See [Leave management](docs/LEAVE_MANAGEMENT.md). **Scheduling** manages company shifts, rotating patterns, assignments and working calendars. See [Scheduling](docs/SCHEDULING.md). **Timekeeping** stores immutable raw biometric attendance transactions matched to employee Biometrics IDs and exposes company-scoped read APIs. See [Biometric employee mapping and raw attendance](docs/BIOMETRIC_ATTENDANCE.md).
+HrisSys is a human resource information system built with ASP.NET Core 10, EF Core 10 and SQL Server. A single Web API hosts the business modules. **Identity** manages accounts and permissions. **Organization** manages employees, departments and positions. **Navigation** stores database-driven menu sections, items, permissions, previews and audit history. **Approvals** manages company approval workflows and previews routing for an employee. See [Approvals Phase 2](docs/APPROVALS_PHASE_2.md). **Leave** manages company leave policies, working calendars, manual balance ledgers and applications routed through Approvals. See [Leave management](docs/LEAVE_MANAGEMENT.md). **Scheduling** manages company shifts, rotating patterns, assignments and working calendars. See [Scheduling](docs/SCHEDULING.md). **Timekeeping** stores immutable raw biometric attendance transactions matched to employee Biometrics IDs and exposes company-scoped read APIs. See [Biometric employee mapping and raw attendance](docs/BIOMETRIC_ATTENDANCE.md). **Personnel Management** owns company-scoped contract types, employee movement types and—in later phases—employment contracts and movement transactions. See [Personnel management](docs/PERSONNEL_MANAGEMENT.md).
 
 [First-time setup](#first-time-setup) · [Configuration](#configuration) · [Verification](#verification) · [Deployment](#deployment) · [Architecture](#architecture) · [API reference](#api-reference) · [Troubleshooting](#troubleshooting)
 
@@ -64,11 +64,11 @@ set "HRIS_ADMIN_PASSWORD="
 
 Use a unique password of 12 to 128 characters. The [CMD wrapper](SetupAdministrator.cmd) runs the setup console in its own `setlocal` scope, so clear `HRIS_ADMIN_PASSWORD` in your CMD window after it exits.
 
-The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization, Identity, Navigation, Approvals, Leave, Scheduling and Timekeeping migrations in that order. The Approvals migration seeds the application type registry. Setup seeds Organization reference data and the minimal default company `DEFAULT` (Default Company), department `ADMIN` (Administration), position `MANAGER` (Manager), and employee `ADMIN-001` (System Administrator) with initial assignment and status history. It grants the System Administrator role all registered permissions, including `identity.group.read`, `identity.group.write` and `timekeeping.attendance.read`, and assigns it to `ADMINISTRATOR` in the default company. The default company membership and `ADMINISTRATOR` account link to employee `ADMIN-001`. Setup seeds the Navigation `Workspace` and `Administration` sections and their 32 default menu items, grouped under Organization, Approval Management, Leave Management, Workshift & Schedules (including **Raw Attendance Logs**) and Navigation in Workspace plus Administration under the Administration section, including the protected Dashboard, Administration group and Menu Items entries.
+The [setup console](src/HrisSys.DatabaseSetup/Program.cs) applies Organization, Identity, Navigation, Approvals, Leave, Scheduling, Timekeeping and Personnel Management migrations in that order. The Approvals migration seeds the application type registry. Setup seeds Organization reference data and the minimal default company `DEFAULT` (Default Company), department `ADMIN` (Administration), position `MANAGER` (Manager), and employee `ADMIN-001` (System Administrator) with initial assignment and status history. It grants the System Administrator role all registered permissions, including `identity.group.read`, `identity.group.write`, `timekeeping.attendance.read` and the `personnel.*` permissions, and assigns it to `ADMINISTRATOR` in the default company. The default company membership and `ADMINISTRATOR` account link to employee `ADMIN-001`. Setup seeds six default contract types and nine default employee movement types for every existing company. Setup seeds the Navigation `Workspace` and `Administration` sections and their 35 default menu items, grouped under Organization, Personnel Management (including **Contract Types** and **Movement Types**), Approval Management, Leave Management, Workshift & Schedules (including **Raw Attendance Logs**) and Navigation in Workspace plus Administration under the Administration section, including the protected Dashboard, Administration group and Menu Items entries.
 
 During a full setup run only, when the environment is explicitly `Development` (`ASPNETCORE_ENVIRONMENT` or `DOTNET_ENVIRONMENT` set to `Development`; otherwise Production), the setup console assigns sample biometrics ID `000123` to `ADMIN-001` when the employee has none and no historical assignment owns it, then seeds two matching simulated raw attendance transactions on `2026-12-28` (`07:55:00` Check In and `17:05:00` Check Out) with `source_system = Simulation`. The seeding is idempotent, only applies to an employee with a biometrics ID, and never overwrites an existing biometrics ID. `--reference-only` runs skip this development step. See [Biometric employee mapping and raw attendance](docs/BIOMETRIC_ATTENDANCE.md).
 
-Rerunning setup applies pending migrations, synchronizes the System Administrator role with full access to every registered permission (including group oversight, timekeeping attendance and custom permissions), restores the default administrator's membership, role and employee link, and restores missing seeded Navigation sections or items. It preserves existing passwords, permission metadata, custom permission state, menu customizations, existing employee Biometrics IDs, existing biometric ID ownership history and additional organization records already present. An interrupted first run can leave the schema and grants ready before the account exists. Rerun setup to finish.
+Rerunning setup applies pending migrations, synchronizes the System Administrator role with full access to every registered permission (including group oversight, timekeeping attendance, personnel management and custom permissions), restores the default administrator's membership, role and employee link, and restores missing seeded Navigation sections or items. It preserves existing passwords, permission metadata, custom permission state, menu customizations, existing employee Biometrics IDs, existing biometric ID ownership history, existing contract/movement type customizations and additional organization records already present. An interrupted first run can leave the schema and grants ready before the account exists. Rerun setup to finish.
 
 | Setup mode                                                                                                                     | Windows CMD command                                                                                         |
 | ------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
@@ -131,11 +131,12 @@ dotnet ef migrations has-pending-model-changes -c NavigationDbContext -p src\Mod
 dotnet ef migrations has-pending-model-changes -c ApprovalsDbContext -p src\Modules\Approvals\Approvals.Infrastructure -s src\HrisSys.Api
 dotnet ef migrations has-pending-model-changes -c LeaveDbContext -p src\Modules\Leave\Leave.Infrastructure -s src\HrisSys.Api
 dotnet ef migrations has-pending-model-changes -c TimekeepingDbContext -p src\Modules\Timekeeping\Timekeeping.Infrastructure -s src\HrisSys.Api
+dotnet ef migrations has-pending-model-changes -c PersonnelManagementDbContext -p src\Modules\PersonnelManagement\PersonnelManagement.Infrastructure -s src\HrisSys.Api
 ```
 
 Expected: each command reports `No changes have been made to the model since the last migration.`
 
-Keep migrations and snapshots in the owning Infrastructure project's `Persistence/Migrations` folder. Review generated SQL, data transformations and the cross-schema employee foreign key before applying changes. Navigation owns the separate `Navigation` SQL schema and has no cross-context foreign keys. Timekeeping owns the separate `Timekeeping` SQL schema; its `time_in_out` table has a cross-schema company foreign key and a nullable composite employee reference to Organization.
+Keep migrations and snapshots in the owning Infrastructure project's `Persistence/Migrations` folder. Review generated SQL, data transformations and the cross-schema employee foreign key before applying changes. Navigation owns the separate `Navigation` SQL schema and has no cross-context foreign keys. Timekeeping owns the separate `Timekeeping` SQL schema; its `time_in_out` table has a cross-schema company foreign key and a nullable composite employee reference to Organization. Personnel Management owns the separate `PersonnelManagement` SQL schema; its reference tables have cross-schema company foreign keys to Organization.
 
 ## Deployment
 
@@ -157,7 +158,7 @@ Run `dotnet HrisSys.DatabaseSetup.dll` from the deployed setup directory after c
 
 ## Architecture
 
-Open `HrisSys.slnx` to browse the 21 modules under `src/Modules`. Organization, Identity, Navigation, Approvals, Leave, Scheduling and Timekeeping expose APIs. The remaining 14 modules are buildable project scaffolds.
+Open `HrisSys.slnx` to browse the 22 modules under `src/Modules`. Organization, Identity, Navigation, Approvals, Leave, Scheduling, Timekeeping and Personnel Management expose APIs. The remaining 14 modules are buildable project scaffolds.
 
 ```text
 src/
@@ -178,6 +179,7 @@ src/
     Benefits/
     Loans/
     Performance/
+    PersonnelManagement/
     PersonnelActions/
     EmployeeRelations/
     Expenses/
@@ -191,7 +193,7 @@ tests/
 
 Each module owns four .NET 10 projects. Domain holds business rules. Application references Domain and defines use cases and contracts. Infrastructure references Application and Domain to implement persistence and integrations. Presentation references Application for HTTP endpoints. Keep cross-module adapters in the API host.
 
-The API registers modules, controller assemblies and authentication. Organization, Identity, Navigation, Approvals, Leave, Scheduling and Timekeeping own independent EF contexts and SQL schemas in the same database. The employee adapter supplies employment eligibility and current department data to Identity. Navigation gets actor, permission and role data through an Identity adapter. Approvals, Leave, Scheduling and Timekeeping read company time zones and reference data through Organization application contracts. Timekeeping does not query Organization's `DbContext` directly; an Organization adapter resolves company time zones, employee visibility and biometric ID matches. [API composition](src/HrisSys.Api/Program.cs)
+The API registers modules, controller assemblies and authentication. Organization, Identity, Navigation, Approvals, Leave, Scheduling, Timekeeping and Personnel Management own independent EF contexts and SQL schemas in the same database. The employee adapter supplies employment eligibility and current department data to Identity. Navigation gets actor, permission and role data through an Identity adapter. Approvals, Leave, Scheduling and Timekeeping read company time zones and reference data through Organization application contracts. Timekeeping does not query Organization's `DbContext` directly; an Organization adapter resolves company time zones, employee visibility and biometric ID matches. [API composition](src/HrisSys.Api/Program.cs)
 
 Navigation owns its sections, items, permission links and append-only audit log in the `Navigation` schema. It does not query another module's `DbContext`, and no other module queries `NavigationDbContext` for business rules. Internal menu routes are validated against `NavigationRouteCatalog.Routes`; new frontend pages must be added there before they can be assigned to a menu item.
 
@@ -212,6 +214,8 @@ See [Leave management](docs/LEAVE_MANAGEMENT.md) for policies, calendars, manual
 See [Scheduling](docs/SCHEDULING.md) for company shifts, rotating patterns, assignments, publication, holiday ownership, Change Schedule approvals, Leave integration, and database setup.
 
 See [Biometric employee mapping and raw attendance](docs/BIOMETRIC_ATTENDANCE.md) for employee Biometrics IDs, immutable raw attendance storage, simulation seeding, access rules and future ZKBioTime integration points.
+
+See [Personnel management](docs/PERSONNEL_MANAGEMENT.md) for Phase 1 company-scoped contract types and employee movement types, including endpoints, permissions, seeding and setup.
 
 ### Identity and access
 

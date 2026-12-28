@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Navigation.Infrastructure.Persistence;
 using Organization.Infrastructure.Persistence;
+using PersonnelManagement.Infrastructure.Persistence;
 using Organization.Infrastructure.Persistence.Repositories;
 using Timekeeping.Application;
 using Timekeeping.Infrastructure;
@@ -37,8 +38,13 @@ await using var scheduling = new SchedulingDbContext(new DbContextOptionsBuilder
 await scheduling.Database.MigrateAsync();
 await using var timekeeping = new TimekeepingDbContext(new DbContextOptionsBuilder<TimekeepingDbContext>().UseSqlServer(connection).Options);
 await timekeeping.Database.MigrateAsync();
+await using var personnel = new PersonnelManagementDbContext(
+    new DbContextOptionsBuilder<PersonnelManagementDbContext>().UseSqlServer(connection).Options);
+await personnel.Database.MigrateAsync();
 var organizationSeeder = new OrganizationSeeder(organization);
 await organizationSeeder.SeedAsync();
+var companyIds = await organization.Companies.IgnoreQueryFilters().Select(company => company.Id).ToArrayAsync();
+await new PersonnelReferenceSeeder(personnel).SeedAsync(companyIds);
 var settings = config.GetSection("Identity").Get<IdentitySettings>() ?? new IdentitySettings();
 if (!settings.IsValid()) throw new InvalidOperationException("Invalid Identity settings.");
 var seeder = new IdentitySeeder(identity, new PasswordService(settings));

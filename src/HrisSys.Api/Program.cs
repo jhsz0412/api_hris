@@ -25,6 +25,9 @@ using Approvals.Presentation.Controllers;
 using Leave.Application;
 using Leave.Infrastructure;
 using Leave.Presentation.Controllers;
+using PersonnelManagement.Application;
+using PersonnelManagement.Infrastructure;
+using PersonnelManagement.Presentation.Controllers;
 using Scheduling.Application;
 using Scheduling.Infrastructure;
 using Scheduling.Presentation;
@@ -52,6 +55,8 @@ if (organizationEnabled)
     services.AddScoped<ISchedulingAccess, SchedulingAccess>();
     services.AddTimekeepingInfrastructure(config);
     services.AddScoped<ITimekeepingAccess, TimekeepingAccess>();
+    services.AddPersonnelManagementInfrastructure(config);
+    services.AddScoped<IPersonnelAccess, PersonnelAccess>();
     services.AddLeaveApprovalIntegration<LeaveRecoveryCompany>();
     services.AddScoped<ApprovalAccess>();
     services.AddScoped<IApprovalAccess>(sp => sp.GetRequiredService<ApprovalAccess>());
@@ -74,17 +79,19 @@ if (organizationEnabled) mvc.AddApplicationPart(typeof(EmployeesController).Asse
     .AddApplicationPart(typeof(ApprovalWorkflowsController).Assembly)
     .AddApplicationPart(typeof(LeaveTypesController).Assembly)
     .AddApplicationPart(typeof(ShiftsController).Assembly)
-    .AddApplicationPart(typeof(RawAttendanceController).Assembly);
+    .AddApplicationPart(typeof(RawAttendanceController).Assembly)
+    .AddApplicationPart(typeof(ContractTypesController).Assembly);
 else mvc.ConfigureApplicationPartManager(parts =>
 {
     var organizationAssembly = typeof(EmployeesController).Assembly;
     var approvalsAssembly = typeof(ApprovalWorkflowsController).Assembly;
     var leaveAssembly = typeof(LeaveTypesController).Assembly;
     var timekeepingAssembly = typeof(RawAttendanceController).Assembly;
+    var personnelAssembly = typeof(ContractTypesController).Assembly;
     foreach (var part in parts.ApplicationParts.OfType<Microsoft.AspNetCore.Mvc.ApplicationParts.AssemblyPart>()
                  .Where(part => part.Assembly == organizationAssembly || part.Assembly == approvalsAssembly ||
                      part.Assembly == leaveAssembly || part.Assembly == typeof(ShiftsController).Assembly ||
-                     part.Assembly == timekeepingAssembly).ToList())
+                     part.Assembly == timekeepingAssembly || part.Assembly == personnelAssembly).ToList())
         parts.ApplicationParts.Remove(part);
 });
 services.AddProblemDetails();

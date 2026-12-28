@@ -85,6 +85,12 @@
     <Project Path="src/Modules/Performance/Performance.Infrastructure/Performance.Infrastructure.csproj" />
     <Project Path="src/Modules/Performance/Performance.Presentation/Performance.Presentation.csproj" />
   </Folder>
+  <Folder Name="/src/Modules/PersonnelManagement/">
+    <Project Path="src/Modules/PersonnelManagement/PersonnelManagement.Domain/PersonnelManagement.Domain.csproj" />
+    <Project Path="src/Modules/PersonnelManagement/PersonnelManagement.Application/PersonnelManagement.Application.csproj" />
+    <Project Path="src/Modules/PersonnelManagement/PersonnelManagement.Infrastructure/PersonnelManagement.Infrastructure.csproj" />
+    <Project Path="src/Modules/PersonnelManagement/PersonnelManagement.Presentation/PersonnelManagement.Presentation.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/PersonnelActions/">
     <Project Path="src/Modules/PersonnelActions/PersonnelActions.Domain/PersonnelActions.Domain.csproj" />
     <Project Path="src/Modules/PersonnelActions/PersonnelActions.Application/PersonnelActions.Application.csproj" />

@@ -21,13 +21,14 @@ dotnet ef migrations script --idempotent --context ApprovalsDbContext -p src\Mod
 dotnet ef migrations script --idempotent --context LeaveDbContext -p src\Modules\Leave\Leave.Infrastructure -s src\HrisSys.Api -o artifacts\leave-upgrade.sql
 dotnet ef migrations script --idempotent --context SchedulingDbContext -p src\Modules\Scheduling\Scheduling.Infrastructure -s src\HrisSys.Api -o artifacts\scheduling-upgrade.sql
 dotnet ef migrations script --idempotent --context TimekeepingDbContext -p src\Modules\Timekeeping\Timekeeping.Infrastructure -s src\HrisSys.Api -o artifacts\timekeeping-upgrade.sql
+dotnet ef migrations script --idempotent --context PersonnelManagementDbContext -p src\Modules\PersonnelManagement\PersonnelManagement.Infrastructure -s src\HrisSys.Api -o artifacts\personnel-management-upgrade.sql
 ```
 
-Generating scripts for review requires no target database connection. Organization precedes Identity, Approvals, Leave, Scheduling and Timekeeping because those contexts reference Organization records. Navigation follows Identity. Scheduling runs after Leave because Scheduling owns the shared working calendar, and Timekeeping runs last. Review Timekeeping on a fresh database before approving: it creates the `Timekeeping` schema and `time_in_out` with cross-schema references to `Organization.Companies` and `Organization.Employees`.
+Generating scripts for review requires no target database connection. Organization precedes Identity, Approvals, Leave, Scheduling, Timekeeping and Personnel Management because those contexts reference Organization records. Navigation follows Identity. Scheduling runs after Leave because Scheduling owns the shared working calendar. Review Timekeeping on a fresh database before approving: it creates the `Timekeeping` schema and `time_in_out` with cross-schema references to `Organization.Companies` and `Organization.Employees`. Review Personnel Management on a fresh database before approving: it creates the `PersonnelManagement` schema with company-scoped reference tables referencing `Organization.Companies`.
 
 ## Migration inventory and dependency order
 
-Keep each migration in its owning Infrastructure project. Setup applies Organization, Identity, Navigation, Approvals, Leave, Scheduling and Timekeeping in that order.
+Keep each migration in its owning Infrastructure project. Setup applies Organization, Identity, Navigation, Approvals, Leave, Scheduling, Timekeeping and Personnel Management in that order.
 
 | Context | Migration sequence |
 | --- | --- |
@@ -38,6 +39,7 @@ Keep each migration in its owning Infrastructure project. Setup applies Organiza
 | Leave | `20261227161516_InitialLeave`, `20261227164707_AddLeaveBalances`, `20261227183332_AddLeaveApplicationDrafts`, `20261227184312_AddLeaveApprovalIntegration`, `20261227185109_AddLeaveAdministration`, `20261228035313_SnapshotLeaveScheduleIntervals` |
 | Scheduling | `20261227192022_InitialScheduling`, `20261227192446_AddSchedulePatterns`, `20261227193029_AddPublishedEmployeeSchedules`, `20261228033639_MoveCompanyCalendarToScheduling`, `20261228034417_AddScheduleChangeApplications` |
 | Timekeeping | `20261228053612_InitialTimekeeping` |
+| PersonnelManagement | `20261228073138_InitialPersonnelManagement` |
 
 `InitialApprovals` creates the Approvals schema and seeds four application types. `AddWorkflowManagement` adds stable workflow keys for revisions and archive state. `AddApprovalExecution` permits cancellation in the request and outbox constraints. `AddApprovalOutcomeDelivery` adds retry scheduling and expiring leases for the outbox. DatabaseSetup also registers the Approvals permissions and menu. See [the consumer integration contract](APPROVALS_INTEGRATION.md).
 
@@ -48,6 +50,8 @@ Keep each migration in its owning Infrastructure project. Setup applies Organiza
 `AddEmployeeBiometricIds` adds nullable `BiometricsId` (`nvarchar(50)`) to `Organization.Employees`, a filtered unique index per company, and the append-only `EmployeeBiometricIdAssignments` ownership/history table with its filtered unique index per company. Existing employee IDs and data are unchanged.
 
 `InitialTimekeeping` creates the `Timekeeping` schema with audit logs and the immutable raw `time_in_out` table. It stores source fields from ZKBioTime (`id`, `emp_code`, `punch_time`, `punch_state`, `verify_type`, `work_code`, `terminal_sn`, `terminal_alias`, `area_alias`, `upload_time`) plus `company_id`, nullable matched `employee_id`, `source_system`, `source_instance`, `source_transaction_id`, `source_time_zone_id`, normalized `punch_time_utc` and `imported_at_utc`. The composite primary key and unique source identity enforce idempotency per `(company_id, source_system, source_instance, source_transaction_id)`. Indexes cover `(company_id, emp_code, punch_time)`, `(company_id, employee_id, punch_time_utc)` and `(company_id, punch_time)`. It references `Organization.Companies` and nullable `(CompanyId, EmployeeId)` employee records and must run after Organization. The table is append-only; no update or delete path is exposed.
+
+`InitialPersonnelManagement` creates the `PersonnelManagement` schema with `ContractTypes`, `EmployeeMovementTypes` and `AuditLogs`. The reference tables have cross-schema company foreign keys to `Organization.Companies`, a check constraint for non-empty code/name, a unique `(CompanyId, NormalizedCode)` index and an index on `(CompanyId, IsActive)`. DatabaseSetup seeds six default contract types and nine default employee movement types for every existing company idempotently; existing codes and customizations are preserved. See [personnel management](PERSONNEL_MANAGEMENT.md).
 
 `AddCompanyAccess` backfills existing users and service accounts into the default company, adds company ownership to role and service permission records, and creates company memberships. `EnforceCompanyRoleReferences` makes user-role references company-consistent. `AddCompanyOwnershipAndSharedPersons` adds company ownership to Organization records and shared person identities. `AddCompanyLogoUrl` adds nullable logo storage metadata only; logo bytes use the private file storage configured by `Documents:StoragePath`. The migrations are additive and retain existing IDs. Do not rename, delete or rewrite migrations already applied to a database.
 
@@ -82,7 +86,7 @@ dotnet run --project src\HrisSys.DatabaseSetup
 set "HRIS_ADMIN_PASSWORD="
 ```
 
-The password is required only when creating the first administrator. Setup seeds default-company reference records plus one connected minimal organization: company `DEFAULT` (Default Company), department `ADMIN` (Administration), position `MANAGER` (Manager) linked to it, employee `ADMIN-001` (System Administrator) with its initial assignment and status history, one System Administrator role with all registered permissions including group oversight and attendance read, and one `ADMINISTRATOR` user connected to that employee and default company. It also seeds Navigation menus, including **Raw Attendance Logs**.
+The password is required only when creating the first administrator. Setup seeds default-company reference records plus one connected minimal organization: company `DEFAULT` (Default Company), department `ADMIN` (Administration), position `MANAGER` (Manager) linked to it, employee `ADMIN-001` (System Administrator) with its initial assignment and status history, one System Administrator role with all registered permissions including group oversight and attendance read, and one `ADMINISTRATOR` user connected to that employee and default company. It also seeds Navigation menus, including **Raw Attendance Logs**, and seeds default contract types and employee movement types for every company.
 
 Development simulation data is created only during a full setup run when the environment is explicitly `Development` (`ASPNETCORE_ENVIRONMENT` or `DOTNET_ENVIRONMENT` set to `Development`; unset or any other value is treated as Production). `--reference-only` returns before this step. In Development, if `ADMIN-001` has no Biometrics ID and sample ID `000123` is not owned by another employee or assignment, setup assigns it and imports two simulated raw punches on fixed date `2026-12-28` at `07:55:00` (Check In) and `17:05:00` (Check Out), `source_system = Simulation`, under `Asia/Manila`. Seeding is idempotent, never overwrites an existing Biometrics ID, and never runs in Production. Reruns preserve existing passwords, custom permissions, metadata, menu customizations and biometric assignments. See [biometric attendance](BIOMETRIC_ATTENDANCE.md).
 
@@ -96,6 +100,7 @@ dotnet ef migrations has-pending-model-changes --context ApprovalsDbContext -p s
 dotnet ef migrations has-pending-model-changes --context LeaveDbContext -p src\Modules\Leave\Leave.Infrastructure -s src\HrisSys.Api
 dotnet ef migrations has-pending-model-changes --context SchedulingDbContext -p src\Modules\Scheduling\Scheduling.Infrastructure -s src\HrisSys.Api
 dotnet ef migrations has-pending-model-changes --context TimekeepingDbContext -p src\Modules\Timekeeping\Timekeeping.Infrastructure -s src\HrisSys.Api
+dotnet ef migrations has-pending-model-changes --context PersonnelManagementDbContext -p src\Modules\PersonnelManagement\PersonnelManagement.Infrastructure -s src\HrisSys.Api
 dotnet test HrisSys.slnx -c Release --no-build --filter "Category!=SqlServer"
 ```
 
