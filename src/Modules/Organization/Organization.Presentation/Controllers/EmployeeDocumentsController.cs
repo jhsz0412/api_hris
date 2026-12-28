@@ -54,10 +54,10 @@ public sealed class EmployeeDocumentsController(EmployeeDocumentService service)
         service.SetStatusAsync(employeeId, documentId, request.Status, request.RowVersion, ActorId(), ct);
 
     [HttpDelete("{documentId:guid}"), Authorize(Policy = "permission:employees.documents.manage")]
-    public async Task<IActionResult> Delete(Guid employeeId, Guid documentId,
+    public async Task<IActionResult> ArchiveLegacyDelete(Guid employeeId, Guid documentId,
         [FromBody] EmployeeDocumentDeleteRequest request, CancellationToken ct)
     {
-        await service.DeleteAsync(employeeId, documentId, request.RowVersion, ActorId(), ct);
+        await service.ArchiveAsync(employeeId, documentId, request.RowVersion, ActorId(), ct);
         return NoContent();
     }
 

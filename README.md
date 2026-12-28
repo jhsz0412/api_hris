@@ -2,6 +2,8 @@
 
 HrisSys is a human resource information system built with ASP.NET Core 10, EF Core 10 and SQL Server. A single Web API hosts the business modules. **Identity** manages accounts and permissions. **Organization** manages employees, departments and positions. **Navigation** stores database-driven menu sections, items, permissions, previews and audit history. **Approvals** manages company approval workflows and previews routing for an employee. See [Approvals Phase 2](docs/APPROVALS_PHASE_2.md). **Leave** manages company leave policies, working calendars, manual balance ledgers and applications routed through Approvals. **Scheduling** manages shifts, patterns and schedule changes. **Timekeeping** stores biometric attendance transactions. **Personnel Management** owns contracts and movements. **Employee Relations** provides confidential incidents, cases, notices, investigations, decisions and disciplinary-action execution tracking, including NTE and Notice-of-Decision approval integration. See [Employee Relations](docs/EMPLOYEE_RELATIONS.md).
 
+Employee 201 and Employee Files are part of Organization. The existing profile workspace reads Organization records and authorized source projections from Personnel Management and Employee Relations without copying their records or files. See [Employee 201 and Employee Files](docs/EMPLOYEE_201_FILES.md) for the audit, ownership boundaries and remaining gaps.
+
 [First-time setup](#first-time-setup) · [Configuration](#configuration) · [Verification](#verification) · [Deployment](#deployment) · [Architecture](#architecture) · [API reference](#api-reference) · [Troubleshooting](#troubleshooting)
 
 ## Run an initialized checkout

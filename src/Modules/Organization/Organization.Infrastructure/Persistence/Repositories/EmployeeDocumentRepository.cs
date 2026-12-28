@@ -92,12 +92,6 @@ public sealed class EmployeeDocumentRepository(OrganizationDbContext db) : IEmpl
 
     public void AddDocumentVersion(EmployeeDocumentVersion version) => db.EmployeeDocumentVersions.Add(version);
 
-    public void RemoveDocument(EmployeeDocument document)
-    {
-        db.EmployeeDocumentVersions.RemoveRange(document.Versions);
-        db.EmployeeDocuments.Remove(document);
-    }
-
     public async Task<T> WriteAsync<T>(Func<Task<T>> change, CancellationToken ct)
     {
         await using var transaction = db.Database.IsRelational()

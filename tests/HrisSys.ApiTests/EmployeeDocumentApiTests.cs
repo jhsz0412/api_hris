@@ -218,7 +218,7 @@ public sealed class EmployeeDocumentApiTests : WebApplicationFactory<Program>
             var restored = (await restore.Content.ReadFromJsonAsync<EmployeeDocumentResponse>())!;
             Assert.Equal("Active", restored.Status);
 
-            // The list returns the document; deletion removes it and subsequent access is not found.
+            // The legacy DELETE endpoint archives the document and retains its history and private file.
             var list = (await admin.GetFromJsonAsync<EmployeeDocumentResponse[]>(baseUrl))!;
             Assert.Single(list);
             var delete = await admin.SendAsync(new HttpRequestMessage(HttpMethod.Delete, $"{baseUrl}/{document.Id}")
@@ -226,9 +226,15 @@ public sealed class EmployeeDocumentApiTests : WebApplicationFactory<Program>
                 Content = JsonContent.Create(new { rowVersion = restored.RowVersion })
             });
             Assert.Equal(HttpStatusCode.NoContent, delete.StatusCode);
-            Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"{baseUrl}/{document.Id}")).StatusCode);
-            var empty = (await admin.GetFromJsonAsync<EmployeeDocumentResponse[]>(baseUrl))!;
-            Assert.Empty(empty);
+            var retained = (await admin.GetFromJsonAsync<EmployeeDocumentResponse>($"{baseUrl}/{document.Id}"))!;
+            Assert.Equal("Archived", retained.Status);
+            Assert.Equal(2, retained.VersionCount);
+            var retainedContent = await admin.GetAsync(
+                $"{baseUrl}/{document.Id}/versions/{retained.CurrentVersionId}/content?disposition=inline");
+            retainedContent.EnsureSuccessStatusCode();
+            Assert.Equal(Encoding.ASCII.GetString(Pdf("v2")), await retainedContent.Content.ReadAsStringAsync());
+            var retainedList = await admin.GetFromJsonAsync<EmployeeDocumentResponse[]>(baseUrl);
+            Assert.Single(retainedList!);
         }
         finally
         {

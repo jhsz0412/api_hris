@@ -223,11 +223,15 @@ public sealed class EmployeeDocumentTests : IDisposable
         await Assert.ThrowsAsync<KeyNotFoundException>(() => scopedDocuments.UploadAsync(hidden.Id,
             File(Pdf("hidden"), "hidden.pdf"), pds, null, actor, default));
 
-        await documents.DeleteAsync(employee.Id, uploaded.Id, restored.RowVersion, actor, default);
-        await Assert.ThrowsAsync<KeyNotFoundException>(() => documents.GetAsync(employee.Id, uploaded.Id, default));
-        Assert.Empty(await documents.ListAsync(employee.Id, default));
-        await Assert.ThrowsAsync<KeyNotFoundException>(() => documents.GetContentAsync(employee.Id, uploaded.Id,
-            restored.CurrentVersionId, default));
+        await documents.ArchiveAsync(employee.Id, uploaded.Id, restored.RowVersion, actor, default);
+        var retained = await documents.GetAsync(employee.Id, uploaded.Id, default);
+        Assert.Equal("Archived", retained.Status);
+        Assert.Single(await documents.ListAsync(employee.Id, default));
+        var retainedContent = await documents.GetContentAsync(employee.Id, uploaded.Id,
+            restored.CurrentVersionId, default);
+        await using (retainedContent.Content)
+        using (var reader = new StreamReader(retainedContent.Content))
+            Assert.Contains("% v2", await reader.ReadToEndAsync());
     }
 
     private static async Task DeleteReferencedTypeAsync(EmployeeDocumentTypeService types)

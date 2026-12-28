@@ -268,22 +268,11 @@ public sealed class EmployeeDocumentService(
         return await GetAsync(employeeId, documentId, ct);
     }
 
-    public async Task DeleteAsync(Guid employeeId, Guid documentId, byte[]? rowVersion, Guid? actor,
+    public async Task ArchiveAsync(Guid employeeId, Guid documentId, byte[]? rowVersion, Guid? actor,
         CancellationToken ct)
     {
-        await LoadWritableEmployeeAsync(employeeId, ct);
-        RequireActor(actor);
-        var storageKeys = new List<string>();
-        await documents.WriteAsync(async () =>
-        {
-            var document = await documents.FindDocumentForUpdateAsync(employeeId, documentId, ct)
-                ?? throw new KeyNotFoundException();
-            CheckVersion(document.RowVersion, rowVersion);
-            storageKeys.AddRange(document.Versions.Select(v => v.StorageKey).Append(document.StorageKey).Distinct());
-            documents.RemoveDocument(document);
-            return document;
-        }, ct);
-        foreach (var key in storageKeys) await TryDeleteAsync(key, ct);
+        await SetStatusAsync(employeeId, documentId, EmployeeDocumentStatus.Archived.ToString(),
+            rowVersion, actor, ct);
     }
 
     public async Task<EmployeeDocumentContent> GetContentAsync(Guid employeeId, Guid documentId, Guid versionId,

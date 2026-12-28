@@ -19,6 +19,5 @@ public interface IEmployeeDocumentRepository
     Task<EmployeeDocument?> FindDocumentForUpdateAsync(Guid employeeId, Guid documentId, CancellationToken ct);
     void AddDocument(EmployeeDocument document);
     void AddDocumentVersion(EmployeeDocumentVersion version);
-    void RemoveDocument(EmployeeDocument document);
     Task<T> WriteAsync<T>(Func<Task<T>> change, CancellationToken ct);
 }
