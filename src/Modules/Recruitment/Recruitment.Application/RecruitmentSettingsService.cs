@@ -23,6 +23,10 @@ public static class RecruitmentPermissions
     public const string CandidateNotesManage = "recruitment.candidate-notes.manage";
     public const string PipelineRead = "recruitment.pipeline.read";
     public const string PipelineManage = "recruitment.pipeline.manage";
+    public const string InterviewsRead = "recruitment.interviews.read";
+    public const string InterviewsManage = "recruitment.interviews.manage";
+    public const string InterviewsOwn = "recruitment.interviews.own";
+    public const string InterviewEvaluationsRead = "recruitment.interviews.evaluations.read";
 }
 
 public record RecruitmentActor(Guid CompanyId, Guid UserId, Guid? EmployeeId);

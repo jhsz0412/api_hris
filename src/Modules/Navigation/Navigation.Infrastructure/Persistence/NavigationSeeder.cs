@@ -61,6 +61,8 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid RecruitmentOpportunitiesId = new("9f1a0a10-0240-4a01-8a01-000000000240");
     public static readonly Guid RecruitmentMyApplicationsId = new("9f1a0a10-0241-4a01-8a01-000000000241");
     public static readonly Guid RecruitmentPipelineId = new("9f1a0a10-0242-4a01-8a01-000000000242");
+    public static readonly Guid RecruitmentInterviewsId = new("9f1a0a10-0243-4a01-8a01-000000000243");
+    public static readonly Guid RecruitmentMyInterviewsId = new("9f1a0a10-0244-4a01-8a01-000000000244");
     public static readonly Guid OrganizationGroupId = new("9f1a0a10-0301-4a01-8a01-000000000301");
     public static readonly Guid ApprovalManagementGroupId = new("9f1a0a10-0302-4a01-8a01-000000000302");
     public static readonly Guid LeaveManagementGroupId = new("9f1a0a10-0303-4a01-8a01-000000000303");
@@ -232,6 +234,14 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Review candidate applications, screening and stage progress.", workspace.Id, recruitmentGroup.Id,
             "Workflow", "/recruitment/pipeline", null, MenuType.InternalLink, 40, true, true, true, false, false,
             ["recruitment.pipeline.read"]);
+        EnsureItem(RecruitmentInterviewsId, "recruitment.interviews", "Interviews",
+            "Schedule interviews and review evaluations.", workspace.Id, recruitmentGroup.Id,
+            "CalendarDays", "/recruitment/interviews", null, MenuType.InternalLink, 45, true, true, true, false, false,
+            ["recruitment.interviews.read"]);
+        EnsureItem(RecruitmentMyInterviewsId, "recruitment.my-interviews", "My Interviews",
+            "Review assigned interviews and submit scorecards.", workspace.Id, recruitmentGroup.Id,
+            "CalendarCheck", "/recruitment/my-interviews", null, MenuType.InternalLink, 46, true, true, true, false, false,
+            ["recruitment.interviews.own"]);
         EnsureItem(RecruitmentCandidatesId, "recruitment.candidates", "Candidates",
             "Manage candidate profiles, their applications and duplicate review.", workspace.Id, recruitmentGroup.Id,
             "Users", "/recruitment/candidates", null, MenuType.InternalLink, 50, true, true, true, false, false,

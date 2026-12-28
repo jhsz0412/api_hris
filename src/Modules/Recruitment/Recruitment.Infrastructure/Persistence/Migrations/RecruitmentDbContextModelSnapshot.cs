@@ -524,6 +524,267 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
                     b.ToTable("EmployeeApplicationDocuments", "recruitment");
                 });
 
+            modelBuilder.Entity("Recruitment.Domain.Interview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Attendance")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CandidateConfirmation")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("EndsAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Instructions")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("Location")
+                        .HasMaxLength(300)
+                        .HasColumnType("nvarchar(300)");
+
+                    b.Property<string>("MeetingUrl")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("Round")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("ScorecardJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset>("StartsAtUtc")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("TimeZoneId")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<Guid>("TypeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "TypeId");
+
+                    b.HasIndex("CompanyId", "ApplicationId", "Round")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "StartsAtUtc", "EndsAtUtc");
+
+                    b.ToTable("Interviews", "recruitment", t =>
+                        {
+                            t.HasCheckConstraint("CK_Interviews_Round", "[Round] BETWEEN 1 AND 10");
+
+                            t.HasCheckConstraint("CK_Interviews_Schedule", "([Location] IS NOT NULL AND [MeetingUrl] IS NULL) OR ([Location] IS NULL AND [MeetingUrl] IS NOT NULL)");
+
+                            t.HasCheckConstraint("CK_Interviews_Scorecard", "[ScorecardJson] IS NULL OR ISJSON([ScorecardJson]) = 1");
+
+                            t.HasCheckConstraint("CK_Interviews_Status", "[Status] BETWEEN 1 AND 4 AND [CandidateConfirmation] BETWEEN 1 AND 3 AND [Attendance] BETWEEN 1 AND 3");
+
+                            t.HasCheckConstraint("CK_Interviews_Time", "[EndsAtUtc] > [StartsAtUtc]");
+                        });
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.InterviewEvaluation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("EvaluatorEmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InterviewId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("RatingsJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int?>("Recommendation")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<string>("ScorecardJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("SubmittedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("Summary")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.HasKey("Id");
+
+                    b.HasAlternateKey("CompanyId", "Id");
+
+                    b.HasIndex("CompanyId", "InterviewId", "EvaluatorEmployeeId")
+                        .IsUnique();
+
+                    b.ToTable("InterviewEvaluations", "recruitment", t =>
+                        {
+                            t.HasCheckConstraint("CK_InterviewEvaluations_Json", "ISJSON([ScorecardJson]) = 1 AND ISJSON([RatingsJson]) = 1");
+
+                            t.HasCheckConstraint("CK_InterviewEvaluations_Status", "[Status] BETWEEN 1 AND 2 AND ([Recommendation] IS NULL OR [Recommendation] BETWEEN 1 AND 5)");
+                        });
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.InterviewHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InterviewId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Note")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "InterviewId", "OccurredAtUtc");
+
+                    b.ToTable("InterviewHistory", "recruitment");
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.InterviewParticipant", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("InterviewId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("CompanyId", "InterviewId", "EmployeeId");
+
+                    b.HasIndex("CompanyId", "EmployeeId", "InterviewId");
+
+                    b.ToTable("InterviewParticipants", "recruitment");
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.InterviewScorecardTemplate", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("CompetenciesJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<Guid>("TypeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "Name")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "TypeId");
+
+                    b.ToTable("InterviewScorecardTemplates", "recruitment", t =>
+                        {
+                            t.HasCheckConstraint("CK_InterviewScorecardTemplates_Competencies", "ISJSON([CompetenciesJson]) = 1");
+                        });
+                });
+
             modelBuilder.Entity("Recruitment.Domain.JobApplication", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1424,6 +1685,63 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
                     b.HasOne("Recruitment.Domain.JobApplication", null)
                         .WithMany()
                         .HasForeignKey("CompanyId", "ApplicationId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.Interview", b =>
+                {
+                    b.HasOne("Recruitment.Domain.JobApplication", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ApplicationId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Recruitment.Domain.RecruitmentReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "TypeId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.InterviewEvaluation", b =>
+                {
+                    b.HasOne("Recruitment.Domain.Interview", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "InterviewId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.InterviewHistory", b =>
+                {
+                    b.HasOne("Recruitment.Domain.Interview", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "InterviewId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.InterviewParticipant", b =>
+                {
+                    b.HasOne("Recruitment.Domain.Interview", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "InterviewId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.InterviewScorecardTemplate", b =>
+                {
+                    b.HasOne("Recruitment.Domain.RecruitmentReference", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "TypeId")
                         .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();

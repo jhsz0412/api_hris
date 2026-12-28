@@ -27,7 +27,8 @@ Hiring must resolve an existing person and company employment before any create,
 | 4 | `e16da07` | `93a12f4` | Candidate profiles, applications, duplicate review, consent and talent pool |
 | 5 | Commit introducing careers | `abdefa7` | Public careers, verified external applications, internal opportunities and scoped tracking |
 | 6 | `28ea0f5` | `b5849a6` | Complete: pipeline transitions, screening snapshots, activity history, recruiter assignment and reapplication policy |
-| 7–15 | Pending | Pending | Continue with interviews and evaluations after Phase 6 lands |
+| 7 | In progress | In progress | Interview scheduling, participant access, scorecard templates and evaluations underway |
+| 8–15 | Pending | Pending | Continue with assessments and verification after Phase 7 lands |
 
 ## Phase 1 — Company settings
 
@@ -94,3 +95,7 @@ Recruitment Pipeline provides an accessible, filterable application list, applic
 Verification: API build passed; focused screening validation tests passed (3); the Recruitment SQL Server integration test applied all migrations successfully; frontend production build and targeted ESLint passed. EF generated `AddPipelineScreening`, and its idempotent SQL was generated and inspected. Company-scoped repositories and migration mappings were reviewed.
 
 Phase 6 commits: backend `28ea0f5`; frontend `b5849a6`.
+
+## Phase 7 — Interview scheduling and evaluations (in progress)
+
+Reuse Recruitment application/candidate ownership and the Scheduling module's published employee calendar via a narrow API adapter. Interview schedules use company-local input times converted to UTC, snapshot the selected evaluation scorecard, and check interviewer published work intervals plus overlapping Recruitment interviews. Evaluations are isolated per assigned interviewer and immutable after submission. Remaining: apply and verify the interview migrations, finish focused integration/UI validation, and commit and push both repositories.

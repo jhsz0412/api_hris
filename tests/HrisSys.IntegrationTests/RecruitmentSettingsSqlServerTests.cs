@@ -32,6 +32,11 @@ public sealed class RecruitmentSettingsSqlServerTests
             await new RecruitmentSeeder(db).SeedAsync([companyA, companyB]);
             Assert.Equal(2, await db.Pipelines.CountAsync());
             Assert.Equal(22, await db.References.CountAsync(x => x.Kind == ReferenceKind.Stage));
+            var interviewRepository = setup.ServiceProvider.GetRequiredService<IInterviewRepository>();
+            Assert.Empty(await interviewRepository.ListAsync(companyA, null, null, null, null, 0, default));
+            Assert.Empty(await interviewRepository.TemplatesAsync(companyA, false, default));
+            Assert.False(await interviewRepository.HasConflictAsync(companyA, [Guid.NewGuid()],
+                DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddMinutes(30), null, default));
 
             await using var work = provider.CreateAsyncScope();
             var settings = work.ServiceProvider.GetRequiredService<RecruitmentSettingsService>();
