@@ -35,6 +35,8 @@ public static class RecruitmentPermissions
     public const string VerificationsSensitive = "recruitment.verifications.sensitive";
     public const string SelectionsRead = "recruitment.selections.read";
     public const string SelectionsManage = "recruitment.selections.manage";
+    public const string OffersRead = "recruitment.offers.read";
+    public const string OffersManage = "recruitment.offers.manage";
 }
 
 public record RecruitmentActor(Guid CompanyId, Guid UserId, Guid? EmployeeId);
@@ -48,10 +50,10 @@ public interface IRecruitmentAccess
 
 public record ReferenceInput(string? Code, string? Name, string? Description, bool IsActive, int SortOrder, byte[]? RowVersion);
 public record PipelineInput(string? Code, string? Name, string? Description, bool IsActive, Guid[]? StageIds,
-    byte[]? RowVersion, bool RequiresFinalSelectionApproval = false);
+    byte[]? RowVersion, bool RequiresFinalSelectionApproval = false, bool RequiresOfferApproval = false);
 public record ReferenceResponse(Guid Id, string Code, string Name, string? Description, bool IsActive, int SortOrder, byte[] RowVersion);
 public record PipelineResponse(Guid Id, string Code, string Name, string? Description, bool IsActive, int Revision,
-    Guid[] StageIds, byte[] RowVersion, bool RequiresFinalSelectionApproval);
+    Guid[] StageIds, byte[] RowVersion, bool RequiresFinalSelectionApproval, bool RequiresOfferApproval);
 
 public interface IRecruitmentSettingsRepository
 {
@@ -115,7 +117,7 @@ public sealed class RecruitmentSettingsService(IRecruitmentAccess access, IRecru
             var found = (await repository.LoadStagesAsync(actor.CompanyId, ids, ct)).ToDictionary(stage => stage.Id);
             if (found.Count != ids.Length) throw new ArgumentException("One or more stages are unavailable for this company.");
             item.Configure(input.Name, input.Description, input.IsActive, ids.Select(stageId => found[stageId]).ToArray(),
-                input.RequiresFinalSelectionApproval);
+                input.RequiresFinalSelectionApproval, input.RequiresOfferApproval);
             if (!id.HasValue) repository.Add(item);
             return item;
         }, ct);
@@ -141,5 +143,5 @@ public sealed class RecruitmentSettingsService(IRecruitmentAccess access, IRecru
     private static PipelineResponse Describe(RecruitmentPipeline item) =>
         new(item.Id, item.Code, item.Name, item.Description, item.IsActive, item.Revision,
             item.Stages.OrderBy(stage => stage.Position).Select(stage => stage.StageId).ToArray(), item.RowVersion,
-            item.RequiresFinalSelectionApproval);
+            item.RequiresFinalSelectionApproval, item.RequiresOfferApproval);
 }

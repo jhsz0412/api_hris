@@ -3,7 +3,7 @@ using System.Text.Json;
 namespace Recruitment.Domain;
 
 public record ApplicationStage(Guid StageId, string Code, string Name, int Position, int? TargetDays = null);
-public enum ApplicationOutcome { Rejected = 1, Withdrawn, OfferDeclined }
+public enum ApplicationOutcome { Rejected = 1, Withdrawn, OfferDeclined, OfferExpired }
 
 public sealed class JobApplication
 {
@@ -27,6 +27,7 @@ public sealed class JobApplication
         PipelineId = pipeline.Id;
         PipelineRevision = pipeline.Revision;
         SelectionApprovalRequired = pipeline.RequiresFinalSelectionApproval;
+        OfferApprovalRequired = pipeline.RequiresOfferApproval;
         PipelineSnapshotJson = JsonSerializer.Serialize(stages, Json);
         if (screeningTemplate is not null)
             ScreeningTemplateJson = JsonSerializer.Serialize(screeningTemplate, Json);
@@ -47,6 +48,7 @@ public sealed class JobApplication
     public Guid PipelineId { get; private set; }
     public int PipelineRevision { get; private set; }
     public bool SelectionApprovalRequired { get; private set; }
+    public bool OfferApprovalRequired { get; private set; }
     public Guid CurrentStageId { get; private set; }
     public Guid? RecruiterEmployeeId { get; private set; }
     public DateTime? StageEnteredAtUtc { get; private set; }
@@ -98,6 +100,41 @@ public sealed class JobApplication
             throw new InvalidOperationException("Final selection requires an active application immediately before its configured Selected stage.");
         CurrentStageId = selected.StageId;
         StageEnteredAtUtc = now;
+    }
+
+    public void BeginOffer(DateTime now)
+    {
+        if (!IsActive || CurrentStage().Code != "SELECTED" || NextStage() is not { Code: "JOB_OFFER" } next)
+            throw new InvalidOperationException("An offer requires a selected application with its configured Job Offer stage next.");
+        CurrentStageId = next.StageId;
+        StageEnteredAtUtc = now;
+    }
+
+    public void AcceptOffer(DateTime now)
+    {
+        if (!IsActive || CurrentStage().Code != "JOB_OFFER" || NextStage() is not { Code: "PRE_EMPLOYMENT" } next)
+            throw new InvalidOperationException("Accepting an offer requires its configured Pre-employment stage next.");
+        CurrentStageId = next.StageId;
+        StageEnteredAtUtc = now;
+    }
+
+    public void DeclineOffer(Guid reason, DateTime now)
+    {
+        if (!IsActive || CurrentStage().Code != "JOB_OFFER" || reason == Guid.Empty)
+            throw new InvalidOperationException("Only an active job offer can be declined with a configured reason.");
+        Outcome = ApplicationOutcome.OfferDeclined;
+        OutcomeReasonId = reason;
+        OutcomeAtUtc = now;
+        IsActive = false;
+    }
+
+    public void ExpireOffer(DateTime now)
+    {
+        if (!IsActive || CurrentStage().Code != "JOB_OFFER")
+            throw new InvalidOperationException("Only an active job offer can expire.");
+        Outcome = ApplicationOutcome.OfferExpired;
+        OutcomeAtUtc = now;
+        IsActive = false;
     }
 
     public void End(ApplicationOutcome result, Guid reason, DateTime now)

@@ -9,7 +9,7 @@ namespace Recruitment.Presentation;
 
 [ApiController, AllowAnonymous, Route("api/careers/{company}")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class CareersController(CareersService service) : ControllerBase
+public sealed class CareersController(CareersService service, JobOfferService offers) : ControllerBase
 {
     [HttpGet("jobs"), EnableRateLimiting("careers-read")]
     public Task<CareerJobList> Jobs(string company, string? search, WorkArrangement? arrangement, int offset, CancellationToken ct) =>
@@ -50,11 +50,19 @@ public sealed class CareersController(CareersService service) : ControllerBase
         await service.UploadResumeAsync(company, accessCode, new(stream, file.Length, file.FileName), ct);
         return NoContent();
     }
+
+    [HttpPost("offer"), EnableRateLimiting("careers-write")]
+    public Task<JobOfferCandidateView> CandidateOffer(string company, JobOfferAccessInput input, CancellationToken ct) =>
+        offers.CandidateOfferAsync(company, input.AccessCode, ct);
+
+    [HttpPost("offer/respond"), EnableRateLimiting("careers-write")]
+    public Task<JobOfferResponseReceipt> RespondToOffer(string company, JobOfferResponseInput input, CancellationToken ct) =>
+        offers.RespondExternalAsync(company, input, ct);
 }
 
 [ApiController, Authorize(Policy = "permission:" + CareersService.InternalPermission), Route("api/recruitment/opportunities")]
 [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-public sealed class InternalOpportunitiesController(CareersService service) : ControllerBase
+public sealed class InternalOpportunitiesController(CareersService service, JobOfferService offers) : ControllerBase
 {
     [HttpGet]
     public Task<CareerJobList> Jobs(string? search, WorkArrangement? arrangement, int offset, CancellationToken ct) =>
@@ -68,6 +76,9 @@ public sealed class InternalOpportunitiesController(CareersService service) : Co
 
     [HttpGet("applications")]
     public Task<CandidateApplicationItem[]> Applications(CancellationToken ct) => service.MyApplicationsAsync(ct);
+
+    [HttpGet("offers")]
+    public Task<InternalJobOfferItem[]> Offers(CancellationToken ct) => offers.MyOffersAsync(ct);
 
     [HttpPost("{posting:guid}/apply")]
     public Task<CandidateApplicationItem> Apply(Guid posting, InternalApplicationInput input, CancellationToken ct) => service.InternalApplyAsync(posting, input, ct);

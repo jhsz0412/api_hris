@@ -138,6 +138,12 @@ public sealed class CareersSqlServerTests
             Sent.Add(code);
             return Task.CompletedTask;
         }
+        public Task<bool> SendOfferAsync(string email, string company, string offerNumber, DateOnly validThrough,
+            string accessCode, CancellationToken ct)
+        {
+            Sent.Add(accessCode);
+            return Task.FromResult(true);
+        }
     }
 
     private sealed class TestFiles : ICandidateFileStorage

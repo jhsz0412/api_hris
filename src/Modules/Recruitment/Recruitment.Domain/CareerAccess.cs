@@ -25,7 +25,7 @@ public sealed class CareerVerification(Guid companyId, Guid postingId, string em
 }
 
 public sealed class CareerAccessGrant(Guid companyId, Guid postingId, Guid submissionKey, Guid? applicationId,
-    string reference, string tokenHash, DateTime issuedAtUtc, DateTime expiresAtUtc)
+    string reference, string verifiedEmail, string tokenHash, DateTime issuedAtUtc, DateTime expiresAtUtc)
 {
     public Guid Id { get; private set; } = Guid.NewGuid();
     public Guid CompanyId { get; private set; } = companyId;
@@ -33,6 +33,7 @@ public sealed class CareerAccessGrant(Guid companyId, Guid postingId, Guid submi
     public Guid SubmissionKey { get; private set; } = submissionKey;
     public Guid? ApplicationId { get; private set; } = applicationId;
     public string Reference { get; private set; } = reference;
+    public string VerifiedEmail { get; private set; } = verifiedEmail.Trim();
     public string TokenHash { get; private set; } = tokenHash;
     public DateTime IssuedAtUtc { get; private set; } = issuedAtUtc;
     public DateTime ExpiresAtUtc { get; private set; } = expiresAtUtc;
@@ -44,6 +45,15 @@ public sealed class CareerAccessGrant(Guid companyId, Guid postingId, Guid submi
     {
         if (!IsValid(now)) throw new UnauthorizedAccessException();
         TokenHash = hash;
+    }
+
+    public void RenewForOffer(string hash, DateTime expiresAtUtc, DateTime now)
+    {
+        if (RevokedAtUtc.HasValue || hash is not { Length: 64 } ||
+            !hash.All(char.IsAsciiHexDigit) || expiresAtUtc <= now)
+            throw new UnauthorizedAccessException("A revoked or invalid applicant access grant cannot be renewed for an offer.");
+        TokenHash = hash;
+        ExpiresAtUtc = expiresAtUtc;
     }
 
     public void Revoke(DateTime now) => RevokedAtUtc ??= now;

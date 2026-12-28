@@ -66,4 +66,24 @@ internal sealed class CareersEmail(ITransactionalEmail delivery, IConfiguration 
             logger.LogWarning("Careers verification email failed with {ErrorType}.", error.GetType().Name);
         }
     }
+
+    public async Task<bool> SendOfferAsync(string email, string company, string offerNumber, DateOnly validThrough,
+        string accessCode, CancellationToken ct)
+    {
+        try
+        {
+            var origin = new Uri(configuration["Cors:Origin"] ?? throw new InvalidOperationException("The careers frontend origin is unavailable."));
+            var link = new Uri(origin, $"/careers/{Uri.EscapeDataString(company)}/offer#access={Uri.EscapeDataString(accessCode)}");
+            await delivery.SendAsync(email, "Your job offer is ready",
+                $"A job offer ({offerNumber}) is ready for your review. Please respond by {validThrough:yyyy-MM-dd}:\n\n" +
+                $"{link.AbsoluteUri}\n\nThis private link is for you only. If you did not expect this offer, contact the recruiting team.",
+                ct);
+            return true;
+        }
+        catch (Exception error) when (!ct.IsCancellationRequested)
+        {
+            logger.LogWarning("Job offer email failed with {ErrorType}.", error.GetType().Name);
+            return false;
+        }
+    }
 }

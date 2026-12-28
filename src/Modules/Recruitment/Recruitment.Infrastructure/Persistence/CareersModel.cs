@@ -24,6 +24,7 @@ internal static class CareersModel
             access.ToTable("CareerAccessGrants");
             access.Property(x => x.TokenHash).HasMaxLength(64).IsUnicode(false);
             access.Property(x => x.Reference).HasMaxLength(30).IsUnicode(false);
+            access.Property(x => x.VerifiedEmail).HasMaxLength(254);
             access.HasIndex(x => new { x.CompanyId, x.Reference }).IsUnique();
             access.HasIndex(x => new { x.CompanyId, x.TokenHash }).IsUnique();
             access.HasIndex(x => new { x.CompanyId, x.SubmissionKey }).IsUnique();

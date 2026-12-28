@@ -85,7 +85,8 @@ public sealed class CareersService(ICareersDirectory directory, ICareersPolicy p
                 candidates.Add(application);
             }
             var reference = $"REC-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..12].ToUpperInvariant()}";
-            var grant = new CareerAccessGrant(employer.Id, posting, input.SubmissionKey, application?.Id, reference, Hash(secret), now, now.AddDays(30));
+            var grant = new CareerAccessGrant(employer.Id, posting, input.SubmissionKey, application?.Id,
+                reference, verification.Email, Hash(secret), now, now.AddDays(30));
             careers.Add(grant);
             return Confirm(grant, secret);
         }, ct);

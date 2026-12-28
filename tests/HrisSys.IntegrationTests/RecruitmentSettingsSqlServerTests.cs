@@ -109,6 +109,28 @@ public sealed class RecruitmentSettingsSqlServerTests
             Assert.False(await selectionRepository.HasReceiptAsync(companyB, selectionEvent, default));
             Assert.Empty(await selectionRepository.ListAsync(companyB, selectionApplication.VacancyId, null, 0, default));
             Assert.Equal(0, persistedSelection.Applicant.Vacancy.Remaining);
+            selectionApplication.BeginOffer(now);
+            var offerActor = Guid.NewGuid();
+            var offer = new JobOffer(companyA, selectionApplication.Id, selectionApplication.CandidateId,
+                selectionApplication.VacancyId, offerActor, now);
+            var demand = persistedSelection.Applicant.ManpowerRequest;
+            offer.Configure(demand.DepartmentId, demand.PositionId, demand.EmploymentTypeId,
+                persistedSelection.Applicant.Vacancy.WorkLocationId, today.AddDays(15), 75000, "USD",
+                "Health coverage", "Standard employment terms.", today.AddDays(30), today, now, offerActor);
+            offer.SubmitForApproval(Guid.NewGuid(), false, offerActor, null, now);
+            offer.MarkHeadcountReserved();
+            offer.Issue(today, now, offerActor);
+            db.JobOffers.Add(offer);
+            db.JobOfferHistories.Add(new JobOfferHistory(Guid.NewGuid(), companyA, offer.Id, offer.Version,
+                "Offer issued", offer.Status, offer.ProposedStartDate, offer.Compensation, offer.Currency,
+                offer.ValidThrough, null, offerActor, now));
+            await db.SaveChangesAsync();
+            var offerRepository = setup.ServiceProvider.GetRequiredService<IJobOfferRepository>();
+            Assert.Equal(offer.Id, Assert.Single(await offerRepository.ListAsync(companyA, null, 0, default)).Offer.Id);
+            Assert.Null(await offerRepository.LoadAsync(companyB, offer.Id, false, default));
+            Assert.Single(await offerRepository.DueExpiryAsync(today.AddDays(30), 100, default));
+            Assert.Single(await offerRepository.HistoryAsync(companyA, offer.Id, default));
+            Assert.Empty(await offerRepository.EmployeeOffersAsync(companyB, Guid.NewGuid(), default));
             assessment = await db.CandidateAssessments.SingleAsync(item => item.Id == assessment.Id);
             verification = await db.CandidateVerifications.SingleAsync(item => item.Id == verification.Id);
             selectionApplication = await db.JobApplications.SingleAsync(item => item.Id == selectionApplication.Id);
@@ -200,6 +222,10 @@ public sealed class RecruitmentSettingsSqlServerTests
         {
             var selected = references.Single(item => item.Kind == ReferenceKind.Stage && item.Code == "SELECTED");
             stages.Add(new(selected.Id, selected.Code, selected.Name, 2));
+            var jobOffer = references.Single(item => item.Kind == ReferenceKind.Stage && item.Code == "JOB_OFFER");
+            stages.Add(new(jobOffer.Id, jobOffer.Code, jobOffer.Name, 3));
+            var preEmployment = references.Single(item => item.Kind == ReferenceKind.Stage && item.Code == "PRE_EMPLOYMENT");
+            stages.Add(new(preEmployment.Id, preEmployment.Code, preEmployment.Name, 4));
         }
         var application = new JobApplication(candidate, vacancy, pipeline, stages.ToArray(), Guid.NewGuid(), today, now);
         db.JobApplications.Add(application);

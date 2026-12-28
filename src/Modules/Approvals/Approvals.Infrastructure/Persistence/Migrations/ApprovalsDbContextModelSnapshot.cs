@@ -148,6 +148,15 @@ namespace Approvals.Infrastructure.Persistence.Migrations
                             IsEnabled = true,
                             Name = "Final Candidate Selection",
                             OwningModule = "Recruitment"
+                        },
+                        new
+                        {
+                            Id = new Guid("a6300077-3285-49aa-a524-1d7c3427320b"),
+                            Code = "RECRUITMENT_JOB_OFFER",
+                            IsConsumerAvailable = false,
+                            IsEnabled = true,
+                            Name = "Recruitment Job Offer",
+                            OwningModule = "Recruitment"
                         });
                 });
 

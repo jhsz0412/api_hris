@@ -62,6 +62,12 @@ public sealed class Vacancy
         ReservedHeadcount++;
     }
 
+    public void ReleaseHeadcountReservation()
+    {
+        if (ReservedHeadcount <= 0) throw new InvalidOperationException("No vacancy reservation is available to release.");
+        ReservedHeadcount--;
+    }
+
     public void Configure(VacancyContent content)
     {
         if (Status is VacancyStatus.Cancelled or VacancyStatus.Filled)

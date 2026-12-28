@@ -37,6 +37,9 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
     public DbSet<CandidateSelection> CandidateSelections => Set<CandidateSelection>();
     public DbSet<CandidateSelectionHistory> CandidateSelectionHistories => Set<CandidateSelectionHistory>();
     public DbSet<CandidateSelectionOutcomeReceipt> CandidateSelectionReceipts => Set<CandidateSelectionOutcomeReceipt>();
+    public DbSet<JobOffer> JobOffers => Set<JobOffer>();
+    public DbSet<JobOfferHistory> JobOfferHistories => Set<JobOfferHistory>();
+    public DbSet<JobOfferOutcomeReceipt> JobOfferReceipts => Set<JobOfferOutcomeReceipt>();
     public DbSet<CareerVerification> CareerVerifications => Set<CareerVerification>();
     public DbSet<CareerAccessGrant> CareerAccessGrants => Set<CareerAccessGrant>();
     public DbSet<EmployeeApplicationDocument> EmployeeApplicationDocuments => Set<EmployeeApplicationDocument>();
@@ -129,6 +132,7 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
         InterviewModel.Configure(builder);
         AssessmentModel.Configure(builder);
         SelectionModel.Configure(builder);
+        JobOfferModel.Configure(builder);
     }
 
     private static void ConfigureSetting<T>(EntityTypeBuilder<T> builder) where T : RecruitmentSetting
@@ -144,7 +148,8 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
     {
         if (ChangeTracker.Entries().Any(x => (x.Entity is ManpowerHistory or ManpowerOutcomeReceipt or VacancyHistory or ApplicationActivity or InterviewHistory or
                 CandidateAssessmentAttachment or CandidateVerificationAttachment or CandidateSelectionHistory or
-                CandidateSelectionOutcomeReceipt or CandidateEvent or CandidateNote or CandidateFile or AuditEntry) &&
+                CandidateSelectionOutcomeReceipt or JobOfferHistory or JobOfferOutcomeReceipt or CandidateEvent or
+                CandidateNote or CandidateFile or AuditEntry) &&
             x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Recruitment history and approval receipts are append only.");
         return base.SaveChangesAsync(ct);
