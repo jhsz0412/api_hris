@@ -109,6 +109,7 @@ public sealed class RecruitmentSettingsSqlServerTests
             Assert.False(await selectionRepository.HasReceiptAsync(companyB, selectionEvent, default));
             Assert.Empty(await selectionRepository.ListAsync(companyB, selectionApplication.VacancyId, null, 0, default));
             Assert.Equal(0, persistedSelection.Applicant.Vacancy.Remaining);
+            selectionApplication = await db.JobApplications.SingleAsync(item => item.Id == selectionApplication.Id);
             selectionApplication.BeginOffer(now);
             var offerActor = Guid.NewGuid();
             var offer = new JobOffer(companyA, selectionApplication.Id, selectionApplication.CandidateId,
@@ -131,6 +132,40 @@ public sealed class RecruitmentSettingsSqlServerTests
             Assert.Single(await offerRepository.DueExpiryAsync(today.AddDays(30), 100, default));
             Assert.Single(await offerRepository.HistoryAsync(companyA, offer.Id, default));
             Assert.Empty(await offerRepository.EmployeeOffersAsync(companyB, Guid.NewGuid(), default));
+            var linkedEmployee = Guid.NewGuid();
+            selectionApplication.AcceptOffer(now);
+            offer.Respond(true, null, today, now);
+            selectionApplication.CompleteHiring(now);
+            offer.CompleteHiring(now, offerActor);
+            var hiredCandidate = await db.Candidates.SingleAsync(item => item.Id == selectionApplication.CandidateId);
+            hiredCandidate.LinkEmployment(linkedEmployee);
+            var hiredVacancy = await db.Vacancies.SingleAsync(item => item.Id == selectionApplication.VacancyId);
+            hiredVacancy.CompleteReservedHire();
+            var sourceFile = new CandidateFile(Guid.NewGuid(), companyA, hiredCandidate.Id, Guid.NewGuid(),
+                "Resume", "resume.pdf", "application/pdf", 10, "recruitment/private/resume.pdf",
+                new string('c', 64), now);
+            var mergedCandidate = new Candidate(companyA, Guid.NewGuid(), null, now);
+            mergedCandidate.Configure(new("Avery", "Candidate", "avery-merged@example.test", null, null, null, null));
+            mergedCandidate.MergeInto(hiredCandidate);
+            var mergedSourceFile = new CandidateFile(Guid.NewGuid(), companyA, mergedCandidate.Id, Guid.NewGuid(),
+                "Cover letter", "cover-letter.pdf", "application/pdf", 10, "recruitment/private/cover-letter.pdf",
+                new string('d', 64), now);
+            db.CandidateFiles.AddRange(sourceFile, mergedSourceFile);
+            db.Candidates.Add(mergedCandidate);
+            await db.SaveChangesAsync();
+            Assert.Equal(JobOfferStatus.Accepted, offer.Status);
+            Assert.Equal(ApplicationOutcome.Hired, selectionApplication.Outcome);
+            Assert.Equal(linkedEmployee, hiredCandidate.EmployeeId);
+            Assert.Equal(1, await db.CandidateFiles.CountAsync(item => item.Id == sourceFile.Id));
+            Assert.True(await db.JobOffers.AnyAsync(item => item.Id == offer.Id && item.Status == JobOfferStatus.Accepted));
+            Assert.True(await db.JobApplications.AnyAsync(item => item.Id == selectionApplication.Id && item.Outcome == ApplicationOutcome.Hired));
+            Assert.True(await db.Candidates.AnyAsync(item => item.Id == hiredCandidate.Id && item.EmployeeId == linkedEmployee));
+            var sourceFiles = await offerRepository.HiredCandidateFilesAsync(companyA, linkedEmployee, null, default);
+            Assert.Equal(2, sourceFiles.Length);
+            Assert.Contains(sourceFiles, item => item.Id == sourceFile.Id);
+            Assert.Contains(sourceFiles, item => item.Id == mergedSourceFile.Id);
+            Assert.Empty(await offerRepository.HiredCandidateFilesAsync(companyB, linkedEmployee, null, default));
+            Assert.Empty(await offerRepository.HiredCandidateFilesAsync(companyA, Guid.NewGuid(), null, default));
             assessment = await db.CandidateAssessments.SingleAsync(item => item.Id == assessment.Id);
             verification = await db.CandidateVerifications.SingleAsync(item => item.Id == verification.Id);
             selectionApplication = await db.JobApplications.SingleAsync(item => item.Id == selectionApplication.Id);
@@ -226,6 +261,8 @@ public sealed class RecruitmentSettingsSqlServerTests
             stages.Add(new(jobOffer.Id, jobOffer.Code, jobOffer.Name, 3));
             var preEmployment = references.Single(item => item.Kind == ReferenceKind.Stage && item.Code == "PRE_EMPLOYMENT");
             stages.Add(new(preEmployment.Id, preEmployment.Code, preEmployment.Name, 4));
+            var hired = references.Single(item => item.Kind == ReferenceKind.Stage && item.Code == "HIRED");
+            stages.Add(new(hired.Id, hired.Code, hired.Name, 5));
         }
         var application = new JobApplication(candidate, vacancy, pipeline, stages.ToArray(), Guid.NewGuid(), today, now);
         db.JobApplications.Add(application);

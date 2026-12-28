@@ -8,8 +8,9 @@ namespace Recruitment.Application;
 
 public sealed class JobOfferService(IRecruitmentAccess access, IJobOfferRepository offers,
     IRecruitmentSelectionRepository selections, IRecruitmentSettingsRepository settings,
-    ICandidateEmploymentDirectory employees, ICareersDirectory companies, IApprovalConsumerService approvals,
-    ICareerEmail email, JobOfferApprovalProcessor processor, JobOfferApprovalAttempt approvalAttempt, TimeProvider clock)
+    ICandidateEmploymentDirectory employees, ICandidateFileStorage candidateFiles, ICareersDirectory companies,
+    IHiredCandidateEmployeeFileAccess employeeFileAccess, IApprovalConsumerService approvals, ICareerEmail email, JobOfferApprovalProcessor processor,
+    JobOfferApprovalAttempt approvalAttempt, TimeProvider clock)
 {
     private sealed record ExternalOfferDelivery(string Recipient, string AccessCode, string Number, DateOnly ValidThrough);
     private DateTime Now => clock.GetUtcNow().UtcDateTime;
@@ -239,6 +240,47 @@ public sealed class JobOfferService(IRecruitmentAccess access, IJobOfferReposito
             return new(row.Application.Id, row.Candidate.Id, input.EmployeeId,
                 row.Application.CurrentStage().Code, row.Vacancy.Status.ToString());
         }, ct);
+    }
+
+    public async Task<JobOfferCandidateFileItem[]> HiredCandidateFilesAsync(Guid employeeId, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(RecruitmentPermissions.CandidatesRead, false);
+        if (employeeId == Guid.Empty) throw new ArgumentException("Select an employee.");
+        await employeeFileAccess.EnsureEmployeeFileAccessAsync(employeeId, ct);
+        var files = (await offers.HiredCandidateFilesAsync(actor.CompanyId, employeeId, null, ct))
+            .Select(file => new JobOfferCandidateFileItem(file.Id, file.Name, file.Purpose, file.ContentType,
+                file.Size, file.UploadedAtUtc)).ToArray();
+        return files;
+    }
+
+    public async Task<JobOfferCandidateFileContent> OpenHiredCandidateFileAsync(Guid employeeId, Guid fileId,
+        CancellationToken ct)
+    {
+        var actor = access.RequireCompany(RecruitmentPermissions.CandidatesRead, false);
+        if (employeeId == Guid.Empty || fileId == Guid.Empty) throw new ArgumentException("Select an employee file.");
+        await employeeFileAccess.EnsureEmployeeFileAccessAsync(employeeId, ct);
+        var file = (await offers.HiredCandidateFilesAsync(actor.CompanyId, employeeId, fileId, ct))
+            .SingleOrDefault() ?? throw new KeyNotFoundException();
+        var content = await candidateFiles.OpenAsync(file.StorageKey, ct) ?? throw new KeyNotFoundException();
+        var keepContent = false;
+        try
+        {
+            await offers.WriteAsync(async () =>
+            {
+                if ((await offers.HiredCandidateFilesAsync(actor.CompanyId, employeeId, fileId, ct)).SingleOrDefault() is null)
+                    throw new KeyNotFoundException();
+                offers.Add(new CandidateEvent(Guid.NewGuid(), actor.CompanyId, file.CandidateId, actor.UserId,
+                    "Employee Files source reference downloaded", $"Recruitment file {file.Id:D} was viewed.", null,
+                    null, null, null, Now));
+                return true;
+            }, ct);
+            keepContent = true;
+            return new(content, file.Name, file.ContentType);
+        }
+        finally
+        {
+            if (!keepContent) await content.DisposeAsync();
+        }
     }
 
     public async Task<JobOfferDetail> ResendAsync(Guid id, CancellationToken ct)

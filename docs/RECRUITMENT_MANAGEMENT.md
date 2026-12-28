@@ -33,8 +33,9 @@ Hiring must resolve an existing person and company employment before any create,
 | 10 | `eafc06b` | `3779d0b` | Complete: job offers and candidate responses |
 | 11 | `e78c4f6` | `9ae9102` | Complete: Employee Files access during pre-employment |
 | 12 | `2ae5142` | `b6cbfa9` | Complete: external pre-employment document intake |
-| 13 | In progress | In progress | Hiring conversion to explicit HRIS employment link |
-| 14–15 | Pending | Pending | Continue with Employee Files source references and connected onboarding |
+| 13 | `76cc091` | `fb34212` | Complete: explicit HRIS employment link and reserved headcount transfer |
+| 14 | In progress | In progress | Complete: authorized Employee Files source references without content duplication |
+| 15 | Pending | Pending | Connected Personnel contract/onboarding workflow |
 
 ## Phase 1 — Company settings
 
@@ -165,3 +166,9 @@ An accepted offer can complete hiring only from the application's snapshotted Pr
 Candidate Files remain Recruitment-owned in this phase and are not copied into Employee Files. A governed Employee Files source-reference flow and the remaining onboarding integration are still pending in Phase 14–15.
 
 Verification: API build passed with zero warnings; four focused hiring domain tests passed; the Recruitment SQL Server integration test passed; frontend production build and targeted ESLint passed.
+
+## Phase 14 — Recruitment source references in Employee Files
+
+After conversion, the employee's Employee Files workspace can discover the original candidate files as Recruitment-owned source references. The authenticated endpoint returns only files attached to the candidate linked to that company employment after a completed hire, including files retained through an explicitly merged candidate alias. Listing and download require Recruitment candidate-read plus Organization employee-read and Employee Files-read permissions; Organization applies the employee/document scope checks and access audit. Download also records Recruitment access history. File bytes and metadata remain in Recruitment storage; the feature creates no duplicate Employee Files document or version and exposes no write operations.
+
+Verification: API build passed; four focused hiring domain tests and the Recruitment SQL Server integration test passed, including company isolation and merged-candidate source files; frontend production build and targeted ESLint passed.

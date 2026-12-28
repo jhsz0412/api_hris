@@ -4,8 +4,11 @@ using Recruitment.Application;
 namespace HrisSys.Api.Integrations;
 
 internal sealed class RecruitmentEmployeeApplicationDocumentSource(EmployeeDocumentService documents)
-    : IEmployeeApplicationDocumentSource
+    : IEmployeeApplicationDocumentSource, IHiredCandidateEmployeeFileAccess
 {
+    public Task EnsureEmployeeFileAccessAsync(Guid employeeId, CancellationToken ct) =>
+        documents.EnsureEmployeeDocumentAccessAsync(employeeId, ct);
+
     public async Task<EmployeeApplicationDocumentItem> GetAsync(Guid employeeId, Guid documentId, Guid versionId,
         CancellationToken ct)
     {

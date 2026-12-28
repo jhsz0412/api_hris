@@ -184,6 +184,13 @@ public sealed class Candidate
             throw new InvalidOperationException("A candidate cannot be linked to a different HRIS employment.");
         if (EmployeeId == employeeId) return;
         EmployeeId = employeeId;
+        FirstName = null;
+        LastName = null;
+        Email = null;
+        NormalizedEmail = null;
+        Phone = null;
+        NormalizedPhone = null;
+        Address = null;
         Revision++;
     }
 

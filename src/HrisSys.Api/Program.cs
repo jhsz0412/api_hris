@@ -73,6 +73,7 @@ if (organizationEnabled)
     services.AddScoped<ICandidateEmploymentDirectory, CandidateEmploymentDirectory>();
     services.AddScoped<ICareersDirectory, CareersDirectory>();
     services.AddScoped<IEmployeeApplicationDocumentSource, RecruitmentEmployeeApplicationDocumentSource>();
+    services.AddScoped<IHiredCandidateEmployeeFileAccess, RecruitmentEmployeeApplicationDocumentSource>();
     services.AddScoped<IInterviewAvailability, InterviewScheduleAvailability>();
     services.AddSingleton<ICareersPolicy, CareersPolicy>();
     services.AddScoped<ICareerEmail, CareersEmail>();

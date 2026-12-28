@@ -19,6 +19,13 @@ public sealed record JobOfferHiringOptions(Guid ApplicationId, string Applicatio
     bool IsInternalCandidate, bool IsComplete, CandidateEmploymentOption[] Employees);
 public sealed record JobOfferHiringResult(Guid ApplicationId, Guid CandidateId, Guid EmployeeId, string ApplicationStage,
     string VacancyStatus);
+public sealed record JobOfferCandidateFileItem(Guid Id, string Name, string Purpose, string ContentType, long Size,
+    DateTime UploadedAtUtc);
+public sealed record JobOfferCandidateFileContent(Stream Content, string FileName, string ContentType);
+public interface IHiredCandidateEmployeeFileAccess
+{
+    Task EnsureEmployeeFileAccessAsync(Guid employeeId, CancellationToken ct);
+}
 public sealed record JobOfferResponseReceipt(string Reference, string Status, DateTime RespondedAtUtc);
 public sealed record JobOfferAccessRow(JobOffer Offer, CareerAccessGrant Grant);
 public sealed record JobOfferCandidateOption(Guid ApplicationId, Guid CandidateId, string CandidateName,
@@ -44,6 +51,7 @@ public interface IJobOfferRepository
     Task<JobOffer[]> DueExpiryAsync(DateOnly throughDate, int limit, CancellationToken ct);
     Task<JobOfferRow[]> EmployeeOffersAsync(Guid company, Guid employee, CancellationToken ct);
     Task<JobOfferEligibleApplicant[]> EligibleApplicantsAsync(Guid company, Guid? assignedEmployee, CancellationToken ct);
+    Task<CandidateFile[]> HiredCandidateFilesAsync(Guid company, Guid employeeId, Guid? fileId, CancellationToken ct);
     Task<RecruitmentReference?> DeclineReasonAsync(Guid company, Guid reasonId, CancellationToken ct);
     void Add(JobOffer offer);
     void Add(JobOfferHistory history);

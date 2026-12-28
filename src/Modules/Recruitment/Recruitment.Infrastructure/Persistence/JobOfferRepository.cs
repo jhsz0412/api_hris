@@ -148,6 +148,23 @@ internal sealed class JobOfferRepository(RecruitmentDbContext db, RecruitmentWri
                 new(row.Application, row.Candidate, row.Vacancy, row.Demand))).ToArray();
     }
 
+    public Task<CandidateFile[]> HiredCandidateFilesAsync(Guid company, Guid employeeId, Guid? fileId, CancellationToken ct) =>
+        (from offer in db.JobOffers.AsNoTracking()
+            join application in db.JobApplications.AsNoTracking() on new { offer.CompanyId, Id = offer.ApplicationId }
+                equals new { application.CompanyId, application.Id }
+            join candidate in db.Candidates.AsNoTracking() on new { application.CompanyId, Id = application.CandidateId }
+                equals new { candidate.CompanyId, candidate.Id }
+            join source in db.Candidates.AsNoTracking() on candidate.CompanyId equals source.CompanyId
+            join file in db.CandidateFiles.AsNoTracking() on new { source.CompanyId, CandidateId = source.Id }
+                equals new { file.CompanyId, file.CandidateId }
+            where offer.CompanyId == company && offer.Status == JobOfferStatus.Accepted &&
+                application.Outcome == ApplicationOutcome.Hired && candidate.EmployeeId.HasValue &&
+                candidate.EmployeeId == employeeId &&
+                (source.Id == candidate.Id || source.MergedIntoId == candidate.Id) &&
+                (!fileId.HasValue || file.Id == fileId)
+            orderby file.UploadedAtUtc descending, file.Id
+            select file).ToArrayAsync(ct);
+
     public Task<RecruitmentReference?> DeclineReasonAsync(Guid company, Guid reasonId, CancellationToken ct) =>
         db.References.SingleOrDefaultAsync(item => item.CompanyId == company && item.Kind == ReferenceKind.OfferDeclineReason &&
             item.Id == reasonId && item.IsActive, ct);

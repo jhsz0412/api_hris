@@ -203,6 +203,13 @@ public sealed class EmployeeDocumentService(
             .Select(d => EmployeeDocumentResponse.From(d, today, includeVerificationReasons)).ToArray();
     }
 
+    public async Task EnsureEmployeeDocumentAccessAsync(Guid employeeId, CancellationToken ct)
+    {
+        await LoadVisibleEmployeeAsync(employeeId, ct);
+        await organization.RecordAccessAuditAsync("EmployeeDocumentSources", employeeId.ToString(),
+            "Accessed", "Recruitment source documents", ct);
+    }
+
     public async Task<EmployeeDocumentResponse> GetSelfAsync(Guid documentId, CancellationToken ct)
     {
         var employeeId = await LoadSelfEmployeeAsync("employees.documents.self.read", ct);

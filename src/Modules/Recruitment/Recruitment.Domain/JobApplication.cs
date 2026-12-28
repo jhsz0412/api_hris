@@ -139,9 +139,11 @@ public sealed class JobApplication
 
     public void CompleteHiring(DateTime now)
     {
-        if (!IsActive || CurrentStage().Code != "PRE_EMPLOYMENT" || NextStage() is not { Code: "HIRED" } next)
+        var current = CurrentStage();
+        var hired = PipelineSnapshot().SingleOrDefault(stage => stage.Code == "HIRED");
+        if (!IsActive || current.Code != "PRE_EMPLOYMENT" || hired is null || hired.Position <= current.Position)
             throw new InvalidOperationException("Hiring can only complete from Pre-employment into the configured Hired stage.");
-        CurrentStageId = next.StageId;
+        CurrentStageId = hired.StageId;
         StageEnteredAtUtc = now;
         Outcome = ApplicationOutcome.Hired;
         OutcomeAtUtc = now;

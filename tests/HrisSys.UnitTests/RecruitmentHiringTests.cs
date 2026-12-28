@@ -16,6 +16,8 @@ public sealed class RecruitmentHiringTests
         candidate.LinkEmployment(employee);
 
         Assert.Equal(employee, candidate.EmployeeId);
+        Assert.Null(candidate.Email);
+        Assert.Null(candidate.FirstName);
         Assert.Throws<InvalidOperationException>(() => candidate.LinkEmployment(Guid.NewGuid()));
     }
 
