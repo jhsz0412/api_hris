@@ -10,6 +10,8 @@ DatabaseSetup initializes the Recruitment schema and adds missing company refere
 
 Manpower requests use the company’s active department and position assignments, employment types, and authorized headcount. Configure and activate a **Manpower Request** workflow in centralized Approvals before enabling submissions for employees.
 
+Approved manpower requests are the requisitions for Recruitment vacancies. A requisition can allocate its approved slots across vacancies, and each vacancy can have several internal or external posting channels.
+
 [First-time setup](#first-time-setup) · [Configuration](#configuration) · [Verification](#verification) · [Deployment](#deployment) · [Architecture](#architecture) · [API reference](#api-reference) · [Troubleshooting](#troubleshooting)
 
 ## Run an initialized checkout

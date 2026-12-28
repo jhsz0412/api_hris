@@ -42,6 +42,8 @@ public static class NavigationRouteCatalog
         "/recruitment/settings",
         "/recruitment/manpower",
         "/recruitment/my-manpower",
+        "/recruitment/vacancies",
+        "/recruitment/postings",
         "/employee-relations/code-of-conduct",
         "/employee-relations/incidents",
         "/employee-relations/cases",

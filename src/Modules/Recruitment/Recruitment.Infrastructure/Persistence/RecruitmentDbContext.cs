@@ -15,6 +15,9 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
     public DbSet<ManpowerHistory> ManpowerHistories => Set<ManpowerHistory>();
     public DbSet<ManpowerAttachment> ManpowerAttachments => Set<ManpowerAttachment>();
     public DbSet<ManpowerOutcomeReceipt> ManpowerReceipts => Set<ManpowerOutcomeReceipt>();
+    public DbSet<Vacancy> Vacancies => Set<Vacancy>();
+    public DbSet<JobPosting> JobPostings => Set<JobPosting>();
+    public DbSet<VacancyHistory> VacancyHistories => Set<VacancyHistory>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -97,6 +100,7 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
             receipt.HasOne<ManpowerRequest>().WithMany().HasForeignKey(x => new { x.CompanyId, Id = x.RequestId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
+        VacancyModel.Configure(builder);
     }
 
     private static void ConfigureSetting<T>(EntityTypeBuilder<T> builder) where T : RecruitmentSetting
@@ -110,7 +114,7 @@ public sealed class RecruitmentDbContext(DbContextOptions<RecruitmentDbContext> 
 
     public override Task<int> SaveChangesAsync(CancellationToken ct = default)
     {
-        if (ChangeTracker.Entries().Any(x => (x.Entity is ManpowerHistory or ManpowerOutcomeReceipt or AuditEntry) &&
+        if (ChangeTracker.Entries().Any(x => (x.Entity is ManpowerHistory or ManpowerOutcomeReceipt or VacancyHistory or AuditEntry) &&
             x.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Recruitment history and approval receipts are append only.");
         return base.SaveChangesAsync(ct);

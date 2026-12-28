@@ -11,6 +11,10 @@ public static class RecruitmentPermissions
     public const string ManpowerManage = "recruitment.manpower.manage";
     public const string CompensationRead = "recruitment.compensation.read";
     public const string CompensationManage = "recruitment.compensation.manage";
+    public const string VacanciesRead = "recruitment.vacancies.read";
+    public const string VacanciesManage = "recruitment.vacancies.manage";
+    public const string PostingsRead = "recruitment.postings.read";
+    public const string PostingsManage = "recruitment.postings.manage";
 }
 
 public record RecruitmentActor(Guid CompanyId, Guid UserId, Guid? EmployeeId);

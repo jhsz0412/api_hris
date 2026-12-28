@@ -126,7 +126,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
             adminWorkspace.Items.Single(i => i.Code == "employee-relations").Children.Select(i => i.Code));
         Assert.Equal(new[] { "approvals.inbox", "approvals.workflows" },
             adminWorkspace.Items.Single(i => i.Code == "approvals").Children.Select(i => i.Code));
-        Assert.Equal(new[] { "/recruitment/manpower", "/recruitment/my-manpower", "/recruitment/settings" },
+        Assert.Equal(new[] { "/recruitment/manpower", "/recruitment/my-manpower", "/recruitment/vacancies", "/recruitment/postings", "/recruitment/settings" },
             adminWorkspace.Items.Single(i => i.Code == "recruitment").Children.Select(item => item.Route));
         Assert.Equal(new[] { "leave.policies", "leave.balances.admin", "leave.administration", "leave.balances",
             "leave.applications" },
@@ -190,7 +190,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var seededSections = (await admin.GetFromJsonAsync<MenuSectionResponse[]>("/api/navigation/sections"))!;
         Assert.Equal(2, seededSections.Length);
         var seededItems = (await admin.GetFromJsonAsync<MenuItemResponse[]>("/api/navigation/items"))!;
-        Assert.Equal(55, seededItems.Length);
+        Assert.Equal(57, seededItems.Length);
         var initialAudit = await admin.GetFromJsonAsync<NavigationPageResult<NavigationAuditLogResponse>>(
             "/api/navigation/audit");
         Assert.Equal(0, initialAudit!.Total);

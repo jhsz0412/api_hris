@@ -68,6 +68,7 @@ if (organizationEnabled)
     services.AddScoped<IManpowerDirectory, ManpowerDirectory>();
     services.AddScoped<IManpowerFileStorage, ManpowerFileStorage>();
     services.AddScoped<IManpowerRecoveryCompany, ManpowerRecoveryCompany>();
+    services.AddScoped<IVacancyDirectory, VacancyDirectory>();
     services.AddScoped<IEmployeeRelationsAccess, EmployeeRelationsAccess>();
     services.AddScoped<IDisciplinaryActionPersonnelExecutor, DisciplinaryActionPersonnelExecutor>();
     services.AddScoped<IContractBackgroundCompany, PersonnelContractBackgroundCompany>();

@@ -60,6 +60,79 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
                     b.ToTable("AuditLogs", "recruitment");
                 });
 
+            modelBuilder.Entity("Recruitment.Domain.JobPosting", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Audience")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Channel")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CreationKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<DateTime?>("PublishedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("VacancyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "CreationKey")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "Number")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "VacancyId", "Audience", "Channel")
+                        .IsUnique();
+
+                    b.ToTable("JobPostings", "recruitment", t =>
+                        {
+                            t.HasCheckConstraint("CK_JobPostings_Audience", "[Audience] BETWEEN 1 AND 2");
+
+                            t.HasCheckConstraint("CK_JobPostings_Status", "[Status] BETWEEN 1 AND 4");
+                        });
+                });
+
             modelBuilder.Entity("Recruitment.Domain.ManpowerAttachment", b =>
                 {
                     b.Property<Guid>("Id")
@@ -449,6 +522,185 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Recruitment.Domain.Vacancy", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Arrangement")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("ClosesOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CreationKey")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(6000)
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("Education")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<string>("Experience")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int>("Headcount")
+                        .HasColumnType("int");
+
+                    b.Property<int>("HiredHeadcount")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("HiringManagerId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ManpowerRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Number")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(30)");
+
+                    b.Property<DateOnly>("OpensOn")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("PipelineId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Qualifications")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<Guid?>("RecruiterId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ReservedHeadcount")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Responsibilities")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<bool>("ShowCompensation")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Skills")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("nvarchar(160)");
+
+                    b.Property<DateTime?>("UpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("WorkLocationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "CreationKey")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "Number")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "PipelineId");
+
+                    b.HasIndex("CompanyId", "ManpowerRequestId", "Status");
+
+                    b.ToTable("Vacancies", "recruitment", t =>
+                        {
+                            t.HasCheckConstraint("CK_Vacancies_Headcount", "[Headcount] BETWEEN 1 AND 1000 AND [ReservedHeadcount] >= 0 AND [HiredHeadcount] >= 0 AND [ReservedHeadcount] + [HiredHeadcount] <= [Headcount]");
+
+                            t.HasCheckConstraint("CK_Vacancies_Status", "[Status] BETWEEN 1 AND 6 AND ([Status] <> 4 OR [HiredHeadcount] = [Headcount])");
+
+                            t.HasCheckConstraint("CK_Vacancies_Window", "[OpensOn] <= [ClosesOn]");
+                        });
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.VacancyHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("nvarchar(80)");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("OccurredAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("PostingId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<Guid>("VacancyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "VacancyId", "OccurredAtUtc");
+
+                    b.HasIndex("CompanyId", "VacancyId", "PostingId");
+
+                    b.ToTable("VacancyHistory", "recruitment");
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.JobPosting", b =>
+                {
+                    b.HasOne("Recruitment.Domain.Vacancy", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "VacancyId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Recruitment.Domain.ManpowerAttachment", b =>
                 {
                     b.HasOne("Recruitment.Domain.ManpowerRequest", null)
@@ -494,6 +746,39 @@ namespace Recruitment.Infrastructure.Persistence.Migrations
                         .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.Vacancy", b =>
+                {
+                    b.HasOne("Recruitment.Domain.ManpowerRequest", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ManpowerRequestId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Recruitment.Domain.RecruitmentPipeline", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "PipelineId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Recruitment.Domain.VacancyHistory", b =>
+                {
+                    b.HasOne("Recruitment.Domain.Vacancy", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "VacancyId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("Recruitment.Domain.JobPosting", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "VacancyId", "PostingId")
+                        .HasPrincipalKey("CompanyId", "VacancyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 
             modelBuilder.Entity("Recruitment.Domain.RecruitmentPipeline", b =>

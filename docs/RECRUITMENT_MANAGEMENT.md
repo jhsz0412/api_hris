@@ -22,8 +22,9 @@ Hiring must resolve an existing person and company employment before any create,
 | --- | --- | --- | --- |
 | 0 | `708032e` | Existing scaffold inspected | Architecture and Git baselines verified |
 | 1 | `baf3475` | `8047f8e` | Company references, pipeline configuration, permissions, menu and schema |
-| 2 | Commit introducing manpower requests | `8d96361` | Request drafts, approval and return, company queue, compensation permissions, attachment access |
-| 3–15 | Pending | Pending | Derive vacancies from approved manpower requests |
+| 2 | `46fade4` | `8d96361` | Request drafts, approval and return, company queue, compensation permissions, attachment access |
+| 3 | Commit introducing vacancies | `00f8f28` | Approved demand, vacancy allocation and posting channels |
+| 4–15 | Pending | Pending | Start with company-scoped candidates and talent pool |
 
 ## Phase 1 — Company settings
 
@@ -46,3 +47,13 @@ Recruitment generates a unique request number and records the requesting company
 Migrations `AddManpowerRequests` and `RegisterManpowerApproval` add the four Recruitment tables and the Approvals registry entry. Isolated SQL Server tests cover missing workflow, compensation masking, ownership, request return, resubmission and repeated outcome delivery. Organization remains authoritative for the position establishment and current staffing. Phase 2 has no vacancies or hiring operations.
 
 Phase 2 passed eleven targeted integration tests, seven targeted API tests, the DatabaseSetup build, and the frontend build, feature lint and module registration test. Both EF snapshots are current. The generated idempotent SQL was inspected.
+
+## Phase 3 — Requisitions, vacancies and job postings
+
+An approved manpower request is the requisition. It keeps the department, position, employment type, authorized headcount and approved compensation range. A vacancy adds job content, work arrangement and location, dates, recruiter and hiring manager assignments and its selected Recruitment pipeline. Vacancies share requisition capacity. The serializable write checks all uncancelled allocations before creating or resizing a vacancy. Only cancellation releases its allocated slots. Closing preserves the allocation for a possible reopening. SQL also restricts reserved plus hired slots to vacancy headcount. Offer reservations and completed hires are handled in their later phases.
+
+Independent internal or external channel records reuse vacancy content and dates. Company, vacancy, audience and channel identify a unique posting. Publish, unpublish, close and reopen actions preserve history and use row versions. Publication requires an open vacancy with capacity, an active pipeline and an application deadline that has not passed. The vacancy status and inclusive company-local window determine eligibility at preview. Careers endpoints and online applications follow in Phase 5.
+
+Vacancies and postings have separate company-wide read and manage grants under `recruitment.vacancies.*` and `recruitment.postings.*`. A company compensation manager must authorize compensation visibility. The range comes from the approved requisition and stays protected by the separate compensation grant in staff previews. No public salary or vacancy endpoint ships in this phase.
+
+Phase 3 passed eight targeted integration tests, three Navigation API tests, and the frontend build, feature lint and module registration test. The additive `AddVacanciesAndPostings` SQL and EF snapshot were verified. The SQL Server test checks concurrent allocation, replay, company isolation, publishing and compensation visibility.
