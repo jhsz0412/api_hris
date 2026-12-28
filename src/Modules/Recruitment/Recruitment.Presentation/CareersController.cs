@@ -51,6 +51,16 @@ public sealed class CareersController(CareersService service, JobOfferService of
         return NoContent();
     }
 
+    [HttpPost("pre-employment/documents"), EnableRateLimiting("careers-write")]
+    public async Task<IActionResult> PreEmploymentDocument(string company, IFormFile file,
+        [FromForm] string accessCode, CancellationToken ct)
+    {
+        await using var stream = file.OpenReadStream();
+        await service.UploadPreEmploymentDocumentAsync(company, accessCode,
+            new(stream, file.Length, file.FileName), ct);
+        return NoContent();
+    }
+
     [HttpPost("offer"), EnableRateLimiting("careers-write")]
     public Task<JobOfferCandidateView> CandidateOffer(string company, JobOfferAccessInput input, CancellationToken ct) =>
         offers.CandidateOfferAsync(company, input.AccessCode, ct);

@@ -381,6 +381,13 @@ public sealed class JobOfferService(IRecruitmentAccess access, IJobOfferReposito
             {
                 var previousStage = row.Application.CurrentStageId;
                 row.Application.AcceptOffer(Now);
+                if (token is not null)
+                {
+                    var grant = await offers.AccessGrantForApplicationAsync(company, row.Application.Id, true, ct)
+                        ?? throw new UnauthorizedAccessException();
+                    if (grant.Id != token.Grant.Id) throw new UnauthorizedAccessException();
+                    grant.ExtendForPreEmployment(Now.AddDays(30), Now);
+                }
                 offers.Add(new ApplicationActivity(Guid.NewGuid(), company, row.Application.Id,
                     "Job offer accepted", previousStage, row.Application.CurrentStageId,
                     null, null, row.Application.RecruiterEmployeeId, row.Offer.Number, Guid.Empty, Now));

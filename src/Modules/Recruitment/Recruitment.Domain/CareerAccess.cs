@@ -56,5 +56,12 @@ public sealed class CareerAccessGrant(Guid companyId, Guid postingId, Guid submi
         ExpiresAtUtc = expiresAtUtc;
     }
 
+    public void ExtendForPreEmployment(DateTime expiresAtUtc, DateTime now)
+    {
+        if (RevokedAtUtc.HasValue || ExpiresAtUtc <= now || expiresAtUtc <= now || !ApplicationId.HasValue)
+            throw new UnauthorizedAccessException("The applicant access grant cannot be extended for pre-employment.");
+        if (expiresAtUtc > ExpiresAtUtc) ExpiresAtUtc = expiresAtUtc;
+    }
+
     public void Revoke(DateTime now) => RevokedAtUtc ??= now;
 }

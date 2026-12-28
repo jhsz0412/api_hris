@@ -64,10 +64,13 @@ public sealed class JobOfferDomainTests
 
         Assert.True(grant.IsValid(now));
         Assert.Equal(renewedHash, grant.TokenHash);
+        grant.ExtendForPreEmployment(now.AddDays(40), now);
+        Assert.Equal(now.AddDays(40), grant.ExpiresAtUtc);
 
         grant.Revoke(now);
         Assert.Throws<UnauthorizedAccessException>(() =>
             grant.RenewForOffer(new string('C', 64), now.AddDays(30), now));
+        Assert.Throws<UnauthorizedAccessException>(() => grant.ExtendForPreEmployment(now.AddDays(60), now));
     }
 
     private static (JobOffer Offer, DateTime Now, DateOnly Today, Guid Actor) CreateOffer()

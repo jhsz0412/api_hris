@@ -152,6 +152,58 @@ public sealed class CareersService(ICareersDirectory directory, ICareersPolicy p
         }
     }
 
+    public async Task UploadPreEmploymentDocumentAsync(string company, string? code, ManpowerUpload upload,
+        CancellationToken ct)
+    {
+        var (employer, _) = await PublicEmployerAsync(company, ct);
+        var granted = await AccessAsync(employer.Id, code, false, ct);
+        var owner = granted.ApplicationId.HasValue
+            ? await ApplicationCandidateAsync(employer.Id, granted, true, ct)
+            : throw new UnauthorizedAccessException();
+        if (!owner.RecruitmentConsent) throw new UnauthorizedAccessException();
+        var application = await careers.ApplicationAsync(employer.Id, granted.ApplicationId!.Value, ct);
+        if (application is not { IsActive: true } || application.CurrentStage().Code != "PRE_EMPLOYMENT")
+            throw new InvalidOperationException("Pre-employment documents can only be uploaded after an offer is accepted.");
+        var saved = await files.SaveAsync(employer.Id, owner.Id, upload, ct);
+        var storageUsed = false;
+        var fileId = Guid.NewGuid();
+        try
+        {
+            storageUsed = await careers.WriteAsync(async () =>
+            {
+                var grant = await AccessAsync(employer.Id, code, true, ct);
+                var currentCandidate = await ApplicationCandidateAsync(employer.Id, grant, true, ct);
+                var currentApplication = await careers.ApplicationAsync(employer.Id, grant.ApplicationId!.Value, ct);
+                if (currentCandidate.Id != owner.Id || !currentCandidate.RecruitmentConsent ||
+                    currentApplication is not { IsActive: true } ||
+                    currentApplication.CurrentStage().Code != "PRE_EMPLOYMENT")
+                    throw new UnauthorizedAccessException();
+                var existing = await candidates.FilesAsync(employer.Id, owner.Id, ct);
+                if (existing.Any(item => item.Checksum == saved.Checksum))
+                    throw new InvalidOperationException("This document is already attached to the candidate profile.");
+                if (existing.Length >= 30)
+                    throw new InvalidOperationException("This candidate profile cannot accept more files.");
+                candidates.Add(new CandidateFile(fileId, employer.Id, owner.Id, Guid.Empty, "PreEmployment",
+                    saved.Name, saved.ContentType, saved.Size, saved.Key, saved.Checksum, Now));
+                candidates.Add(new CandidateEvent(Guid.NewGuid(), employer.Id, owner.Id, Guid.Empty,
+                    "Pre-employment document uploaded", null, null, null, null, null, Now));
+                return true;
+            }, ct);
+        }
+        finally
+        {
+            if (!storageUsed)
+            {
+                try
+                {
+                    if (await candidates.FileAsync(employer.Id, fileId, CancellationToken.None) is null)
+                        await files.DeleteAsync(saved.Key, CancellationToken.None);
+                }
+                catch { }
+            }
+        }
+    }
+
     public async Task<CareerJobList> InternalJobsAsync(string? search, WorkArrangement? arrangement, int offset, CancellationToken ct)
     {
         var (_, employer, _) = await InternalEmployerAsync(false, ct);

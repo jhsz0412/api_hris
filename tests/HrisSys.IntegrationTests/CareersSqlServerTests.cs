@@ -82,6 +82,16 @@ public sealed class CareersSqlServerTests
             Assert.Equal("Received", (await careers.TrackAsync("EXAMPLE", new(duplicate.AccessCode), default)).Status);
             Assert.Equal(1, await db.JobApplications.CountAsync());
             Assert.Equal(1, await db.Candidates.CountAsync());
+            var externalApplication = await db.JobApplications.SingleAsync();
+            await Assert.ThrowsAsync<InvalidOperationException>(() => careers.UploadPreEmploymentDocumentAsync(
+                "EXAMPLE", retry.AccessCode, new(new MemoryStream([1]), 1, "identity.pdf"), default));
+            MoveToPreEmployment(externalApplication, clock.GetUtcNow().UtcDateTime);
+            await db.SaveChangesAsync();
+            await careers.UploadPreEmploymentDocumentAsync("EXAMPLE", retry.AccessCode,
+                new(new MemoryStream([1, 2, 3]), 3, "identity.pdf"), default);
+            var preEmploymentFile = await db.CandidateFiles.SingleAsync();
+            Assert.Equal("PreEmployment", preEmploymentFile.Purpose);
+            Assert.Equal(externalApplication.CandidateId, preEmploymentFile.CandidateId);
             await careers.RevokeAsync("EXAMPLE", new(retry.AccessCode), default);
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => careers.TrackAsync("EXAMPLE", new(retry.AccessCode), default));
 
@@ -108,7 +118,7 @@ public sealed class CareersSqlServerTests
             Assert.Equal("Certificate.pdf", documentContent.FileName);
             Assert.Empty(await sp.GetRequiredService<ICareersRepository>()
                 .EmployeeDocumentsAsync(directory.OtherCompany, employeeResult.Id, default));
-            Assert.Equal(0, await db.CandidateFiles.CountAsync());
+            Assert.Equal("PreEmployment", Assert.Single(await db.CandidateFiles.ToArrayAsync()).Purpose);
             directory.Employee = Guid.NewGuid();
             Assert.Empty(await careers.MyApplicationsAsync(default));
 
@@ -190,8 +200,10 @@ public sealed class CareersSqlServerTests
 
     private sealed class TestFiles : ICandidateFileStorage
     {
-        public Task<CandidateStoredFile> SaveAsync(Guid company, Guid candidate, ManpowerUpload upload, CancellationToken ct) => throw new NotSupportedException();
+        public Task<CandidateStoredFile> SaveAsync(Guid company, Guid candidate, ManpowerUpload upload, CancellationToken ct) =>
+            Task.FromResult(new CandidateStoredFile($"recruitment/{company:N}/candidate/{candidate:N}/{Guid.NewGuid():N}.pdf",
+                "identity.pdf", "application/pdf", upload.Length, new string('A', 64)));
         public Task<Stream?> OpenAsync(string key, CancellationToken ct) => throw new NotSupportedException();
-        public Task DeleteAsync(string key, CancellationToken ct) => throw new NotSupportedException();
+        public Task DeleteAsync(string key, CancellationToken ct) => Task.CompletedTask;
     }
 }
