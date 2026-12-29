@@ -14,7 +14,7 @@ internal sealed class OffboardingRepository(OffboardingDbContext db) : IOffboard
     }
 
     public Task<OffboardingCase?> FindAsync(Guid company, Guid id, bool track, CancellationToken ct) =>
-        (track ? db.Cases : db.Cases.AsNoTracking()).Include(x => x.Tasks).AsSplitQuery()
+        (track ? db.Cases : db.Cases.AsNoTracking()).Include(x => x.Tasks).Include(x => x.History).AsSplitQuery()
             .SingleOrDefaultAsync(x => x.CompanyId == company && x.Id == id, ct);
 
     public void Add(OffboardingCase item) => db.Cases.Add(item);

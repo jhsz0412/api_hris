@@ -29,6 +29,7 @@ public sealed record TemplateOptions(Choice[] Departments, Choice[] Positions, P
 public interface IOffboardingDirectory
 {
     Task<TemplateOptions> OptionsAsync(Guid companyId, CancellationToken ct);
+    Task<Choice[]> DepartmentsAsync(Guid companyId, CancellationToken ct);
 }
 
 public sealed record TemplateInput(string Name, string? Description, Guid? SeparationReasonId, Guid? DepartmentId, Guid? PositionId,
@@ -75,7 +76,8 @@ public sealed class TemplateService(ITemplateRepository templates, IOffboardingA
             input.DepartmentId.HasValue && input.PositionId.HasValue &&
             !options.Assignments.Any(x => x.Id == input.PositionId && x.DepartmentId == input.DepartmentId) ||
             input.Tasks.Any(x => x.EmployeeId.HasValue && !options.Employees.Any(e => e.Id == x.EmployeeId) ||
-                x.DocumentTypeId.HasValue && !options.DocumentTypes.Any(d => d.Id == x.DocumentTypeId)))
+                x.DocumentTypeId.HasValue && !options.DocumentTypes.Any(d => d.Id == x.DocumentTypeId) ||
+                x.ResponsibleDepartmentId.HasValue && !options.Departments.Any(d => d.Id == x.ResponsibleDepartmentId)))
             throw new ArgumentException("Select available references from the current company.");
         if (input.IsDefault && (await templates.ListAsync(company, ct)).Any(x => x.IsDefault && x.Id != id))
             throw new InvalidOperationException("Clear the existing company default before setting a new one.");

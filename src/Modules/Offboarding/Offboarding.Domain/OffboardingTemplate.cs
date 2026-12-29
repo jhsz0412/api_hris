@@ -3,10 +3,16 @@ using System.Text.Json;
 namespace Offboarding.Domain;
 
 public enum TaskResponsibility { Coordinator = 1, Employee, Supervisor, NamedEmployee }
-public enum TaskVerification { Manual = 1, ContractClosed, DocumentRequirement, AccountReview, Acknowledgment }
+public enum TaskVerification { Manual = 1, ContractClosed, DocumentRequirement, AccountReview, Acknowledgment, LeaveReview, SchedulingReview }
+public enum ClearanceCategory
+{
+    Other = 0, HrDocumentation = 1, DepartmentTurnover = 2, ItEquipmentAndAccess = 3,
+    AdministrationProperty = 4, FinanceObligations = 5, LeaveAndAttendance = 6, EmployeeAcknowledgments = 7
+}
 
 public sealed record ChecklistItem(string Name, string? Instructions, TaskResponsibility Responsibility,
-    Guid? EmployeeId, int DueOffset, bool Mandatory, TaskVerification Verification, Guid? DocumentTypeId);
+    Guid? EmployeeId, int DueOffset, bool Mandatory, TaskVerification Verification, Guid? DocumentTypeId,
+    Guid? ResponsibleDepartmentId = null, ClearanceCategory Category = ClearanceCategory.Other);
 
 public sealed class OffboardingTemplate
 {
@@ -37,11 +43,12 @@ public sealed class OffboardingTemplate
         var checklist = tasks.Select(task =>
         {
             if (task is null || !Enum.IsDefined(task.Responsibility) || !Enum.IsDefined(task.Verification) ||
+                !Enum.IsDefined(task.Category) || task.ResponsibleDepartmentId == Guid.Empty ||
                 task.DueOffset is < -365 or > 365 ||
                 (task.Responsibility == TaskResponsibility.NamedEmployee) != task.EmployeeId.HasValue ||
                 (task.Verification == TaskVerification.DocumentRequirement) != task.DocumentTypeId.HasValue ||
                 task.Verification == TaskVerification.Acknowledgment && task.Responsibility != TaskResponsibility.Employee)
-                throw new ArgumentException("Check the task assignment, verification, and due date offset.");
+                throw new ArgumentException("Check the task assignment, verification, category, and due date offset.");
             return task with { Name = Required(task.Name, 150), Instructions = Optional(task.Instructions, 2000) };
         }).ToArray();
         Name = Required(name, 150);
@@ -55,10 +62,10 @@ public sealed class OffboardingTemplate
         Revision++;
     }
 
-    internal static string Required(string? value, int limit) =>
+    public static string Required(string? value, int limit) =>
         Optional(value, limit) ?? throw new ArgumentException("Required text is missing.");
 
-    internal static string? Optional(string? value, int limit)
+    public static string? Optional(string? value, int limit)
     {
         var text = value?.Trim();
         if (text?.Length > limit) throw new ArgumentException($"Text must be {limit} characters or fewer.");

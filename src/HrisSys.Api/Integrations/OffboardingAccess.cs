@@ -29,12 +29,17 @@ internal sealed class OffboardingAccess(CurrentAccess current, CompanyAccess sco
 internal sealed class OffboardingDirectory(ICompanyContext context, IOrganizationRepository organization,
     IEmployeeDocumentRepository documents) : IOffboardingDirectory
 {
-    public async Task<TemplateOptions> OptionsAsync(Guid companyId, CancellationToken ct)
+    public async Task<Choice[]> DepartmentsAsync(Guid companyId, CancellationToken ct)
     {
         if (context.CompanyId != companyId || context.ReadCompanyIds.Count != 1)
             throw new UnauthorizedAccessException();
-        var departments = (await organization.DepartmentsAsync(ct)).Where(x => x.IsActive)
+        return (await organization.DepartmentsAsync(ct)).Where(x => x.IsActive)
             .Select(x => new Choice(x.Id, x.Name)).ToArray();
+    }
+
+    public async Task<TemplateOptions> OptionsAsync(Guid companyId, CancellationToken ct)
+    {
+        var departments = await DepartmentsAsync(companyId, ct);
         var positions = (await organization.PositionsListAsync(ct)).Where(x => x.IsActive)
             .Select(x => new Choice(x.Id, x.Title)).ToArray();
         var assignments = (await organization.DepartmentPositionsAsync(null, null, ct)).Where(x => x.IsActive)

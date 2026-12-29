@@ -60,6 +60,42 @@ namespace Offboarding.Infrastructure.Persistence.Migrations
                     b.ToTable("AuditLogs", "offboarding");
                 });
 
+            modelBuilder.Entity("Offboarding.Domain.ClearanceHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(40)
+                        .HasColumnType("nvarchar(40)");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("AtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid?>("TaskId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "CaseId", "AtUtc");
+
+                    b.ToTable("ClearanceHistory", "offboarding");
+                });
+
             modelBuilder.Entity("Offboarding.Domain.ClearanceTask", b =>
                 {
                     b.Property<Guid>("Id")
@@ -71,6 +107,9 @@ namespace Offboarding.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("CaseId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Category")
+                        .HasColumnType("int");
 
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uniqueidentifier");
@@ -96,7 +135,23 @@ namespace Offboarding.Infrastructure.Persistence.Migrations
                     b.Property<int>("Order")
                         .HasColumnType("int");
 
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("ResolvedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ResolvedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("Responsibility")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("ResponsibleDepartmentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Status")
                         .HasColumnType("int");
 
                     b.Property<int>("Verification")
@@ -126,6 +181,9 @@ namespace Offboarding.Infrastructure.Persistence.Migrations
 
                     b.Property<Guid>("AuthorizedBy")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ChangeSequence")
+                        .HasColumnType("int");
 
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uniqueidentifier");
@@ -392,6 +450,16 @@ namespace Offboarding.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Offboarding.Domain.ClearanceHistory", b =>
+                {
+                    b.HasOne("Offboarding.Domain.OffboardingCase", null)
+                        .WithMany("History")
+                        .HasForeignKey("CompanyId", "CaseId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Offboarding.Domain.ClearanceTask", b =>
                 {
                     b.HasOne("Offboarding.Domain.OffboardingCase", null)
@@ -414,6 +482,8 @@ namespace Offboarding.Infrastructure.Persistence.Migrations
 
             modelBuilder.Entity("Offboarding.Domain.OffboardingCase", b =>
                 {
+                    b.Navigation("History");
+
                     b.Navigation("Tasks");
                 });
 

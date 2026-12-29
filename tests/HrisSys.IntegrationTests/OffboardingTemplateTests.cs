@@ -63,5 +63,7 @@ public sealed class OffboardingTemplateTests
     {
         public Task<TemplateOptions> OptionsAsync(Guid companyId, CancellationToken ct) =>
             Task.FromResult(new TemplateOptions([], [], [], [], [], []));
+        public Task<Choice[]> DepartmentsAsync(Guid companyId, CancellationToken ct) =>
+            Task.FromResult(Array.Empty<Choice>());
     }
 }

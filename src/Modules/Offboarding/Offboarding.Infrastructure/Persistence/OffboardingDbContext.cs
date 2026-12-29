@@ -27,6 +27,8 @@ public sealed class OffboardingDbContext(DbContextOptions<OffboardingDbContext> 
             item.HasIndex(x => new { x.CompanyId, x.Source, x.SourceId }).IsUnique().HasFilter("[SourceId] IS NOT NULL");
             item.HasMany(x => x.Tasks).WithOne().HasForeignKey(x => new { x.CompanyId, x.CaseId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            item.HasMany(x => x.History).WithOne().HasForeignKey(x => new { x.CompanyId, x.CaseId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             item.ToTable("Cases", table => table.HasCheckConstraint("CK_OffboardingDates", "[LastWorkingDay] <= [EffectiveDate] AND [LastWorkingDay] <= [TargetDate]"));
         });
         model.Entity<ClearanceTask>(task =>
@@ -34,7 +36,18 @@ public sealed class OffboardingDbContext(DbContextOptions<OffboardingDbContext> 
             task.ToTable("ClearanceTasks");
             task.Property(x => x.Name).HasMaxLength(150);
             task.Property(x => x.Instructions).HasMaxLength(2000);
+            task.Property(x => x.Remarks).HasMaxLength(2000);
+            task.Ignore(x => x.RequiresSource);
+            task.Ignore(x => x.HasValidWaiver);
             task.HasIndex(x => new { x.CompanyId, x.CaseId, x.Order }).IsUnique();
+        });
+        model.Entity<ClearanceHistory>(history =>
+        {
+            history.ToTable("ClearanceHistory");
+            history.Property(x => x.Id).ValueGeneratedNever();
+            history.Property(x => x.Action).HasMaxLength(40);
+            history.Property(x => x.Remarks).HasMaxLength(2000);
+            history.HasIndex(x => new { x.CompanyId, x.CaseId, x.AtUtc });
         });
         model.Entity<SeparationRequest>(request =>
         {
@@ -92,10 +105,10 @@ public sealed class OffboardingSeeder(OffboardingDbContext db)
             var template = new OffboardingTemplate(company);
             template.Revise("Standard offboarding", "Starter checklist for employee separation.", null, null, null, true, true,
             [
-                new("Review employment and separation documentation", null, TaskResponsibility.Coordinator, null, 0, true, TaskVerification.Manual, null),
-                new("Review account and access handoff", null, TaskResponsibility.Coordinator, null, 0, false, TaskVerification.Manual, null),
-                new("Record equipment and company property return", null, TaskResponsibility.Coordinator, null, 0, true, TaskVerification.Manual, null),
-                new("Acknowledge departure instructions", null, TaskResponsibility.Employee, null, 0, false, TaskVerification.Acknowledgment, null)
+                new("Review employment and separation documentation", null, TaskResponsibility.Coordinator, null, 0, true, TaskVerification.Manual, null, null, ClearanceCategory.HrDocumentation),
+                new("Review account and access handoff", null, TaskResponsibility.Coordinator, null, 0, false, TaskVerification.AccountReview, null, null, ClearanceCategory.ItEquipmentAndAccess),
+                new("Record equipment and company property return", null, TaskResponsibility.Coordinator, null, 0, true, TaskVerification.Manual, null, null, ClearanceCategory.AdministrationProperty),
+                new("Acknowledge departure instructions", null, TaskResponsibility.Employee, null, 0, false, TaskVerification.Acknowledgment, null, null, ClearanceCategory.EmployeeAcknowledgments)
             ]);
             db.Templates.Add(template);
         }

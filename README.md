@@ -433,3 +433,5 @@ Offboarding Templates use existing separation reasons, company applicability, or
 Separation Requests use centralized approval cycles and separate HR authority. Optional notice guidance is set per company and reason through Offboarding:Companies:<company-id>:NoticeDays:<reason-id>.
 
 Employee Offboarding initializes company-scoped clearance records from duly authorized requests, discovered Personnel contract or Employee Relations dismissal sources, or documented HR authority, snapshotting template tasks and preventing duplicate active or source cases.
+
+Clearance tasks support categorized, department-aware assignment with instructions and due dates; start, complete, reassign, waive, and reopen actions with history and row-version concurrency; derived overdue; and source readiness checks across Personnel contracts, Employee Files, Identity accounts, Leave, and Scheduling. Source-verified completion cannot bypass readiness, and waivers require an authorized reason. The Employee Offboarding workspace provides filtered checklists, departmental summaries and clearance history.

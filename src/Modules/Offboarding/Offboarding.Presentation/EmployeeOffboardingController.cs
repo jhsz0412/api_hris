@@ -24,6 +24,10 @@ public sealed class EmployeeOffboardingController(OffboardingCaseService service
     public Task<ApplicableClearance[]> Applicable(Guid employeeId, Guid reasonId, CancellationToken ct) =>
         service.ApplicableAsync(employeeId, reasonId, ct);
 
+    [HttpPost("{id:guid}/tasks/{taskId:guid}"), Authorize(Policy = Read)]
+    public Task<OffboardingView> ChangeTask(Guid id, Guid taskId, TaskAction input, CancellationToken ct) =>
+        service.ChangeTaskAsync(id, taskId, input, ct);
+
     [HttpPost, Authorize(Policy = Manage)]
     public Task<OffboardingView> Create(StartOffboarding input, CancellationToken ct) => service.InitializeAsync(input, ct);
 }
