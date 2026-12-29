@@ -442,6 +442,8 @@ Final review preserves the supervisor score, records authorized adjustments and 
 
 Improvement Plans track documented concerns, measurable objectives, support, reviews, employee acknowledgment, and audited closure. A plan can reference a finalized evaluation for the same employment.
 
+Performance Overview reports company evaluation progress and released ratings in compatible, sufficiently sized cohorts. Employee 201 exposes authorized performance history. Personnel can prepare a movement from an eligible reference, and Offboarding links to open evaluations for review and documented disposition.
+
 ## Offboarding Management
 
 See [Offboarding Management](docs/OFFBOARDING_MANAGEMENT.md) for module ownership and delivery progress.

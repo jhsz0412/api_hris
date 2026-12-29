@@ -53,6 +53,7 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
          "performance.self.own",
          "performance.final.manage",
          "performance.plans.read", "performance.plans.manage",
+         "performance.overview.read", "performance.history.read",
          "offboarding.requests.read", "offboarding.requests.manage", "offboarding.confidential", "offboarding.self.own",
          "offboarding.employees.read", "offboarding.employees.manage", "offboarding.tasks.act",
          "onboarding.employees.read", "onboarding.employees.manage", "onboarding.tasks.act", "onboarding.self.own",

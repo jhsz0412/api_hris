@@ -247,6 +247,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         var performanceGroup = EnsureItem(new Guid("9f1a0a10-0330-4a01-8a01-000000000330"), "performance",
             "Performance Management", "Manage employee performance evaluations.", workspace.Id, null,
             "ClipboardCheck", null, null, MenuType.Group, 29, true, true, false, false, false, []);
+        EnsureItem(new Guid("9f1a0a10-0336-4a01-8a01-000000000336"), "performance.overview", "Overview",
+            "Track evaluation progress, released ratings, and improvement plans.", workspace.Id, performanceGroup.Id,
+            "LayoutDashboard", "/performance/overview", null, MenuType.InternalLink, 10, true, true, true, false, false,
+            ["performance.overview.read"]);
         EnsureItem(new Guid("9f1a0a10-0331-4a01-8a01-000000000331"), "performance.templates", "Evaluation Templates",
             "Configure evaluation criteria and rating scales.", workspace.Id, performanceGroup.Id, "Settings",
             "/performance/templates", null, MenuType.InternalLink, 30, true, true, true, false, false,

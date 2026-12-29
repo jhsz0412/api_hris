@@ -53,7 +53,8 @@ internal sealed class PerformanceEvaluationRepository(PerformanceDbContext db) :
              evaluation.ReviewerEmployeeId, evaluation.ReviewerName, evaluation.Status, evaluation.RowVersion)).ToArrayAsync(ct);
 
     public Task<PerformanceHistoryView[]> HistoryAsync(Guid company, Guid period, Guid? evaluation, CancellationToken ct) =>
-        db.LifecycleEvents.AsNoTracking().Where(x => x.CompanyId == company && x.PeriodId == period && x.EvaluationId == evaluation)
+        db.LifecycleEvents.AsNoTracking().Where(x => x.CompanyId == company && x.PeriodId == period && x.EvaluationId == evaluation &&
+            x.Action != "Restricted case reference changed")
             .OrderByDescending(x => x.OccurredAtUtc).ThenByDescending(x => x.Id)
             .Select(x => new PerformanceHistoryView(x.Action, x.ActorUserId, x.OccurredAtUtc, x.Reason, x.PreviousReviewerId, x.NewReviewerId))
             .ToArrayAsync(ct);

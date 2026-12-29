@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Performance.Application;
@@ -43,6 +44,25 @@ public sealed class PerformanceTemplateTests
         Assert.Throws<ArgumentException>(() => EvaluationScoring.Calculate(revision, input[..2]));
         Assert.Throws<ArgumentException>(() => EvaluationScoring.Calculate(revision, [input[0] with { Rating = 4 }, input[1], input[2]]));
         Assert.Throws<ArgumentException>(() => EvaluationScoring.Calculate(revision, [input[0], input[1], input[2] with { Rating = null, NotApplicable = true, ExclusionReason = "No applicable metric" }]));
+    }
+
+    [Fact]
+    public void RatingCohortsSuppressSmallGroupsAndSeparateDifferentScales()
+    {
+        var period = Guid.NewGuid();
+        var department = Guid.NewGuid();
+        var scale = JsonSerializer.Serialize(new RatingDefinition([new(1, "Low", null), new(5, "High", null)],
+            [new(1, "Low"), new(5, "High")]));
+        var other = JsonSerializer.Serialize(new RatingDefinition([new(1, "Low", null), new(10, "High", null)],
+            [new(1, "Low"), new(10, "High")]));
+        var sample = Enumerable.Range(0, 5).Select(_ =>
+            new PerformanceOverviewRating(Guid.NewGuid(), period, "Annual", department, "Operations", "Scale", scale, 5m, "High")).ToArray();
+        Assert.Empty(PerformanceHistoryService.Cohorts(sample.Select(x => x with { EmployeeId = sample[0].EmployeeId })));
+        Assert.Empty(PerformanceHistoryService.Cohorts([.. sample[..4], sample[4] with { ScaleDefinition = other }]));
+        var visible = Assert.Single(PerformanceHistoryService.Cohorts(sample));
+        Assert.Equal(5m, visible.Average);
+        Assert.Equal(5, Assert.Single(visible.Distribution).Count);
+        Assert.Empty(Assert.Single(PerformanceHistoryService.Cohorts([.. sample[..4], sample[4] with { Rating = 2m, Classification = "Low" }])).Distribution);
     }
 
     [Fact, Trait("Category", "SqlServer")]

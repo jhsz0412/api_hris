@@ -91,6 +91,9 @@ namespace Performance.Infrastructure.Migrations
                     b.Property<int>("ReleasedVersion")
                         .HasColumnType("int");
 
+                    b.Property<Guid?>("RestrictedCaseId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<Guid>("ReviewerEmployeeId")
                         .HasColumnType("uniqueidentifier");
 

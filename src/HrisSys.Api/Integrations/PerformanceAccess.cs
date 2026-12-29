@@ -62,16 +62,16 @@ internal sealed class PerformanceDirectory(ICompanyContext context, IOrganizatio
         RequireCompany(companyId);
         var departments = (await organization.DepartmentsAsync(ct)).ToDictionary(x => x.Id, x => x.Name);
         var positions = (await organization.PositionsListAsync(ct)).ToDictionary(x => x.Id, x => x.Title);
-        var employmentTypes = (await organization.EmploymentTypesListAsync(ct)).ToDictionary(x => x.Id, x => x.Name);
+        var employmentTypes = (await organization.EmploymentTypesListAsync(ct)).ToDictionary(x => x.Id);
         var eligibleStatuses = (await organization.EmploymentStatusesListAsync(ct)).Where(x => x.AllowsAccess).Select(x => x.Id).ToHashSet();
         return (await organization.EmployeesReadAsync(true, false, EmployeeReadScope.Global, EmployeeReadScope.None, ct))
             .Where(x => x.CompanyId == companyId)
             .Select(x => new PerformanceEmployment(new EvaluationEmploymentSnapshot(x.Id, x.EmployeeNumber, $"{x.FirstName} {x.LastName}",
                     x.DepartmentId, departments.GetValueOrDefault(x.DepartmentId, ""), x.PositionId, positions.GetValueOrDefault(x.PositionId, ""),
-                    x.EmploymentTypeId, employmentTypes.GetValueOrDefault(x.EmploymentTypeId, "")),
+                    x.EmploymentTypeId, employmentTypes.GetValueOrDefault(x.EmploymentTypeId)?.Name ?? ""),
                 x.PersonId, x.ReportsToEmployeeId, x.CurrentEmploymentStartDate, x.SeparationDate,
                 !x.IsArchived && x.CurrentEmploymentStartDate <= today && x.SeparationDate.GetValueOrDefault(DateOnly.MaxValue) >= today &&
-                eligibleStatuses.Contains(x.EmploymentStatusId))).ToArray();
+                eligibleStatuses.Contains(x.EmploymentStatusId), employmentTypes.GetValueOrDefault(x.EmploymentTypeId)?.Code == "PROBATIONARY")).ToArray();
     }
 
     private void RequireCompany(Guid company)

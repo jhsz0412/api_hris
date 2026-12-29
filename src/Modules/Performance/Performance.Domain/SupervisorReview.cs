@@ -3,8 +3,10 @@ using System.Text.Json;
 namespace Performance.Domain;
 
 public enum SupervisorReviewStatus { Draft = 1, Submitted, Returned, Resubmitted }
+public enum PersonnelRecommendationType { Promotion = 1, Regularization }
 public sealed record SupervisorCriterion(int Category, int Criterion, decimal? Rating, bool NotApplicable, string? ExclusionReason, string? Remarks);
-public sealed record SupervisorReviewContent(SupervisorCriterion[] Criteria, string? Feedback, string? Recommendations)
+public sealed record SupervisorReviewContent(SupervisorCriterion[] Criteria, string? Feedback, string? Recommendations,
+    PersonnelRecommendationType? PersonnelRecommendation = null)
 {
     public void Validate(EvaluationTemplateRevision revision, bool submitting)
     {
@@ -20,6 +22,9 @@ public sealed record SupervisorReviewContent(SupervisorCriterion[] Criteria, str
             throw new ArgumentException("Check criterion ratings, remarks, and reasons for exclusions.");
         if (!submitting) return;
         if (string.IsNullOrWhiteSpace(Feedback)) throw new ArgumentException("Provide supervisor feedback.");
+        if (PersonnelRecommendation.HasValue &&
+            (!Enum.IsDefined(PersonnelRecommendation.Value) || string.IsNullOrWhiteSpace(Recommendations)))
+            throw new ArgumentException("Describe the selected personnel recommendation.");
         foreach (var x in Criteria)
         {
             var criterion = template.Categories[x.Category].Criteria[x.Criterion];

@@ -36,6 +36,7 @@ public sealed class EmployeeEvaluation
     public int ReviewerRevision { get; private set; }
     public int FinalVersion { get; private set; }
     public int ReleasedVersion { get; private set; }
+    public Guid? RestrictedCaseId { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
     public void Reassign(Guid reviewerId, string reviewerName)
@@ -142,5 +143,19 @@ public sealed class EmployeeEvaluation
         if (Status != EmployeeEvaluationStatus.Acknowledged || FinalVersion != version)
             throw new InvalidOperationException("The current released version must be acknowledged before completion.");
         Status = EmployeeEvaluationStatus.Completed;
+    }
+
+    public void LinkRestrictedCase(Guid? id)
+    {
+        if (Status is not (EmployeeEvaluationStatus.Assigned or EmployeeEvaluationStatus.SupervisorReview or EmployeeEvaluationStatus.FinalReview))
+            throw new InvalidOperationException("Restricted source references are locked once the final result enters approval or release.");
+        RestrictedCaseId = id;
+    }
+
+    public void RecordSeparationDisposition()
+    {
+        if (Status is EmployeeEvaluationStatus.Completed or EmployeeEvaluationStatus.Cancelled)
+            throw new InvalidOperationException("The evaluation is already closed.");
+        AssessmentRevision++;
     }
 }

@@ -234,6 +234,9 @@ public static class PerformanceRegistration
         services.AddHostedService<PerformanceApprovalRecovery>();
         services.AddScoped<IImprovementPlans, ImprovementPlanRepository>();
         services.AddScoped<ImprovementPlanService>();
+        services.AddScoped<IPerformanceHistory, PerformanceHistoryRepository>();
+        services.AddScoped<PerformanceHistoryService>();
+        services.AddScoped<PerformanceSourceService>();
         return services;
     }
 }

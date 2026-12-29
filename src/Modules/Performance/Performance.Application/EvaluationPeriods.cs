@@ -3,7 +3,7 @@ using Performance.Domain;
 namespace Performance.Application;
 
 public sealed record PerformanceEmployment(EvaluationEmploymentSnapshot Snapshot, Guid PersonId, Guid? SupervisorId,
-    DateOnly StartDate, DateOnly? SeparationDate, bool Eligible);
+    DateOnly StartDate, DateOnly? SeparationDate, bool Eligible, bool Probationary = false);
 public sealed record PerformancePeriodInput(string Name, DateOnly CoverageStart, DateOnly CoverageEnd, EvaluationDeadlines Deadlines,
     Guid TemplateRevisionId, Guid? DepartmentId, Guid? PositionId, Guid? EmploymentTypeId, byte[]? RowVersion);
 public sealed record PerformancePeriodCommand(string Action, byte[] RowVersion, string? Reason, EvaluationDeadlines? Deadlines);
@@ -16,7 +16,7 @@ public sealed record PerformancePeriodOptions(PerformancePeriodTemplate[] Templa
 public sealed record PerformanceAssignmentInput(Guid[] EmployeeIds, byte[] RowVersion, Guid? DistinctKey, string? Reason);
 public sealed record PerformanceEvaluationInput(string Action, byte[] RowVersion, string Reason, Guid? ReviewerEmployeeId);
 public sealed record PerformanceAssignmentChoice(Guid Id, string Name, string EmployeeNumber, string Department,
-    string? ReviewerName, bool AlreadyAssigned);
+    string? ReviewerName, bool AlreadyAssigned, bool Probationary, string? OnboardingStatus);
 public sealed record PerformanceEvaluationRow(Guid Id, Guid PeriodId, string PeriodName, EvaluationEmploymentSnapshot Employment,
     Guid ReviewerEmployeeId, string ReviewerName, EmployeeEvaluationStatus Status, byte[] RowVersion);
 public sealed record PerformanceHistoryView(string Action, Guid ActorUserId, DateTime OccurredAtUtc, string? Reason,
@@ -42,7 +42,7 @@ public interface IPerformanceEvaluations
 }
 
 public sealed class PerformancePeriodService(IPerformanceEvaluations store, IPerformanceAccess access,
-    IPerformanceDirectory directory, TimeProvider clock)
+    IPerformanceDirectory directory, TimeProvider clock, IPerformanceRelatedSources? sources = null)
 {
     public Task<PerformancePeriodView[]> ListAsync(CancellationToken ct) =>
         store.PeriodsAsync(access.Require(PerformancePermissions.PeriodsRead, false).CompanyId, ct);
@@ -144,10 +144,11 @@ public sealed class PerformancePeriodService(IPerformanceEvaluations store, IPer
         var existing = (await store.PeriodEvaluationsAsync(actor.CompanyId, periodId, ct)).Where(x => x.DistinctKey == Guid.Empty)
             .Select(x => x.EmployeeId).ToHashSet();
         var directoryRows = await EmploymentDirectoryAsync(actor.CompanyId, ct);
+        var onboarding = sources is null ? new Dictionary<Guid, string>() : await sources.OnboardingAsync(actor.CompanyId, ct);
         return directoryRows.Employments.Values.Where(x => Matches(period, x))
             .Select(x => new PerformanceAssignmentChoice(x.Snapshot.EmployeeId, x.Snapshot.EmployeeName, x.Snapshot.EmployeeNumber,
                 x.Snapshot.DepartmentName, ReviewerFor(x, directoryRows.Employments)?.Snapshot.EmployeeName,
-                existing.Contains(x.Snapshot.EmployeeId)))
+                existing.Contains(x.Snapshot.EmployeeId), x.Probationary, onboarding.GetValueOrDefault(x.Snapshot.EmployeeId)))
             .OrderBy(x => x.Name).ThenBy(x => x.EmployeeNumber).ToArray();
     }
 

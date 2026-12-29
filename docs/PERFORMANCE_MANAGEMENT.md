@@ -29,7 +29,8 @@ Keep final review, approval, release, and acknowledgment as distinct transitions
 | 4 | Backend `4ebb4d6`, frontend `98ac9db`. Added employee self-assessment drafts, confidential reviewer access, versioned submission and return. Three targeted integration tests, five API tests, the EF model check, frontend build, lint, and 40 router tests passed. |
 | 5 | Backend `1494110`, frontend `489d585`. Added the supervisor queue, independent ratings, deterministic scoring, and audited return and resubmission. Four targeted integration tests, five API tests, the EF model check, frontend build, lint, and 40 router tests passed. |
 | 6 | Backend `707b089`, frontend `f5642d6`. Added final review, durable Centralized Approvals cycles, versioned release and amendment, acknowledgment, and completion. Seven targeted integration tests, five Approvals API tests, both EF model checks, frontend build, lint, and 40 router tests passed. |
-| 7 | Frontend `2e43720`. Added scoped improvement plans, objectives, progress reviews, extensions, acknowledgment, and closure. Ten targeted integration tests, five Navigation API tests, the EF model check, frontend build, lint, and 40 router tests passed. |
+| 7 | Backend `719544c`, frontend `2e43720`. Added scoped improvement plans, objectives, progress reviews, extensions, acknowledgment, and closure. Ten targeted integration tests, five Navigation API tests, the EF model check, frontend build, lint, and 40 router tests passed. |
+| 8 | Frontend `a45bebe`. Added the overview, rating cohort privacy, Employee 201 history, authorized source references, movement handoff, and print summaries. Eleven targeted integration tests, five Navigation API tests, the EF model check, frontend build, lint, and 45 frontend tests passed. |
 
 ## Templates and rating scales
 
@@ -82,3 +83,17 @@ Only a finalized version can be released. The selected employee can read release
 `performance.plans.read` and `performance.plans.manage` use company-wide Organization scope for HR or Team scope for the assigned supervisor. A supervisor can initiate a plan for a direct report. HR can choose another eligible supervisor. Only plans activated for the signed-in company employment appear in My Performance. A plan can reference a finalized evaluation for the same employment. Supervisor lookup is limited to released evaluations.
 
 Drafts capture concerns, measurable objectives, support, development recommendations, and review dates. Activation publishes the plan to the employee. Progress and formal reviews append history. An extension preserves prior review dates, records the prior target, and opens a new acknowledgment. Completion requires a formal review, documented remarks, and a recorded outcome. Cancelling preserves the plan and its audit history. `AddImprovementPlans` creates company-owned plans and progress events and enforces creation-key uniqueness and row-version concurrency.
+
+## Overview and linked workflows
+
+The company Overview requires Organization-scoped `performance.overview.read`. Period and department filters apply to evaluation counts and ratings. The active period and improvement plan counts reflect the company. Rating cohorts use each evaluation's latest released version and group by period, department snapshot, and identical rating scale definition. Cohorts with fewer than five distinct employments are withheld, and the distribution is withheld if any classification group is below that threshold. Individual ratings use their own authorized workspaces.
+
+- **Organization and Onboarding.** Assignment candidates can be filtered by the Organization probationary employment type. Users with Onboarding read permission see recorded onboarding status. This context does not affect eligibility.
+- **Personnel.** The Employee 201 Performance tab exposes scoped released history and probationary, promotion, or regularization recommendation references. An authorized movement manager can prefill the employment and performance reference in the existing movement form, then save a draft through Personnel.
+- **Offboarding.** The employee's offboarding workspace links to pending evaluations. Authorized HR can record a disposition against the owning separation record or use the evaluation's authorized cancellation or completion actions. Separation can progress independently.
+- **Employee Relations.** An evaluation can reference a case for the same employment only if the caller can read confidential case data in that company. The case reference is resolved again on each view and is excluded from general evaluation history. Incidents and cases never change scores.
+- **Leave and Scheduling.** Permission-gated links open existing administration workspaces as context. Performance scoring uses the published rubric and verified goals.
+- **Employee 201 and Employee Files.** Organization-scoped `performance.history.read` adds released results and activated plan references to Employee 201. Goal and self-assessment evidence uses Employee Files version references and source access checks. Finalized results and plans have printable summaries.
+- **Notifications.** Assignment queues, deadlines, return reasons, overdue flags, and released results are visible in the app. The shared Notifications scaffold has no delivery service.
+
+`AddRestrictedPerformanceSource` adds the optional case reference to evaluations. Payroll, full Timekeeping, and Learning and Development remain separate future integrations.

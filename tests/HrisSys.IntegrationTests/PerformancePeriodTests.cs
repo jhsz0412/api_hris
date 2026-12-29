@@ -24,9 +24,11 @@ public sealed class PerformancePeriodTests
         var access = new Access(company);
         var directory = new Directory();
         var approvals = new ApprovalsStub();
+        var sources = new Sources();
         await using var provider = new ServiceCollection().AddPerformance(settings).AddSingleton<IPerformanceAccess>(access)
             .AddSingleton<IPerformanceDirectory>(directory).AddSingleton<IPerformanceEvidence, Evidence>()
             .AddSingleton<IApprovalConsumerService>(approvals)
+            .AddSingleton<IPerformanceRelatedSources>(sources)
             .AddSingleton(TimeProvider.System).BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PerformanceDbContext>();
@@ -37,6 +39,8 @@ public sealed class PerformancePeriodTests
         var supervisor = scope.ServiceProvider.GetRequiredService<SupervisorReviewService>();
         var finals = scope.ServiceProvider.GetRequiredService<FinalEvaluationService>();
         var plans = scope.ServiceProvider.GetRequiredService<ImprovementPlanService>();
+        var historical = scope.ServiceProvider.GetRequiredService<PerformanceHistoryService>();
+        var related = scope.ServiceProvider.GetRequiredService<PerformanceSourceService>();
         var reviewer = Employment("Supervisor");
         var alternate = Employment("Alternate reviewer");
         var employee = Employment("Employee", reviewer.Snapshot.EmployeeId);
@@ -139,7 +143,8 @@ public sealed class PerformancePeriodTests
             Assert.Equal(new[] { 2, 1 }, resubmitted.History.Select(x => x.Number));
             Assert.Equal(content.Accomplishments, resubmitted.History[1].Content.Accomplishments);
             var supervisorContent = new SupervisorReviewContent([new(0, 0, 3, false, null, "Verified delivery."),
-                new(1, 0, 5, false, null, "Delivered accurate work.")], "Consistent delivery.", "Consider a mentoring assignment.");
+                new(1, 0, 5, false, null, "Delivered accurate work.")], "Consistent delivery.", "Consider a promotion.",
+                PersonnelRecommendationType.Promotion);
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => supervisor.SaveAsync(id, new(supervisorContent, null, true), default));
             access.EmployeeId = alternate.Snapshot.EmployeeId;
             Assert.Equal(3.8m, (await supervisor.PreviewAsync(id, supervisorContent, default)).Rating);
@@ -161,6 +166,13 @@ public sealed class PerformancePeriodTests
             Assert.Equal(SupervisorReviewStatus.Resubmitted, reviewHistory.Status);
             Assert.Equal("Consistent delivery.", reviewHistory.History[1].Content.Feedback);
             access.EmployeeId = null;
+            sources.CaseId = Guid.NewGuid();
+            var links = await related.ReadAsync(id, default);
+            await related.CommandAsync(id, new("case", sources.CaseId, "Related authorized source", links.RowVersion), default);
+            Assert.Equal(sources.CaseId, (await related.ReadAsync(id, default)).CaseId);
+            sources.Visible = false;
+            Assert.Null((await related.ReadAsync(id, default)).CaseId);
+            Assert.DoesNotContain((await periods.EvaluationAsync(id, default)).History, x => x.Action == "Restricted case reference changed");
             var ready = await finals.ReadAsync(id, default);
             Assert.True(ready.RequiresApproval);
             var first = await finals.StartAsync(id, new(ready.EvaluationVersion, 4.25m, "Documented verification",
@@ -241,6 +253,15 @@ public sealed class PerformancePeriodTests
                 Remarks = "Objectives satisfied", Outcome = ImprovementOutcome.Met
             }, default);
             Assert.Equal(ImprovementOutcome.Met, (await plans.DetailAsync(planId, false, default)).Outcome);
+            access.EmployeeId = null;
+            access.CompanyWide = true;
+            var employeeHistory = await historical.EmployeeAsync(employee.Snapshot.EmployeeId, default);
+            Assert.Equal(4.25m, Assert.Single(employeeHistory.Results).Rating);
+            Assert.Equal(PersonnelRecommendationType.Promotion, employeeHistory.Results[0].PersonnelRecommendation);
+            Assert.Single(employeeHistory.Plans);
+            var overview = await historical.OverviewAsync(periodId, null, default);
+            Assert.Equal(1, overview.PendingApproval);
+            Assert.Empty(overview.Ratings);
             access.EmployeeId = reviewer.Snapshot.EmployeeId;
             access.CompanyWide = false;
             await Assert.ThrowsAsync<KeyNotFoundException>(() => goals.ListAsync(id, false, default));
@@ -307,5 +328,17 @@ public sealed class PerformancePeriodTests
         }
 
         public Task<ApprovalConsumerStatus> CancelAsync(ApprovalSourceCycle cycle, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    private sealed class Sources : IPerformanceRelatedSources
+    {
+        public Guid CaseId { get; set; }
+        public bool Visible { get; set; } = true;
+        public Task<Dictionary<Guid, string>> OnboardingAsync(Guid company, CancellationToken ct) =>
+            Task.FromResult(new Dictionary<Guid, string>());
+        public Task<PerformanceChoice[]> CasesAsync(Guid company, Guid employee, CancellationToken ct) =>
+            Task.FromResult<PerformanceChoice[]>(Visible ? [new(CaseId, "CASE-1")] : []);
+        public Task<PerformanceSeparationReference?> SeparationAsync(Guid company, Guid employee, CancellationToken ct) =>
+            Task.FromResult<PerformanceSeparationReference?>(null);
     }
 }

@@ -14,6 +14,8 @@ public static class PerformancePermissions
     public const string FinalManage = "performance.final.manage";
     public const string PlansRead = "performance.plans.read";
     public const string PlansManage = "performance.plans.manage";
+    public const string OverviewRead = "performance.overview.read";
+    public const string HistoryRead = "performance.history.read";
 }
 
 public sealed record PerformanceActor(Guid CompanyId, Guid UserId, Guid? EmployeeId, bool CompanyWide = true);
