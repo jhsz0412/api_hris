@@ -231,6 +231,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         var offboardingGroup = EnsureItem(new Guid("9f1a0a10-0320-4a01-8a01-000000000320"), "offboarding",
             "Offboarding Management", "Manage company separations and clearance.", workspace.Id, null,
             "ClipboardCheck", null, null, MenuType.Group, 29, true, true, false, false, false, []);
+        EnsureItem(new Guid("9f1a0a10-0325-4a01-8a01-000000000325"), "offboarding.overview", "Overview",
+            "Track separation requests, clearance, due dates, and completed separations.", workspace.Id,
+            offboardingGroup.Id, "LayoutDashboard", "/offboarding/overview", null, MenuType.InternalLink, 10,
+            true, true, true, false, false, ["offboarding.employees.read"]);
         EnsureItem(new Guid("9f1a0a10-0321-4a01-8a01-000000000321"), "offboarding.templates", "Offboarding Templates",
             "Configure reusable clearance checklists.", workspace.Id, offboardingGroup.Id, "Settings", "/offboarding/templates",
             null, MenuType.InternalLink, 40, true, true, true, false, false, ["offboarding.templates.read"]);

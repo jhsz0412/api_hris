@@ -62,6 +62,13 @@ public sealed record ObligationView(Guid Id, string Kind, string ReferenceKey, G
     string? Remarks, byte[] RowVersion);
 public sealed record FinalPayHandoffView(string Status, string? Reference, string? Notes,
     Guid? UpdatedByUserId, DateTime? UpdatedAtUtc, bool Ready);
+public sealed record OffboardingCount(string Label, int Count);
+public sealed record OffboardingOverviewItem(string Source, Guid Id, string EmployeeName, DateOnly EffectiveDate,
+    string Status, int PendingTasks);
+public sealed record OffboardingOverview(int PendingRequests, int UpcomingSeparations, int ActiveCases,
+    int PendingTasks, int OverdueTasks, int CompletedClearances, int ExecutedSeparations,
+    int UnresolvedFollowUps, OffboardingOverviewItem[] Upcoming, OffboardingCount[] ByType,
+    OffboardingCount[] ByDepartment, OffboardingCount[] ByPeriod);
 public sealed record OffboardingView(Guid Id, Guid EmployeeId, string? EmployeeName, Guid ReasonId, Guid? DepartmentId, string? Coordinator,
     DateOnly LastWorkingDay, DateOnly EffectiveDate, DateOnly TargetDate, string Source, Guid? SourceId,
     string Status, string TemplateName, int TemplateRevision, bool OpenOnboarding, byte[] RowVersion, ClearanceView[] Tasks,
@@ -380,6 +387,52 @@ public sealed partial class OffboardingCaseService(IOffboardingRepository cases,
         var items = await cases.DueForExecutionAsync(company, today, ct);
         return items.Select(item => View(item, roster, false, false, today, ClearanceReadiness.Empty, departments,
             confidential, false)).ToArray();
+    }
+
+    public async Task<OffboardingOverview> OverviewAsync(CancellationToken ct)
+    {
+        var company = access.Require(OffboardingPermissions.Read, false).CompanyId;
+        var today = await directory.TodayAsync(company, ct);
+        var roster = (await directory.EmployeesAsync(company, ct)).ToDictionary(x => x.Id);
+        var reasons = (await directory.ReasonsAsync(company, ct)).ToDictionary(x => x.Id, x => x.Name);
+        var departmentNames = (await templateDirectory.DepartmentsAsync(company, ct)).ToDictionary(x => x.Id, x => x.Name);
+        var records = await cases.ListAsync(company, null, true, ct);
+        var separationRequests = await requests.ListAsync(company, null, ct);
+        var active = records.Where(x => x.Status is OffboardingCaseState.Open or OffboardingCaseState.PendingExecution).ToArray();
+        var openCases = active.Where(x => x.Status == OffboardingCaseState.Open).ToArray();
+        var pendingTasks = openCases.SelectMany(x => x.Tasks)
+            .Where(x => x.Status is ClearanceTaskStatus.Pending or ClearanceTaskStatus.InProgress).ToArray();
+        var completed = records.Where(x => x.Status is OffboardingCaseState.Executed or OffboardingCaseState.Closed).ToArray();
+        var monthStart = new DateOnly(today.Year, today.Month, 1).AddMonths(-11);
+        var windowEnd = today.AddDays(30);
+        var upcoming = records.Where(x => (x.Status is OffboardingCaseState.Open or OffboardingCaseState.PendingExecution) &&
+                x.EffectiveDate >= today && x.EffectiveDate <= windowEnd)
+            .Select(x => new OffboardingOverviewItem("Case", x.Id,
+                roster.GetValueOrDefault(x.EmployeeId)?.Name ?? "Employee", x.EffectiveDate, x.Status.ToString(),
+                x.Tasks.Count(task => task.Status is ClearanceTaskStatus.Pending or ClearanceTaskStatus.InProgress)))
+            .ToList();
+        var linkedRequests = records.Where(x => x.Source == SeparationSource.Request && x.SourceId.HasValue)
+            .Select(x => x.SourceId!.Value).ToHashSet();
+        upcoming.AddRange(separationRequests.Where(x => x.Current && x.DulyAuthorized && !linkedRequests.Contains(x.Id) &&
+                x.EffectiveDate >= today && x.EffectiveDate <= windowEnd)
+            .Select(x => new OffboardingOverviewItem("Request", x.Id,
+                roster.GetValueOrDefault(x.EmployeeId)?.Name ?? "Employee", x.EffectiveDate, x.Status.ToString(), 0)));
+        var completedInPeriod = completed.Where(x => x.EffectiveDate >= monthStart && x.EffectiveDate <= today).ToArray();
+        var byType = completedInPeriod.GroupBy(x => reasons.GetValueOrDefault(x.ReasonId, "Unavailable separation type"))
+            .Select(x => new OffboardingCount(x.Key, x.Count())).OrderByDescending(x => x.Count).ThenBy(x => x.Label).ToArray();
+        var byDepartment = completedInPeriod.GroupBy(x =>
+            departmentNames.GetValueOrDefault(roster.GetValueOrDefault(x.EmployeeId)?.DepartmentId ?? Guid.Empty,
+                "Unavailable department"))
+            .Select(x => new OffboardingCount(x.Key, x.Count())).OrderByDescending(x => x.Count).ThenBy(x => x.Label).ToArray();
+        var byMonth = Enumerable.Range(0, 12).Select(offset => monthStart.AddMonths(offset))
+            .Select(month => new OffboardingCount(month.ToString("yyyy-MM"),
+                completedInPeriod.Count(x => x.EffectiveDate.Year == month.Year && x.EffectiveDate.Month == month.Month)))
+            .ToArray();
+        return new(separationRequests.Count(x => x.Current && x.Pending), upcoming.Count, active.Length, pendingTasks.Length,
+            pendingTasks.Count(x => x.DueDate < today), completed.Length, completed.Length,
+            records.Sum(x => x.Obligations.Count(obligation => obligation.Status == OffboardingObligationStatus.Open)),
+            upcoming.OrderBy(x => x.EffectiveDate).ThenBy(x => x.EmployeeName).Take(20).ToArray(),
+            byType, byDepartment, byMonth);
     }
 
     public async Task<OffboardingView> ExecuteAsync(Guid id, ExecutionInput input, CancellationToken ct)

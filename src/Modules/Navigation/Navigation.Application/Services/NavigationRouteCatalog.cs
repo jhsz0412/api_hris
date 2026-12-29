@@ -41,6 +41,7 @@ public static class NavigationRouteCatalog
         "/employee-relations/reference-data",
         "/onboarding/templates",
         "/offboarding/templates",
+        "/offboarding/overview",
         "/offboarding/requests",
         "/offboarding/employees",
         "/onboarding/employees",

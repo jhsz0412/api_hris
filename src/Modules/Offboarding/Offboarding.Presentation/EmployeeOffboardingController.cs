@@ -35,6 +35,9 @@ public sealed class EmployeeOffboardingController(OffboardingCaseService service
     [HttpGet("due"), Authorize(Policy = Read)]
     public Task<OffboardingView[]> Due(CancellationToken ct) => service.DueAsync(ct);
 
+    [HttpGet("overview"), Authorize(Policy = Read)]
+    public Task<OffboardingOverview> Overview(CancellationToken ct) => service.OverviewAsync(ct);
+
     [HttpPost("{id:guid}/review"), Authorize(Policy = Manage)]
     public Task<OffboardingView> Review(Guid id, ReviewInput input, CancellationToken ct) =>
         service.ReviewAsync(id, input, ct);

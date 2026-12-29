@@ -151,6 +151,14 @@ public sealed class OffboardingCaseTests
                     directory.CoordinatorId, ambiguous[1].Id, "Authority"), default);
             Assert.Equal(ambiguous[1].Name, selected.TemplateName);
 
+            var overview = await service.OverviewAsync(default);
+            Assert.Equal(0, overview.PendingRequests);
+            Assert.Equal(4, overview.ActiveCases);
+            Assert.Equal(4, overview.UpcomingSeparations);
+            Assert.Equal(16, overview.PendingTasks);
+            Assert.Equal(12, overview.ByPeriod.Length);
+            Assert.All(overview.ByPeriod, month => Assert.Matches(@"^\d{4}-\d{2}$", month.Label));
+
             Assert.Empty(await repository.ListAsync(other, null, false, default));
             Assert.Null(await repository.FindAsync(other, record.Id, false, default));
             Assert.Equal(4, (await repository.ListAsync(company, null, false, default)).Length);
