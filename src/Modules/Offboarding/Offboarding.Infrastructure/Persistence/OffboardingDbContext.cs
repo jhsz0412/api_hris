@@ -10,6 +10,7 @@ public sealed class OffboardingDbContext(DbContextOptions<OffboardingDbContext> 
     : AuditedDbContext(options, http)
 {
     public DbSet<OffboardingCase> Cases => Set<OffboardingCase>();
+    public DbSet<ExitInterview> ExitInterviews => Set<ExitInterview>();
     public DbSet<SeparationRequest> SeparationRequests => Set<SeparationRequest>();
     public DbSet<OffboardingTemplate> Templates => Set<OffboardingTemplate>();
 
@@ -29,7 +30,23 @@ public sealed class OffboardingDbContext(DbContextOptions<OffboardingDbContext> 
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             item.HasMany(x => x.History).WithOne().HasForeignKey(x => new { x.CompanyId, x.CaseId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            item.Ignore(x => x.ExitInterview);
             item.ToTable("Cases", table => table.HasCheckConstraint("CK_OffboardingDates", "[LastWorkingDay] <= [EffectiveDate] AND [LastWorkingDay] <= [TargetDate]"));
+        });
+        model.Entity<ExitInterview>(interview =>
+        {
+            interview.ToTable("ExitInterviews");
+            interview.Property(x => x.RowVersion).IsRowVersion();
+            interview.Property(x => x.Interviewer).HasMaxLength(150);
+            interview.Property(x => x.Reason).HasMaxLength(500);
+            interview.Property(x => x.WhatWentWell).HasMaxLength(2000);
+            interview.Property(x => x.WhatCouldImprove).HasMaxLength(2000);
+            interview.Property(x => x.Suggestions).HasMaxLength(2000);
+            interview.Property(x => x.Comments).HasMaxLength(2000);
+            interview.Property(x => x.HrNotes).HasMaxLength(2000);
+            interview.HasIndex(x => new { x.CompanyId, x.CaseId }).IsUnique();
+            interview.HasOne<OffboardingCase>().WithMany().HasForeignKey(x => new { x.CompanyId, x.CaseId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
         model.Entity<ClearanceTask>(task =>
         {

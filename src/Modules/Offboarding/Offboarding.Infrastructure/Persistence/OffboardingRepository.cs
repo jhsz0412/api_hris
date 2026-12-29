@@ -13,10 +13,18 @@ internal sealed class OffboardingRepository(OffboardingDbContext db) : IOffboard
         return records.OrderByDescending(x => x.EffectiveDate).ThenBy(x => x.Id).ToArrayAsync(ct);
     }
 
-    public Task<OffboardingCase?> FindAsync(Guid company, Guid id, bool track, CancellationToken ct) =>
-        (track ? db.Cases : db.Cases.AsNoTracking()).Include(x => x.Tasks).Include(x => x.History).AsSplitQuery()
-            .SingleOrDefaultAsync(x => x.CompanyId == company && x.Id == id, ct);
+    public async Task<OffboardingCase?> FindAsync(Guid company, Guid id, bool track, CancellationToken ct)
+    {
+        var item = await (track ? db.Cases : db.Cases.AsNoTracking()).Include(x => x.Tasks).Include(x => x.History)
+            .AsSplitQuery().SingleOrDefaultAsync(x => x.CompanyId == company && x.Id == id, ct);
+        if (item is null) return null;
+        var interview = await (track ? db.ExitInterviews : db.ExitInterviews.AsNoTracking())
+            .SingleOrDefaultAsync(x => x.CompanyId == company && x.CaseId == id, ct);
+        if (interview is not null) item.AttachExitInterview(interview);
+        return item;
+    }
 
     public void Add(OffboardingCase item) => db.Cases.Add(item);
+    public void AddInterview(ExitInterview item) => db.ExitInterviews.Add(item);
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 }

@@ -14,6 +14,7 @@ public interface IOffboardingRepository
     Task<OffboardingCase[]> ListAsync(Guid company, Guid? employee, bool tasks, CancellationToken ct);
     Task<OffboardingCase?> FindAsync(Guid company, Guid id, bool track, CancellationToken ct);
     void Add(OffboardingCase item);
+    void AddInterview(ExitInterview item);
     Task SaveAsync(CancellationToken ct);
 }
 
@@ -28,11 +29,29 @@ public sealed record ClearanceView(Guid Id, int Order, string Name, string? Inst
     DateOnly DueDate, bool Mandatory, string Verification, string Category, string Status, bool RequiresSource,
     bool SourceReady, bool Overdue, Guid? ResolvedByUserId, DateTime? ResolvedAtUtc, string? Remarks);
 public sealed record ClearanceHistoryView(Guid? TaskId, string Action, Guid ActorUserId, DateTime AtUtc, string? Remarks);
+public sealed record ExitInterviewView(Guid Id, DateOnly? InterviewDate, string? Interviewer, string? Reason,
+    string? WhatWentWell, string? WhatCouldImprove, string? Suggestions, int? OverallRating, int? ManagementRating,
+    int? WorkEnvironmentRating, string? Comments, string? HrNotes, bool HasHrNotes, string Status,
+    Guid? SubmittedByUserId, DateTime? SubmittedAtUtc, Guid? ReviewedByUserId, DateTime? ReviewedAtUtc,
+    Guid? ClosedByUserId, DateTime? ClosedAtUtc, byte[] RowVersion)
+{
+    public static ExitInterviewView From(ExitInterview item, bool confidential, bool employee) => new(
+        item.Id, item.InterviewDate, item.Interviewer, item.Reason, item.WhatWentWell, item.WhatCouldImprove,
+        item.Suggestions, item.OverallRating, item.ManagementRating, item.WorkEnvironmentRating, item.Comments,
+        confidential && !employee ? item.HrNotes : null,
+        !employee && !string.IsNullOrWhiteSpace(item.HrNotes), item.Status.ToString(),
+        item.SubmittedBy, item.SubmittedAtUtc, item.ReviewedBy, item.ReviewedAtUtc, item.ClosedBy, item.ClosedAtUtc,
+        item.RowVersion);
+}
 public sealed record OffboardingView(Guid Id, Guid EmployeeId, string? EmployeeName, Guid ReasonId, Guid? DepartmentId, string? Coordinator,
     DateOnly LastWorkingDay, DateOnly EffectiveDate, DateOnly TargetDate, string Source, Guid? SourceId,
     string Status, string TemplateName, int TemplateRevision, bool OpenOnboarding, byte[] RowVersion, ClearanceView[] Tasks,
-    ClearanceHistoryView[] History, int TotalTasks, int CompletedTasks, int WaivedTasks, int OverdueTasks);
+    ClearanceHistoryView[] History, int TotalTasks, int CompletedTasks, int WaivedTasks, int OverdueTasks,
+    ExitInterviewView? ExitInterview);
 public sealed record TaskAction(string Action, string? Remarks, Guid? AssignedEmployeeId, Guid? ResponsibleDepartmentId, byte[] RowVersion);
+public sealed record ExitInterviewInput(string? Action, DateOnly? InterviewDate, string? Interviewer, string? Reason,
+    string? WhatWentWell, string? WhatCouldImprove, string? Suggestions, int? OverallRating, int? ManagementRating,
+    int? WorkEnvironmentRating, string? Comments, string? HrNotes, byte[]? RowVersion);
 
 public sealed record ClearanceReadiness(bool ContractClosed, bool AccountInactive, bool LeaveReviewed,
     bool ScheduleReviewed, IReadOnlySet<Guid> Documents)
@@ -68,8 +87,10 @@ public sealed partial class OffboardingCaseService(IOffboardingRepository cases,
         var departments = (await templateDirectory.DepartmentsAsync(company, ct)).ToDictionary(x => x.Id, x => x.Name);
         var items = await cases.ListAsync(company, employee, true, ct);
         var views = new List<OffboardingView>(items.Length);
+        var confidential = access.Has(OffboardingPermissions.Confidential, false);
         foreach (var item in items)
-            views.Add(View(item, roster, false, false, today, await readiness.CheckAsync(item, ct), departments));
+            views.Add(View(item, roster, false, false, today, await readiness.CheckAsync(item, ct), departments,
+                confidential, false));
         return views.ToArray();
     }
 
@@ -221,24 +242,26 @@ public sealed partial class OffboardingCaseService(IOffboardingRepository cases,
     private static bool UniqueTop(OffboardingTemplate[] matches) =>
         matches.Length > 0 && (matches.Length == 1 || Priority(matches[0]) > Priority(matches[1]));
 
-    private async Task<OffboardingView> DetailViewAsync(OffboardingCase item, CancellationToken ct) =>
-        await DetailViewAsync(item, (await directory.EmployeesAsync(item.CompanyId, ct)).ToDictionary(x => x.Id), ct);
+    private async Task<OffboardingView> DetailViewAsync(OffboardingCase item, CancellationToken ct, bool self = false) =>
+        await DetailViewAsync(item, (await directory.EmployeesAsync(item.CompanyId, ct)).ToDictionary(x => x.Id), ct, self);
 
     private async Task<OffboardingView> DetailViewAsync(OffboardingCase item,
-        IReadOnlyDictionary<Guid, OffboardingEmployment> roster, CancellationToken ct)
+        IReadOnlyDictionary<Guid, OffboardingEmployment> roster, CancellationToken ct, bool self = false)
     {
         var today = await directory.TodayAsync(item.CompanyId, ct);
         var departments = (await templateDirectory.DepartmentsAsync(item.CompanyId, ct)).ToDictionary(x => x.Id, x => x.Name);
         var source = await readiness.CheckAsync(item, ct);
-        var openOnboarding = await sources.HasOpenOnboardingAsync(item.CompanyId, item.EmployeeId, ct);
-        return View(item, roster, true, openOnboarding, today, source, departments);
+        var openOnboarding = !self && await sources.HasOpenOnboardingAsync(item.CompanyId, item.EmployeeId, ct);
+        var confidential = !self && access.Has(OffboardingPermissions.Confidential, false);
+        return View(item, roster, true, openOnboarding, today, source, departments, confidential, self);
     }
 
     private static OffboardingView View(OffboardingCase item, IReadOnlyDictionary<Guid, OffboardingEmployment> roster,
         bool detail, bool openOnboarding, DateOnly today, ClearanceReadiness source,
-        IReadOnlyDictionary<Guid, string> departments)
+        IReadOnlyDictionary<Guid, string> departments, bool confidential, bool self)
     {
-        var rows = item.Tasks.OrderBy(x => x.Order).Select(x =>
+        var visibleTasks = self ? item.Tasks.Where(x => x.AssigneeId == item.EmployeeId) : item.Tasks;
+        var rows = visibleTasks.OrderBy(x => x.Order).Select(x =>
         {
             var sourceReady = item.Status == OffboardingCaseState.Open && x.Status != ClearanceTaskStatus.Waived &&
                 x.RequiresSource && source.Meets(x);
@@ -256,14 +279,20 @@ public sealed partial class OffboardingCaseService(IOffboardingRepository cases,
             row.Task.DueDate, row.Task.Mandatory, row.Task.Verification.ToString(), row.Task.Category.ToString(),
             row.Status.ToString(), row.Task.RequiresSource, row.SourceReady, row.Overdue, row.Task.ResolvedByUserId,
             row.Task.ResolvedAtUtc, row.Task.Remarks)).ToArray();
+        var visibleIds = visibleTasks.Select(x => x.Id).ToHashSet();
+        var history = detail ? item.History
+            .Where(x => !self || x.TaskId is Guid taskId && visibleIds.Contains(taskId))
+            .OrderByDescending(x => x.AtUtc).ThenBy(x => x.Id)
+            .Select(x => new ClearanceHistoryView(x.TaskId, x.Action, x.ActorUserId, x.AtUtc, x.Remarks)).ToArray() : [];
+        var interview = detail && item.ExitInterview is not null
+            ? ExitInterviewView.From(item.ExitInterview, confidential, self) : null;
         return new(item.Id, item.EmployeeId, roster.GetValueOrDefault(item.EmployeeId)?.Name, item.ReasonId,
             roster.GetValueOrDefault(item.EmployeeId)?.DepartmentId, roster.GetValueOrDefault(item.CoordinatorId)?.Name,
             item.LastWorkingDay, item.EffectiveDate, item.TargetDate, item.Source.ToString(), detail ? item.SourceId : null,
             item.Status.ToString(), item.TemplateName, item.TemplateRevision, openOnboarding, item.RowVersion,
             detail ? tasks : [],
-            detail ? item.History.OrderByDescending(x => x.AtUtc).ThenBy(x => x.Id)
-                .Select(x => new ClearanceHistoryView(x.TaskId, x.Action, x.ActorUserId, x.AtUtc, x.Remarks)).ToArray() : [],
+            history,
             tasks.Length, rows.Count(x => x.Status == ClearanceTaskStatus.Completed),
-            rows.Count(x => x.Status == ClearanceTaskStatus.Waived), rows.Count(x => x.Overdue));
+            rows.Count(x => x.Status == ClearanceTaskStatus.Waived), rows.Count(x => x.Overdue), interview);
     }
 }

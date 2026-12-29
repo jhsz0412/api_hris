@@ -28,6 +28,10 @@ public sealed class EmployeeOffboardingController(OffboardingCaseService service
     public Task<OffboardingView> ChangeTask(Guid id, Guid taskId, TaskAction input, CancellationToken ct) =>
         service.ChangeTaskAsync(id, taskId, input, ct);
 
+    [HttpPost("{id:guid}/exit-interview"), Authorize(Policy = Manage)]
+    public Task<OffboardingView> SaveExitInterview(Guid id, ExitInterviewInput input, CancellationToken ct) =>
+        service.SaveExitInterviewAsync(id, input, ct);
+
     [HttpPost, Authorize(Policy = Manage)]
     public Task<OffboardingView> Create(StartOffboarding input, CancellationToken ct) => service.InitializeAsync(input, ct);
 }

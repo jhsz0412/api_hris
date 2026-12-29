@@ -64,6 +64,7 @@ public sealed class OffboardingCase
     public byte[] RowVersion { get; private set; } = [];
     public List<ClearanceTask> Tasks { get; private set; } = [];
     public List<ClearanceHistory> History { get; private set; } = [];
+    public ExitInterview? ExitInterview { get; private set; }
 
     public void CheckVersion(byte[]? version)
     {
@@ -85,6 +86,22 @@ public sealed class OffboardingCase
         ChangeSequence++;
         History.Add(new(Guid.NewGuid(), CompanyId, Id, task.Id,
             OffboardingTemplate.Required(action, 40), user, now, OffboardingTemplate.Optional(remarks, 2000)));
+    }
+
+    public ExitInterview NewExitInterview()
+    {
+        if (Status == OffboardingCaseState.Cancelled)
+            throw new InvalidOperationException("A cancelled offboarding case cannot record an exit interview.");
+        if (ExitInterview is not null)
+            throw new InvalidOperationException("This offboarding case already has an exit interview.");
+        return new ExitInterview(CompanyId, Id);
+    }
+
+    public void AttachExitInterview(ExitInterview item)
+    {
+        if (item.CompanyId != CompanyId || item.CaseId != Id)
+            throw new ArgumentException("Exit interview does not belong to this case.");
+        ExitInterview = item;
     }
 }
 
