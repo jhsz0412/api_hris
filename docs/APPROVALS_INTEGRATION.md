@@ -25,3 +25,7 @@ In the consumer's transaction, verify company, application type, source ID, appl
 Approval completion and source application have separate statuses. A terminal approval is `AwaitingConsumer` until the handler acknowledges a committed source update, and `Applied` afterward. `NotRecorded` covers older terminal records with no outbox row. A missing handler leaves the message pending. Approvals never executes payroll or changes employment records.
 
 The test-only consumer verifies receipt recovery, all three outcomes, a lost acknowledgment and idempotent redelivery. Leave uses the same contract and was exercised against the real Approvals module on disposable SQL Server.
+
+## Registry verification
+
+Recruitment registers `MANPOWER_REQUEST`, `FINAL_CANDIDATE_SELECTION`, and `RECRUITMENT_JOB_OFFER` as available consumers. Workflow options report the effective consumer registrations. The SQL Server migration test compares all seeded application type IDs, codes, names, and owning modules with the domain registry and checks the persisted enabled and availability defaults.

@@ -57,3 +57,5 @@ Document task definitions reference existing active required Employee Files type
 DatabaseSetup ran twice against a newly created LocalDB database. SQL Server reported four Onboarding migration history rows and exactly one starter template. EF reported no pending model changes and generated idempotent migration SQL. Production databases were untouched.
 
 The full backend solution built. Tests returned 235 passes and eight failures that reproduced at the pre-Onboarding baseline `df357a5`. Six Leave API tests use an expired fixture clock, one Approvals API test expects an older application-type registry, and one Approvals SQL test expects an older seed count. The 13 targeted Onboarding, Recruitment, and Navigation backend tests passed. The frontend build, lint, and all 159 tests passed.
+
+The subsequent Leave and Approvals maintenance resolved the eight baseline failures. The full backend rerun passed all 243 tests. See [Leave test clocks](LEAVE_MANAGEMENT.md#api-test-clocks) and [Approvals registry verification](APPROVALS_INTEGRATION.md#registry-verification).

@@ -53,6 +53,8 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
             services.AddDbContext<ApprovalsDbContext>(o => o.UseInMemoryDatabase(database + "-approvals"));
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(new FixedClock());
+            // Keep session issuance on the same clock as JWT issuance and validation.
+            services.Replace(ServiceDescriptor.Scoped(sp => ActivatorUtilities.CreateInstance<AccountService>(sp, TimeProvider.System)));
         });
     }
 

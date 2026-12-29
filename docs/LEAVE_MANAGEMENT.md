@@ -152,3 +152,7 @@ dotnet ef migrations script --idempotent -c LeaveDbContext -p src\Modules\Leave\
 ```
 
 After setup, sign in again for synchronized permissions. Configure holidays and either publish staff schedules or use the legacy workweek for employments that have not reached their scheduling effective date. Create a leave type and period, grant an opening balance where needed, and activate a `LEAVE` approval workflow. Applicants and delegated authors with access can see their application reasons and files. Company-wide access to sensitive details is controlled by `leave.administration.sensitive`. Payroll, carryover, accrual, and partial or retroactive cancellation remain deferred.
+
+### API test clocks
+
+The Leave API fixture fixes the business clock for Leave, Scheduling, and Approvals calendar scenarios. Identity account sessions use the system clock in that fixture so session expiry stays aligned with real JWT issuance and validation. This lets the same calendar scenarios run on later dates with normal authenticated, company-scoped requests.

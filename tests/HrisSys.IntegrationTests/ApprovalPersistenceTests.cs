@@ -68,8 +68,9 @@ public sealed class ApprovalPersistenceTests
             }
             await db.Database.MigrateAsync();
             var types = await db.ApplicationTypes.ToListAsync();
-            Assert.Equal(10, types.Count);
-            Assert.Contains(types, item => item.Code == "FINAL_CANDIDATE_SELECTION");
+            Assert.Equal(ApprovalApplicationType.Registered.OrderBy(item => item.Id)
+                    .Select(item => (item.Id, item.Code, item.Name, item.OwningModule)),
+                types.OrderBy(item => item.Id).Select(item => (item.Id, item.Code, item.Name, item.OwningModule)));
             Assert.All(types, type =>
             {
                 Assert.True(type.IsEnabled);
