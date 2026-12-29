@@ -71,6 +71,7 @@ if (organizationEnabled)
     services.AddOnboarding(config);
     services.AddScoped<IOnboardingAccess, OnboardingAccess>();
     services.AddScoped<IOnboardingDirectory, OnboardingDirectory>();
+    services.AddScoped<IOnboardingSources, OnboardingSources>();
     services.AddScoped<IRecruitmentAccess, RecruitmentAccess>();
     services.AddScoped<IManpowerDirectory, ManpowerDirectory>();
     services.AddScoped<RecruitmentPrivateFileStorage>();

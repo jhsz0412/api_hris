@@ -10,11 +10,32 @@ public sealed class OnboardingDbContext(DbContextOptions<OnboardingDbContext> op
     : AuditedDbContext(options, http)
 {
     public DbSet<OnboardingTemplate> Templates => Set<OnboardingTemplate>();
+    public DbSet<OnboardingRecord> Records => Set<OnboardingRecord>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.HasDefaultSchema("onboarding");
         model.Entity<AuditEntry>().HasIndex(x => new { x.CompanyId, x.OccurredAtUtc });
+        model.Entity<OnboardingRecord>(record =>
+        {
+            record.Property(x => x.RowVersion).IsRowVersion();
+            record.Property(x => x.TemplateName).HasMaxLength(150);
+            record.HasAlternateKey(x => new { x.CompanyId, x.Id });
+            record.HasIndex(x => new { x.CompanyId, x.EmployeeId }).IsUnique().HasFilter("[Status] IN (1, 2)");
+            record.HasIndex(x => new { x.CompanyId, x.OfferId }).IsUnique().HasFilter("[OfferId] IS NOT NULL");
+            record.HasIndex(x => new { x.CompanyId, x.EmployeeId, x.StartDate }).IsUnique().HasFilter("[OfferId] IS NULL");
+            record.HasMany(x => x.Tasks).WithOne().HasForeignKey(x => new { x.CompanyId, x.RecordId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            record.ToTable("Records", table =>
+                table.HasCheckConstraint("CK_OnboardingRecords_DateRange", "[TargetDate] >= [StartDate]"));
+        });
+        model.Entity<OnboardingTask>(task =>
+        {
+            task.ToTable("Tasks");
+            task.Property(x => x.Name).HasMaxLength(150);
+            task.Property(x => x.Instructions).HasMaxLength(2000);
+            task.HasIndex(x => new { x.CompanyId, x.RecordId, x.Order }).IsUnique();
+        });
         model.Entity<OnboardingTemplate>(template =>
         {
             template.Property(x => x.Name).HasMaxLength(150);

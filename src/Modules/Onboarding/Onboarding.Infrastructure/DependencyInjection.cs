@@ -14,6 +14,8 @@ public static class DependencyInjection
             sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "onboarding")));
         services.AddScoped<ITemplateRepository, TemplateRepository>();
         services.AddScoped<TemplateService>();
+        services.AddScoped<IOnboardingRepository, OnboardingRepository>();
+        services.AddScoped<EmployeeOnboardingService>();
         return services;
     }
 }

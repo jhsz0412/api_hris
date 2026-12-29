@@ -20,7 +20,9 @@ public sealed class OnboardingTemplateTests
         {
             ["ConnectionStrings:HrisSys"] = connection
         }).Build();
+        var source = new Sources();
         await using var provider = new ServiceCollection().AddOnboarding(config)
+            .AddSingleton<IOnboardingSources>(source)
             .AddSingleton<IOnboardingAccess>(new Access(company)).AddSingleton<IOnboardingDirectory, Directory>().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<OnboardingDbContext>();
@@ -41,6 +43,24 @@ public sealed class OnboardingTemplateTests
             await Assert.ThrowsAsync<KeyNotFoundException>(() => service.SaveAsync(foreign.Id, input, default));
             await seeder.SeedAsync([company, other]);
             Assert.Equal("Company checklist", Assert.Single(await service.ListAsync(default)).Name);
+            var onboarding = scope.ServiceProvider.GetRequiredService<EmployeeOnboardingService>();
+            Assert.Single((await onboarding.OptionsAsync(default)).Hires);
+            await Assert.ThrowsAsync<ArgumentException>(() => onboarding.InitializeAsync(
+                new(source.Hire.EmployeeId, null, null, source.Direct.Id, source.Direct.StartDate), default));
+            var record = await onboarding.InitializeAsync(
+                new(source.Hire.EmployeeId, source.Hire.OfferId, null, source.Direct.Id, source.Direct.StartDate), default);
+            Assert.Equal(updated.Revision, record.TemplateRevision);
+            Assert.Equal(updated.Tasks[0].Name, record.Tasks[0].Name);
+            Assert.Equal(record.StartDate.AddDays(updated.Tasks[0].DueOffset), record.Tasks[0].DueDate);
+            Assert.Equal("NotStarted", record.Status);
+            Assert.Empty((await onboarding.OptionsAsync(default)).Hires);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => onboarding.InitializeAsync(
+                new(source.Hire.EmployeeId, source.Hire.OfferId, null, source.Direct.Id, source.Direct.StartDate), default));
+            var direct = await onboarding.InitializeAsync(
+                new(source.Direct.Id, null, null, source.Direct.Id, source.Direct.StartDate), default);
+            Assert.Null(direct.OfferId);
+            await service.SaveAsync(original.Id, input with { Name = "Edited after assignment", RowVersion = updated.RowVersion }, default);
+            Assert.Equal("Company checklist", (await onboarding.DetailAsync(record.Id, default)).TemplateName);
             Assert.Equal(2, await db.Templates.CountAsync());
             Assert.True(await db.AuditLogs.AnyAsync(x => x.CompanyId == company && x.Action == "Modified"));
             await Assert.ThrowsAsync<ArgumentException>(() => service.SaveAsync(null,
@@ -50,6 +70,17 @@ public sealed class OnboardingTemplateTests
         {
             await db.Database.EnsureDeletedAsync();
         }
+    }
+
+    private sealed class Sources : IOnboardingSources
+    {
+        public OnboardingEmployment Direct { get; } = new(Guid.NewGuid(), "Direct hire", Guid.NewGuid(), Guid.NewGuid(),
+            null, new DateOnly(2026, 12, 1), true);
+        public HiringSource Hire { get; } = new(Guid.NewGuid(), Guid.NewGuid(), "OFR-01");
+        public Task<OnboardingEmployment[]> EmployeesAsync(Guid companyId, CancellationToken ct) =>
+            Task.FromResult<OnboardingEmployment[]>([Direct, Direct with { Id = Hire.EmployeeId, Name = "Recruitment hire" }]);
+        public Task<HiringSource[]> HiresAsync(Guid companyId, CancellationToken ct) => Task.FromResult<HiringSource[]>([Hire]);
+        public Task<DateOnly> TodayAsync(Guid companyId, CancellationToken ct) => Task.FromResult(Direct.StartDate);
     }
 
     private sealed class Access(Guid company) : IOnboardingAccess

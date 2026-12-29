@@ -152,7 +152,14 @@ public sealed class RecruitmentSettingsSqlServerTests
                 new string('d', 64), now);
             db.CandidateFiles.AddRange(sourceFile, mergedSourceFile);
             db.Candidates.Add(mergedCandidate);
+            db.JobOfferHistories.Add(new JobOfferHistory(Guid.NewGuid(), companyA, offer.Id, offer.Version,
+                "Hiring completed", offer.Status, offer.ProposedStartDate, offer.Compensation, offer.Currency,
+                offer.ValidThrough, null, offerActor, now));
             await db.SaveChangesAsync();
+            var hiringSource = setup.ServiceProvider.GetRequiredService<ICompletedHireReader>();
+            Assert.Equal(new CompletedHire(offer.Id, linkedEmployee, offer.Number),
+                Assert.Single(await hiringSource.ListAsync(companyA, default)));
+            Assert.Empty(await hiringSource.ListAsync(companyB, default));
             Assert.Equal(JobOfferStatus.Accepted, offer.Status);
             Assert.Equal(ApplicationOutcome.Hired, selectionApplication.Outcome);
             Assert.Equal(linkedEmployee, hiredCandidate.EmployeeId);

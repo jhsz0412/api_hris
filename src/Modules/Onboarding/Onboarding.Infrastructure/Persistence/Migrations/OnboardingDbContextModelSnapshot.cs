@@ -60,6 +60,120 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                     b.ToTable("AuditLogs", "onboarding");
                 });
 
+            modelBuilder.Entity("Onboarding.Domain.OnboardingRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CoordinatorId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("OfferId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<DateOnly>("StartDate")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("TargetDate")
+                        .HasColumnType("date");
+
+                    b.Property<Guid>("TemplateId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("TemplateName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("TemplateRevision")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "EmployeeId")
+                        .IsUnique()
+                        .HasFilter("[Status] IN (1, 2)");
+
+                    b.HasIndex("CompanyId", "OfferId")
+                        .IsUnique()
+                        .HasFilter("[OfferId] IS NOT NULL");
+
+                    b.HasIndex("CompanyId", "EmployeeId", "StartDate")
+                        .IsUnique()
+                        .HasFilter("[OfferId] IS NULL");
+
+                    b.ToTable("Records", "onboarding", t =>
+                        {
+                            t.HasCheckConstraint("CK_OnboardingRecords_DateRange", "[TargetDate] >= [StartDate]");
+                        });
+                });
+
+            modelBuilder.Entity("Onboarding.Domain.OnboardingTask", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("AssignedEmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("DocumentTypeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("DueDate")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Instructions")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<bool>("Mandatory")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
+                    b.Property<int>("Order")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Responsibility")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Verification")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "RecordId", "Order")
+                        .IsUnique();
+
+                    b.ToTable("Tasks", "onboarding");
+                });
+
             modelBuilder.Entity("Onboarding.Domain.OnboardingTemplate", b =>
                 {
                     b.Property<Guid>("Id")
@@ -116,6 +230,21 @@ namespace Onboarding.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("CK_OnboardingTemplates_Checklist", "ISJSON([ChecklistJson]) = 1");
                         });
+                });
+
+            modelBuilder.Entity("Onboarding.Domain.OnboardingTask", b =>
+                {
+                    b.HasOne("Onboarding.Domain.OnboardingRecord", null)
+                        .WithMany("Tasks")
+                        .HasForeignKey("CompanyId", "RecordId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Onboarding.Domain.OnboardingRecord", b =>
+                {
+                    b.Navigation("Tasks");
                 });
 #pragma warning restore 612, 618
         }

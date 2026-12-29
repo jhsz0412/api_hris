@@ -4,6 +4,8 @@ namespace Onboarding.Application;
 
 public static class OnboardingPermissions
 {
+    public const string Read = "onboarding.employees.read";
+    public const string Manage = "onboarding.employees.manage";
     public const string TemplatesRead = "onboarding.templates.read";
     public const string TemplatesManage = "onboarding.templates.manage";
 }

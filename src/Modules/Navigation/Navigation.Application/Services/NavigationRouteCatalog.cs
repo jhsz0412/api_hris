@@ -40,6 +40,7 @@ public static class NavigationRouteCatalog
         "/personnel/movement-types",
         "/employee-relations/reference-data",
         "/onboarding/templates",
+        "/onboarding/employees",
         "/recruitment/pipeline",
         "/recruitment/interviews",
         "/recruitment/my-interviews",

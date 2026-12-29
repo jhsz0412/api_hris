@@ -220,6 +220,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Configure reusable onboarding checklists.", workspace.Id, onboardingGroup.Id,
             "Settings", "/onboarding/templates", null, MenuType.InternalLink, 30, true, true, true, false, false,
             ["onboarding.templates.read"]);
+        EnsureItem(new Guid("9f1a0a10-0312-4a01-8a01-000000000312"), "onboarding.employees", "Employee Onboarding",
+            "Initialize and track company onboarding.", workspace.Id, onboardingGroup.Id,
+            "Users", "/onboarding/employees", null, MenuType.InternalLink, 20, true, true, true, false, false,
+            ["onboarding.employees.read"]);
         var recruitmentGroup = EnsureItem(RecruitmentGroupId, "recruitment", "Recruitment Management",
             "Company recruitment operations and settings.", workspace.Id, null,
             "Users", null, null, MenuType.Group, 27, true, true, false, false, false, []);

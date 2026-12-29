@@ -57,6 +57,7 @@ public static class DependencyInjection
         services.AddScoped<IApprovalOutcomeHandler, JobOfferApprovalOutcomeHandler>();
         services.AddSingleton<IApprovalConsumerRegistration, JobOfferApprovalRegistration>();
         services.AddHostedService<JobOfferRecoveryWorker>();
+        services.AddScoped<ICompletedHireReader, CompletedHireReader>();
         return services;
     }
 }
