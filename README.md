@@ -423,3 +423,7 @@ My Onboarding displays your own assignments and company-local deadline indicator
 Overview tracks onboarding progress and deadlines. Finalization validates mandatory tasks and records completion in Onboarding.
 
 Onboarding rollout and full verification results are recorded in the [Onboarding Management guide](docs/ONBOARDING_MANAGEMENT.md).
+
+## Offboarding Management
+
+See [Offboarding Management](docs/OFFBOARDING_MANAGEMENT.md) for module ownership and delivery progress.
