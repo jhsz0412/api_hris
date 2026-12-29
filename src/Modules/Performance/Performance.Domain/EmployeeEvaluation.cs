@@ -33,6 +33,7 @@ public sealed class EmployeeEvaluation
     public EmployeeEvaluationStatus Status { get; private set; } = EmployeeEvaluationStatus.Assigned;
     public int GoalRevision { get; private set; }
     public int AssessmentRevision { get; private set; }
+    public int ReviewerRevision { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
     public void Reassign(Guid reviewerId, string reviewerName)
@@ -43,6 +44,7 @@ public sealed class EmployeeEvaluation
             throw new ArgumentException("Select a different eligible reviewer.");
         ReviewerEmployeeId = reviewerId;
         ReviewerName = reviewerName;
+        ReviewerRevision++;
     }
 
     public void Cancel()
@@ -77,6 +79,27 @@ public sealed class EmployeeEvaluation
         if (Status != EmployeeEvaluationStatus.SupervisorReview)
             throw new InvalidOperationException("The self-assessment can no longer be returned.");
         Status = EmployeeEvaluationStatus.Assigned;
+        AssessmentRevision++;
+    }
+
+    public void ChangeSupervisorReview(bool selfAssessmentRequired)
+    {
+        if (Status != EmployeeEvaluationStatus.SupervisorReview && !(Status == EmployeeEvaluationStatus.Assigned && !selfAssessmentRequired))
+            throw new InvalidOperationException("The evaluation is not open for supervisor review.");
+        AssessmentRevision++;
+    }
+
+    public void SubmitSupervisorReview(bool selfAssessmentRequired)
+    {
+        ChangeSupervisorReview(selfAssessmentRequired);
+        Status = EmployeeEvaluationStatus.FinalReview;
+    }
+
+    public void ReturnSupervisorReview()
+    {
+        if (Status != EmployeeEvaluationStatus.FinalReview)
+            throw new InvalidOperationException("The supervisor review cannot be returned in this state.");
+        Status = EmployeeEvaluationStatus.SupervisorReview;
         AssessmentRevision++;
     }
 }

@@ -26,7 +26,8 @@ Keep final review, approval, release, and acknowledgment as distinct transitions
 | 1 | Backend `8be2147`, frontend `365c23d`. Added template, type, and scale configuration and the additive Performance schema. Eight integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
 | 2 | Backend `9a71a9a`, frontend `ca45593`. Added periods, employment assignments, reviewer selection, audit history, and workspaces. Nine integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
 | 3 | Backend `d007b04`, frontend `e6ea1ee`. Added goals, KPI measurement and evidence references, the Goals and KPIs tab, and employment-scoped goal actions in My Performance. Nine integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
-| 4 | Frontend `98ac9db`. Added employee self-assessment drafts, confidential reviewer access, versioned submission and return. Three targeted integration tests, five API tests, the EF model check, frontend build, lint, and 40 router tests passed. |
+| 4 | Backend `4ebb4d6`, frontend `98ac9db`. Added employee self-assessment drafts, confidential reviewer access, versioned submission and return. Three targeted integration tests, five API tests, the EF model check, frontend build, lint, and 40 router tests passed. |
+| 5 | Frontend `489d585`. Added the supervisor queue, independent ratings, deterministic scoring, and audited return and resubmission. Four targeted integration tests, five API tests, the EF model check, frontend build, lint, and 40 router tests passed. |
 
 ## Templates and rating scales
 
@@ -57,3 +58,11 @@ The Goals and KPIs workspace is available in Employee Evaluations and in My Perf
 The employee's self-assessment has an editable draft or returned version and append-only submissions. Submitting validates the company business deadline, accomplishments, required remarks, criterion identities, and ratings against the frozen scale. Templates that require self-assessment require each criterion to be rated. The submission freezes responses, authorized document version references, and reported goal progress and moves the evaluation to supervisor review.
 
 The assigned reviewer and authorized HR can see submitted versions and return the current submission with a reason. Returned assessments retain the prior submission and can be corrected and resubmitted within the configured deadline. Reviewers do not receive the employee's saved draft. Employee endpoints only return their own self-assessment and its version history. `AddPerformanceSelfAssessments` adds the assessment records, version history, and evaluation concurrency counter.
+
+## Supervisor reviews
+
+The assigned reviewer can use **My review queue** in Employee Evaluations. Submission requires the required self-assessment and verified outcomes for agreed KPI goals. For an optional self-assessment, the supervisor can submit after the employee submits or the self-assessment window ends. Organization resolves the current reviewer employment eligibility and shared-person check. The draft belongs to that reviewer assignment. Reassignment retains the former draft and starts a separate draft for the new reviewer.
+
+The backend calculates the supervisor rating from the immutable revision and stores the inputs, classification, criterion contributions, category contributions, and verified goal progress on submission. Assigned reviewers can explicitly exclude a criterion with a reason. Its weight redistributes within the same category. Missing ratings and entirely excluded categories prevent scoring. The submitted employee rating is calculated separately when its responses contain every rating. An authorized HR manager other than the employee and supervisor can return a supervisor submission with a reason. Resubmission appends a new snapshot.
+
+`AddPerformanceSupervisorReviews` adds reviewer-specific drafts, immutable submissions, and a reviewer assignment revision. Employee self-service has no supervisor draft or submitted-review endpoint.

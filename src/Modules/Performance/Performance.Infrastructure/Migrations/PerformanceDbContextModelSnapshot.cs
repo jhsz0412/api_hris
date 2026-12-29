@@ -93,6 +93,9 @@ namespace Performance.Infrastructure.Migrations
                         .HasMaxLength(250)
                         .HasColumnType("nvarchar(250)");
 
+                    b.Property<int>("ReviewerRevision")
+                        .HasColumnType("int");
+
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
                         .IsRequired()
@@ -635,6 +638,97 @@ namespace Performance.Infrastructure.Migrations
                     b.ToTable("SelfAssessmentSubmissions", "performance");
                 });
 
+            modelBuilder.Entity("Performance.Domain.SupervisorReview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContentJson")
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<Guid>("EvaluationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReturnReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<Guid>("ReviewerEmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ReviewerRevision")
+                        .HasColumnType("int");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<int>("SubmissionNumber")
+                        .HasColumnType("int");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "EvaluationId", "ReviewerRevision")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "PeriodId", "EvaluationId");
+
+                    b.ToTable("SupervisorReviews", "performance");
+                });
+
+            modelBuilder.Entity("Performance.Domain.SupervisorReviewSubmission", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ContentJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<string>("GoalProgressJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ReviewId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ScoreJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTime>("SubmittedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("SubmittedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "ReviewId", "Number")
+                        .IsUnique();
+
+                    b.ToTable("SupervisorReviewSubmissions", "performance");
+                });
+
             modelBuilder.Entity("Performance.Domain.EmployeeEvaluation", b =>
                 {
                     b.HasOne("Performance.Domain.EvaluationPeriod", null)
@@ -713,6 +807,26 @@ namespace Performance.Infrastructure.Migrations
                     b.HasOne("Performance.Domain.SelfAssessment", null)
                         .WithMany()
                         .HasForeignKey("CompanyId", "AssessmentId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Performance.Domain.SupervisorReview", b =>
+                {
+                    b.HasOne("Performance.Domain.EmployeeEvaluation", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "PeriodId", "EvaluationId")
+                        .HasPrincipalKey("CompanyId", "PeriodId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Performance.Domain.SupervisorReviewSubmission", b =>
+                {
+                    b.HasOne("Performance.Domain.SupervisorReview", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ReviewId")
                         .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();

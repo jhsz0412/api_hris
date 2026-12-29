@@ -436,6 +436,8 @@ Goals and KPIs use the frozen KPI criterion weight. Employees and assigned revie
 
 My Performance lets employees record, save, and submit self-assessments for their company employment. Reviewers and authorized HR see submitted versions and can return a submission for correction with a reason.
 
+Employee Evaluations includes an assigned supervisor queue, criterion comparison, KPI verification, and backend-calculated weighted rating previews. Supervisor submissions and correction cycles preserve the original inputs and scoring results.
+
 ## Offboarding Management
 
 See [Offboarding Management](docs/OFFBOARDING_MANAGEMENT.md) for module ownership and delivery progress.

@@ -30,6 +30,7 @@ public sealed class PerformancePeriodTests
         var periods = scope.ServiceProvider.GetRequiredService<PerformancePeriodService>();
         var goals = scope.ServiceProvider.GetRequiredService<PerformanceGoalService>();
         var selfAssessments = scope.ServiceProvider.GetRequiredService<SelfAssessmentService>();
+        var supervisor = scope.ServiceProvider.GetRequiredService<SupervisorReviewService>();
         var reviewer = Employment("Supervisor");
         var alternate = Employment("Alternate reviewer");
         var employee = Employment("Employee", reviewer.Snapshot.EmployeeId);
@@ -130,6 +131,28 @@ public sealed class PerformancePeriodTests
             var resubmitted = await selfAssessments.OwnAsync(id, default);
             Assert.Equal(new[] { 2, 1 }, resubmitted.History.Select(x => x.Number));
             Assert.Equal(content.Accomplishments, resubmitted.History[1].Content.Accomplishments);
+            var supervisorContent = new SupervisorReviewContent([new(0, 0, 3, false, null, "Verified delivery."),
+                new(1, 0, 5, false, null, "Delivered accurate work.")], "Consistent delivery.", "Consider a mentoring assignment.");
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => supervisor.SaveAsync(id, new(supervisorContent, null, true), default));
+            access.EmployeeId = alternate.Snapshot.EmployeeId;
+            Assert.Equal(3.8m, (await supervisor.PreviewAsync(id, supervisorContent, default)).Rating);
+            await supervisor.SaveAsync(id, new(supervisorContent, null, false), default);
+            var review = await supervisor.GetAsync(id, default);
+            Assert.Equal(3.4m, review.SelfScore?.Rating);
+            access.EmployeeId = null;
+            Assert.Null((await supervisor.GetAsync(id, default)).Draft);
+            access.EmployeeId = alternate.Snapshot.EmployeeId;
+            await supervisor.SaveAsync(id, new(supervisorContent, review.RowVersion, true), default);
+            access.EmployeeId = null;
+            var submission = await supervisor.GetAsync(id, default);
+            Assert.Equal(3.8m, Assert.Single(submission.History).Score.Rating);
+            await supervisor.ReturnAsync(id, new(submission.RowVersion!, "Clarify the KPI verification."), default);
+            access.EmployeeId = alternate.Snapshot.EmployeeId;
+            var correction = await supervisor.GetAsync(id, default);
+            await supervisor.SaveAsync(id, new(supervisorContent with { Feedback = "Verified corrections." }, correction.RowVersion, true), default);
+            var reviewHistory = await supervisor.GetAsync(id, default);
+            Assert.Equal(SupervisorReviewStatus.Resubmitted, reviewHistory.Status);
+            Assert.Equal("Consistent delivery.", reviewHistory.History[1].Content.Feedback);
             access.EmployeeId = reviewer.Snapshot.EmployeeId;
             access.CompanyWide = false;
             await Assert.ThrowsAsync<KeyNotFoundException>(() => goals.ListAsync(id, false, default));

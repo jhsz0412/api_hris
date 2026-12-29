@@ -19,6 +19,32 @@ public sealed class PerformanceTemplateTests
         new RatingDefinition(levels, [new(1, "Lowest"), new(3.5m, "High")]).Validate();
     }
 
+    [Fact]
+    public void ScoringRedistributesExcludedWeightsWithinTheirCategory()
+    {
+        var company = Guid.NewGuid();
+        var type = new EvaluationType(company, "SPECIAL", "Special");
+        var scale = new EvaluationRatingScale(company, "FIVE-POINT", "Rating",
+            new([new(1, "Low", null), new(3, "Meets", null), new(5, "High", null)],
+                [new(1, "Low"), new(3, "Meets"), new(4.5m, "High")]));
+        var definition = new EvaluationTemplateDefinition("Quality and delivery", null, type.Id, scale.Id, null, null, null, true, true,
+        [
+            new("Quality", 67.25m, [new("Accuracy", EvaluationCriterionKind.Competency, null, "Accurate", 70, false),
+                new("Documentation", EvaluationCriterionKind.Competency, null, "Complete", 30, false)]),
+            new("Delivery", 32.75m, [new("Delivery", EvaluationCriterionKind.Kpi, null, "Timely", 100, false)])
+        ]);
+        var revision = new EvaluationTemplate(company, "QUALITY", definition).Publish(type, scale, DateTimeOffset.UtcNow);
+        SupervisorCriterion[] input = [new(0, 0, 5, false, null, null), new(0, 1, null, true, "Record type excludes documentation", null),
+            new(1, 0, 3, false, null, null)];
+        var score = EvaluationScoring.Calculate(revision, input);
+        Assert.Equal(4.35m, score.Rating);
+        Assert.Equal("Meets", score.Classification);
+        Assert.Equal(67.25m, score.Criteria[0].EffectiveWeight);
+        Assert.Throws<ArgumentException>(() => EvaluationScoring.Calculate(revision, input[..2]));
+        Assert.Throws<ArgumentException>(() => EvaluationScoring.Calculate(revision, [input[0] with { Rating = 4 }, input[1], input[2]]));
+        Assert.Throws<ArgumentException>(() => EvaluationScoring.Calculate(revision, [input[0], input[1], input[2] with { Rating = null, NotApplicable = true, ExclusionReason = "No applicable metric" }]));
+    }
+
     [Fact, Trait("Category", "SqlServer")]
     public async Task PublicationFreezesCompanyReferencesAndSeedDoesNotOverwriteDrafts()
     {
