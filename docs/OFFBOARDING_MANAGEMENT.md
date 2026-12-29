@@ -24,3 +24,4 @@ Clearance, execution, and closure are separate. Only an authorized and due separ
 | --- | --- | --- |
 | 0 | Source ownership and scaffolds verified | Both Git histories, remote heads and owner application contracts inspected |
 | 1 | Offboarding Templates use existing separation reasons, company applicability, ordered tasks and non-overwriting starter seeding. | API and DatabaseSetup build, seven integration and five API tests, frontend build, lint and route test |
+| 2 | Separation Requests use centralized approval cycles and separate HR authority. Optional notice guidance is set per company and reason through Offboarding:Companies:<company-id>:NoticeDays:<reason-id>. | Ten targeted API tests, ten SQL and Navigation integration tests, frontend build, lint and route test |

@@ -9,12 +9,36 @@ namespace Offboarding.Infrastructure.Persistence;
 public sealed class OffboardingDbContext(DbContextOptions<OffboardingDbContext> options, IHttpContextAccessor? http = null)
     : AuditedDbContext(options, http)
 {
+    public DbSet<SeparationRequest> SeparationRequests => Set<SeparationRequest>();
     public DbSet<OffboardingTemplate> Templates => Set<OffboardingTemplate>();
 
     protected override void OnModelCreating(ModelBuilder model)
     {
         model.HasDefaultSchema("offboarding");
         model.Entity<AuditEntry>().HasIndex(x => new { x.CompanyId, x.OccurredAtUtc });
+        model.Entity<SeparationRequest>(request =>
+        {
+            request.Property(x => x.RowVersion).IsRowVersion();
+            request.Property(x => x.Reason).HasMaxLength(2000);
+            request.Property(x => x.ConfidentialRemarks).HasMaxLength(2000);
+            request.Property(x => x.ClosureReason).HasMaxLength(2000);
+            request.HasAlternateKey(x => new { x.CompanyId, x.Id });
+            request.HasIndex(x => new { x.CompanyId, x.EmployeeId }).IsUnique()
+                .HasFilter("[Current] = 1");
+            request.HasIndex(x => x.NextAttemptUtc);
+            request.HasMany(x => x.History).WithOne().HasForeignKey(x => new { x.CompanyId, x.RequestId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            request.Ignore(x => x.Pending);
+            request.Ignore(x => x.CanEdit);
+            request.Ignore(x => x.DulyAuthorized);
+            request.ToTable("SeparationRequests", table => table.HasCheckConstraint("CK_SeparationDates", "[EffectiveDate] >= [LastWorkingDay]"));
+        });
+        model.Entity<SeparationEvent>(history =>
+        {
+            history.Property(x => x.Id).ValueGeneratedNever();
+            history.Property(x => x.Action).HasMaxLength(80);
+            history.Property(x => x.Remarks).HasMaxLength(2000);
+        });
         model.Entity<OffboardingTemplate>(template =>
         {
             template.Property(x => x.Name).HasMaxLength(150);

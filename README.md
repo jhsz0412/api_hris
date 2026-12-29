@@ -429,3 +429,5 @@ Onboarding rollout and full verification results are recorded in the [Onboarding
 See [Offboarding Management](docs/OFFBOARDING_MANAGEMENT.md) for module ownership and delivery progress.
 
 Offboarding Templates use existing separation reasons, company applicability, ordered tasks and non-overwriting starter seeding.
+
+Separation Requests use centralized approval cycles and separate HR authority. Optional notice guidance is set per company and reason through Offboarding:Companies:<company-id>:NoticeDays:<reason-id>.

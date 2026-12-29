@@ -8,6 +8,9 @@ public static class OffboardingPermissions
     public const string Manage = "offboarding.employees.manage";
     public const string Act = "offboarding.tasks.act";
     public const string Own = "offboarding.self.own";
+    public const string RequestsRead = "offboarding.requests.read";
+    public const string RequestsManage = "offboarding.requests.manage";
+    public const string Confidential = "offboarding.confidential";
     public const string TemplatesRead = "offboarding.templates.read";
     public const string TemplatesManage = "offboarding.templates.manage";
 }

@@ -75,6 +75,8 @@ if (organizationEnabled)
     services.AddOffboarding(config);
     services.AddScoped<IOffboardingAccess, OffboardingAccess>();
     services.AddScoped<IOffboardingDirectory, OffboardingDirectory>();
+    services.AddScoped<ISeparationDirectory, SeparationDirectory>();
+    services.AddScoped<IOffboardingRecoveryCompany, OffboardingRecoveryCompany>();
     services.AddScoped<IOnboardingAccess, OnboardingAccess>();
     services.AddScoped<IOnboardingDirectory, OnboardingDirectory>();
     services.AddScoped<IOnboardingSources, OnboardingSources>();

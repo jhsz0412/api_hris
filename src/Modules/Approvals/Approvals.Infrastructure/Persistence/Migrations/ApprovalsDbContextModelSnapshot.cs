@@ -157,6 +157,15 @@ namespace Approvals.Infrastructure.Persistence.Migrations
                             IsEnabled = true,
                             Name = "Recruitment Job Offer",
                             OwningModule = "Recruitment"
+                        },
+                        new
+                        {
+                            Id = new Guid("a6300077-3285-49aa-a524-1d7c3427320c"),
+                            Code = "EMPLOYMENT_SEPARATION",
+                            IsConsumerAvailable = false,
+                            IsEnabled = true,
+                            Name = "Employment Separation",
+                            OwningModule = "Offboarding"
                         });
                 });
 

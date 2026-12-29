@@ -1,3 +1,4 @@
+using Approvals.Application;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -14,6 +15,14 @@ public static class DependencyInjection
             sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "offboarding")));
         services.AddScoped<ITemplateRepository, TemplateRepository>();
         services.AddScoped<TemplateService>();
+        services.AddScoped<ISeparationRepository, SeparationRepository>();
+        services.AddScoped<SeparationRequestService>();
+        services.AddScoped<SeparationApprovalAttempt>();
+        services.AddScoped<SeparationApprovalProcessor>();
+        services.AddScoped<IApprovalSubmissionSource, SeparationApprovalSource>();
+        services.AddSingleton<IApprovalConsumerRegistration, SeparationRegistration>();
+        services.AddScoped<IApprovalOutcomeHandler, SeparationOutcomeHandler>();
+        services.AddHostedService<SeparationRecoveryWorker>();
         return services;
     }
 }

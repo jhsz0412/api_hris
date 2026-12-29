@@ -18,6 +18,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Organization.Application.Interfaces;
 using Organization.Domain.Entities;
 using Organization.Infrastructure.Persistence;
+using Offboarding.Application;
+using Offboarding.Infrastructure.Persistence;
 
 namespace HrisSys.ApiTests;
 
@@ -42,10 +44,58 @@ public sealed class ApprovalWorkflowApiTests : WebApplicationFactory<Program>
             services.AddDbContext<IdentityDbContext>(o => o.UseInMemoryDatabase(database + "-identity"));
             services.RemoveAll<IDbContextOptionsConfiguration<ApprovalsDbContext>>();
             services.AddDbContext<ApprovalsDbContext>(o => o.UseInMemoryDatabase(database + "-approvals"));
+            services.RemoveAll<IDbContextOptionsConfiguration<OffboardingDbContext>>();
+            services.AddDbContext<OffboardingDbContext>(o => o.UseInMemoryDatabase(database + "-offboarding"));
             services.AddScoped(sp => new ApprovalWorkflowService(sp.GetRequiredService<IApprovalAccess>(),
                 sp.GetRequiredService<IApprovalWorkflowRepository>(), sp.GetRequiredService<IApprovalOrganizationDirectory>(),
                 new FixedClock(), sp.GetServices<IApprovalConsumerRegistration>()));
         });
+    }
+
+    [Fact]
+    public async Task SeparationUsesApprovalCyclesAndSeparateAuthorization()
+    {
+        const string requests = "/api/offboarding/requests";
+        var (admin, other) = await StartAsync();
+        using var client = admin;
+        var options = (await client.GetFromJsonAsync<SeparationOptions>(requests + "/options"))!;
+        var reason = options.Reasons.Single(x => x.Name == "Retirement");
+        var input = new SeparationInput(ApplicantId, reason.Id, "Retirement notice", null,
+            options.Today.AddDays(7), options.Today.AddDays(8), null, null);
+        var draft = await ReadAsync<SeparationView>(await client.PostAsJsonAsync(requests, input));
+        var first = await ActAsync(draft, "submit", null);
+        Assert.Equal("Returned", first.Status);
+        Assert.False(first.DulyAuthorized);
+
+        await ActivateAsync(client, await CreateAsync(client, Input("SEPARATE", ApprovalCoverageMode.AllEmployees, [], Today)
+            with { ApplicationTypeCode = SeparationApprovalSource.Code }));
+        var second = await ActAsync(first, "submit", null);
+        Assert.Equal("UnderApproval", second.Status);
+        Assert.NotNull(second.ApprovalId);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(requests + "/" + draft.Id + "/commands",
+            new SeparationCommand("confirm", "Employer authorization", second.RowVersion))).StatusCode);
+
+        await using var scope = Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<ApprovalsDbContext>();
+        var approval = await db.Requests.AsNoTracking().SingleAsync(x => x.Id == second.ApprovalId);
+        var handler = scope.ServiceProvider.GetServices<IApprovalOutcomeHandler>()
+            .Single(x => x.ApplicationTypeCode == SeparationApprovalSource.Code);
+        var outcome = new ApprovalOutcomeV1(Guid.NewGuid(), Company.DefaultId, SeparationApprovalSource.Code, draft.Id,
+            ApplicantId, approval.Id, approval.SubmissionKey, ApprovalOutcome.Approved, DateTime.UtcNow);
+        await handler.ApplyAsync(outcome, default);
+        await handler.ApplyAsync(outcome, default);
+        var approved = (await client.GetFromJsonAsync<SeparationView>(requests + "/" + draft.Id))!;
+        Assert.Equal("Approved", approved.Status);
+        Assert.False(approved.DulyAuthorized);
+        Assert.Single(approved.History, x => x.Action == "Approved");
+        var confirmed = await ActAsync(approved, "confirm", "Authority recorded after review");
+        Assert.True(confirmed.DulyAuthorized);
+        Select(client, other);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync(requests + "/" + draft.Id)).StatusCode);
+
+        async Task<SeparationView> ActAsync(SeparationView item, string action, string? note) =>
+            await ReadAsync<SeparationView>(await client.PostAsJsonAsync(requests + "/" + item.Id + "/commands",
+                new SeparationCommand(action, note, item.RowVersion)));
     }
 
     [Fact]
@@ -57,7 +107,7 @@ public sealed class ApprovalWorkflowApiTests : WebApplicationFactory<Program>
         Assert.NotNull(options);
         Assert.Equal(Today, options.BusinessDate);
         Assert.Contains(options.Employees, x => x.Id == ApplicantId);
-        Assert.Equal(new[] { "CHANGE_SCHEDULE", "EMPLOYEE_MOVEMENT", "EMPLOYMENT_CONTRACT", "FINAL_CANDIDATE_SELECTION",
+        Assert.Equal(new[] { "CHANGE_SCHEDULE", "EMPLOYEE_MOVEMENT", "EMPLOYMENT_CONTRACT", "EMPLOYMENT_SEPARATION", "FINAL_CANDIDATE_SELECTION",
                 "LEAVE", "MANPOWER_REQUEST", "NOTICE_OF_DECISION", "NOTICE_TO_EXPLAIN", "RECRUITMENT_JOB_OFFER" },
             options.ApplicationTypes.Where(x => x.IsConsumerAvailable).Select(x => x.Code).Order().ToArray());
 
