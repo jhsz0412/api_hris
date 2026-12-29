@@ -32,11 +32,12 @@ public sealed class EmployeeEvaluation
     public Guid DistinctKey { get; private set; }
     public EmployeeEvaluationStatus Status { get; private set; } = EmployeeEvaluationStatus.Assigned;
     public int GoalRevision { get; private set; }
+    public int AssessmentRevision { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
     public void Reassign(Guid reviewerId, string reviewerName)
     {
-        if (Status != EmployeeEvaluationStatus.Assigned)
+        if (Status is not (EmployeeEvaluationStatus.Assigned or EmployeeEvaluationStatus.SupervisorReview))
             throw new InvalidOperationException("The evaluation cannot be reassigned.");
         if (reviewerId == ReviewerEmployeeId || reviewerId == EmployeeId)
             throw new ArgumentException("Select a different eligible reviewer.");
@@ -46,15 +47,36 @@ public sealed class EmployeeEvaluation
 
     public void Cancel()
     {
-        if (Status != EmployeeEvaluationStatus.Assigned)
+        if (Status is not (EmployeeEvaluationStatus.Assigned or EmployeeEvaluationStatus.SupervisorReview))
             throw new InvalidOperationException("The evaluation cannot be cancelled.");
         Status = EmployeeEvaluationStatus.Cancelled;
     }
 
-    public void ChangeGoals()
+    public void ChangeGoals(bool reviewerProgress = false)
     {
-        if (Status != EmployeeEvaluationStatus.Assigned)
+        if (Status != EmployeeEvaluationStatus.Assigned && !(reviewerProgress && Status == EmployeeEvaluationStatus.SupervisorReview))
             throw new InvalidOperationException("This evaluation does not accept goal changes.");
         GoalRevision++;
+    }
+
+    public void ChangeSelfAssessment()
+    {
+        if (Status != EmployeeEvaluationStatus.Assigned)
+            throw new InvalidOperationException("The evaluation is no longer open for self-assessment.");
+        AssessmentRevision++;
+    }
+
+    public void CompleteSelfAssessment()
+    {
+        ChangeSelfAssessment();
+        Status = EmployeeEvaluationStatus.SupervisorReview;
+    }
+
+    public void ReturnSelfAssessment()
+    {
+        if (Status != EmployeeEvaluationStatus.SupervisorReview)
+            throw new InvalidOperationException("The self-assessment can no longer be returned.");
+        Status = EmployeeEvaluationStatus.Assigned;
+        AssessmentRevision++;
     }
 }

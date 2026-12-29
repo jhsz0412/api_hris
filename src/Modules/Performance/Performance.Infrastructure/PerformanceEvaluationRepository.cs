@@ -10,7 +10,7 @@ internal sealed class PerformanceEvaluationRepository(PerformanceDbContext db) :
         db.Periods.AsNoTracking().Where(x => x.CompanyId == company).OrderByDescending(x => x.CoverageStart).ThenBy(x => x.Name)
             .Select(x => new PerformancePeriodView(x.Id, x.Name, x.CoverageStart, x.CoverageEnd, x.Deadlines, x.TemplateRevisionId,
                 x.EvaluationTypeId, x.DepartmentId, x.PositionId, x.EmploymentTypeId, x.Status,
-                db.Evaluations.Count(e => e.CompanyId == company && e.PeriodId == x.Id && e.Status == EmployeeEvaluationStatus.Assigned),
+                db.Evaluations.Count(e => e.CompanyId == company && e.PeriodId == x.Id && e.Status != EmployeeEvaluationStatus.Cancelled),
                 db.Evaluations.Count(e => e.CompanyId == company && e.PeriodId == x.Id && e.Status == EmployeeEvaluationStatus.Cancelled),
                 x.RowVersion)).ToArrayAsync(ct);
 

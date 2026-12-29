@@ -19,6 +19,8 @@ public sealed class PerformanceDbContext(DbContextOptions<PerformanceDbContext> 
     public DbSet<EmployeeEvaluation> Evaluations => Set<EmployeeEvaluation>();
     public DbSet<PerformanceLifecycleEvent> LifecycleEvents => Set<PerformanceLifecycleEvent>();
     public DbSet<EvaluationGoal> Goals => Set<EvaluationGoal>();
+    public DbSet<SelfAssessment> SelfAssessments => Set<SelfAssessment>();
+    public DbSet<SelfAssessmentSubmission> SelfAssessmentSubmissions => Set<SelfAssessmentSubmission>();
 
     public static void Configure(DbContextOptionsBuilder options, string? connection = null) =>
         options.UseSqlServer(connection, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "performance"));
@@ -121,6 +123,21 @@ public sealed class PerformanceDbContext(DbContextOptions<PerformanceDbContext> 
             entity.HasOne<EmployeeEvaluation>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PeriodId, x.EvaluationId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.PeriodId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
+        model.Entity<SelfAssessment>(entity =>
+        {
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.Property(x => x.ReturnReason).HasMaxLength(2000);
+            entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
+            entity.HasIndex(x => new { x.CompanyId, x.EvaluationId }).IsUnique();
+            entity.HasOne<EmployeeEvaluation>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PeriodId, x.EvaluationId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.PeriodId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<SelfAssessmentSubmission>(entity =>
+        {
+            entity.HasIndex(x => new { x.CompanyId, x.AssessmentId, x.Number }).IsUnique();
+            entity.HasOne<SelfAssessment>().WithMany().HasForeignKey(x => new { x.CompanyId, x.AssessmentId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
     }
 }
 
@@ -135,6 +152,8 @@ public static class PerformanceRegistration
         services.AddScoped<PerformancePeriodService>();
         services.AddScoped<IPerformanceGoals, PerformanceGoalRepository>();
         services.AddScoped<PerformanceGoalService>();
+        services.AddScoped<ISelfAssessments, SelfAssessmentRepository>();
+        services.AddScoped<SelfAssessmentService>();
         return services;
     }
 }

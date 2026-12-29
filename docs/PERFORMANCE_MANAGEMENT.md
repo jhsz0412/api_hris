@@ -25,7 +25,8 @@ Keep final review, approval, release, and acknowledgment as distinct transitions
 | 0 | Backend `aaf3ffb`. Inspected the existing scaffold and relevant HRIS contracts. Both initial checkouts matched remote `dev`. Solution build and 40 frontend router tests passed. |
 | 1 | Backend `8be2147`, frontend `365c23d`. Added template, type, and scale configuration and the additive Performance schema. Eight integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
 | 2 | Backend `9a71a9a`, frontend `ca45593`. Added periods, employment assignments, reviewer selection, audit history, and workspaces. Nine integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
-| 3 | Frontend `e6ea1ee`. Added goals, KPI measurement and evidence references, the Goals and KPIs tab, and employment-scoped goal actions in My Performance. Nine integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
+| 3 | Backend `d007b04`, frontend `e6ea1ee`. Added goals, KPI measurement and evidence references, the Goals and KPIs tab, and employment-scoped goal actions in My Performance. Nine integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
+| 4 | Frontend `98ac9db`. Added employee self-assessment drafts, confidential reviewer access, versioned submission and return. Three targeted integration tests, five API tests, the EF model check, frontend build, lint, and 40 router tests passed. |
 
 ## Templates and rating scales
 
@@ -50,3 +51,9 @@ One live goal can link to each KPI criterion in the frozen template. The goal ge
 For numeric, percentage, and milestone goals, attainment is `(actual - baseline) / (target - baseline) × 100`, clamped to 0–100 and rounded to two decimals. The same signed formula works in both improvement directions. Whether a target is achieved uses the exact measurement comparison. Percentages are bounded at 0–100. Milestones use 0 and 1. Qualitative goals record a verified outcome and supporting remarks. Missing actuals have no attainment. Goal attainment remains independent of the evaluation rating.
 
 The Goals and KPIs workspace is available in Employee Evaluations and in My Performance for the selected employment. Organization-scoped evaluation read grants can see company assignments. Team-scoped evaluation read grants are restricted to assignments where the signed-in employment is the reviewer. My Performance requires `performance.self.own` and always filters to the signed-in employment. Evidence references use authorized version IDs from Employee Files. The source owns file access and storage. The additive `AddPerformanceGoals` migration adds goals, frozen KPI weights, row versions, and goal audit references.
+
+## Self-assessment
+
+The employee's self-assessment has an editable draft or returned version and append-only submissions. Submitting validates the company business deadline, accomplishments, required remarks, criterion identities, and ratings against the frozen scale. Templates that require self-assessment require each criterion to be rated. The submission freezes responses, authorized document version references, and reported goal progress and moves the evaluation to supervisor review.
+
+The assigned reviewer and authorized HR can see submitted versions and return the current submission with a reason. Returned assessments retain the prior submission and can be corrected and resubmitted within the configured deadline. Reviewers do not receive the employee's saved draft. Employee endpoints only return their own self-assessment and its version history. `AddPerformanceSelfAssessments` adds the assessment records, version history, and evaluation concurrency counter.

@@ -29,6 +29,7 @@ public sealed class PerformancePeriodTests
         var templates = scope.ServiceProvider.GetRequiredService<EvaluationTemplateService>();
         var periods = scope.ServiceProvider.GetRequiredService<PerformancePeriodService>();
         var goals = scope.ServiceProvider.GetRequiredService<PerformanceGoalService>();
+        var selfAssessments = scope.ServiceProvider.GetRequiredService<SelfAssessmentService>();
         var reviewer = Employment("Supervisor");
         var alternate = Employment("Alternate reviewer");
         var employee = Employment("Employee", reviewer.Snapshot.EmployeeId);
@@ -99,6 +100,36 @@ public sealed class PerformancePeriodTests
             await goals.CommandAsync(id, goalId, Command("resolve", reported.RowVersion) with { Remarks = "Verified against delivery log." },
                 false, default);
             Assert.Equal(PerformanceGoalStatus.NotAchieved, Assert.Single((await goals.ListAsync(id, false, default)).Goals).Status);
+            access.EmployeeId = employee.Snapshot.EmployeeId;
+            var content = new SelfAssessmentContent("Delivered the assigned work.", null, "Accuracy", null,
+                [new(0, 0, 3, "Baseline improved."), new(1, 0, 4, "Reviewed work with peers.")], []);
+            await selfAssessments.SaveAsync(id, new(content, null, false), default);
+            var selfDraft = await selfAssessments.OwnAsync(id, default);
+            Assert.Equal(SelfAssessmentStatus.Draft, selfDraft.Status);
+            access.EmployeeId = alternate.Snapshot.EmployeeId;
+            Assert.Empty((await selfAssessments.ReviewerAsync(id, default)).History);
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => selfAssessments.OwnAsync(id, default));
+            access.EmployeeId = employee.Snapshot.EmployeeId;
+            await Assert.ThrowsAsync<ArgumentException>(() => selfAssessments.SaveAsync(id,
+                new(content with { Ratings = [new(0, 0, 8, "Out of scale")] }, selfDraft.RowVersion, true), default));
+            var submitted = await selfAssessments.SaveAsync(id, new(content, selfDraft.RowVersion, true), default);
+            Assert.Equal(submitted, await selfAssessments.SaveAsync(id, new(content, selfDraft.RowVersion, true), default));
+            var ownSubmitted = await selfAssessments.OwnAsync(id, default);
+            Assert.False(ownSubmitted.Editable);
+            Assert.Single(Assert.Single(ownSubmitted.History).GoalProgress);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => selfAssessments.SaveAsync(id,
+                new(content with { Accomplishments = "Changed after submission." }, ownSubmitted.RowVersion, false), default));
+            access.EmployeeId = alternate.Snapshot.EmployeeId;
+            var reviewerView = await selfAssessments.ReviewerAsync(id, default);
+            Assert.True(reviewerView.CanReturn);
+            await selfAssessments.ReturnAsync(id, new(reviewerView.RowVersion!, "Clarify the delivery details."), default);
+            access.EmployeeId = employee.Snapshot.EmployeeId;
+            var returned = await selfAssessments.OwnAsync(id, default);
+            Assert.True(returned.Editable);
+            await selfAssessments.SaveAsync(id, new(content with { Accomplishments = "Delivered twice." }, returned.RowVersion, true), default);
+            var resubmitted = await selfAssessments.OwnAsync(id, default);
+            Assert.Equal(new[] { 2, 1 }, resubmitted.History.Select(x => x.Number));
+            Assert.Equal(content.Accomplishments, resubmitted.History[1].Content.Accomplishments);
             access.EmployeeId = reviewer.Snapshot.EmployeeId;
             access.CompanyWide = false;
             await Assert.ThrowsAsync<KeyNotFoundException>(() => goals.ListAsync(id, false, default));

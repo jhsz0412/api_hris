@@ -102,7 +102,7 @@ public sealed class PerformancePeriodService(IPerformanceEvaluations store, IPer
                 break;
             case "close":
                 var pending = (await store.PeriodEvaluationsAsync(actor.CompanyId, id, ct))
-                    .Any(x => x.Status == EmployeeEvaluationStatus.Assigned);
+                    .Any(x => x.Status != EmployeeEvaluationStatus.Cancelled);
                 period.Close(pending);
                 action = "Period closed";
                 break;

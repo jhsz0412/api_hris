@@ -434,6 +434,8 @@ Evaluation Periods configure dates and eligibility using a published template re
 
 Goals and KPIs use the frozen KPI criterion weight. Employees and assigned reviewers can propose and agree targets, report achievement, and reference authorized Employee Files. Backend measurement rules derive progress, and HR amendments require a recorded reason.
 
+My Performance lets employees record, save, and submit self-assessments for their company employment. Reviewers and authorized HR see submitted versions and can return a submission for correction with a reason.
+
 ## Offboarding Management
 
 See [Offboarding Management](docs/OFFBOARDING_MANAGEMENT.md) for module ownership and delivery progress.

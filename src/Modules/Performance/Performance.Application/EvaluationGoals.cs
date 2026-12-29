@@ -35,11 +35,12 @@ public sealed class PerformanceGoalService(IPerformanceGoals goals, IPerformance
         var today = await directory.TodayAsync(context.Actor.CompanyId, ct);
         var attached = await evidence.ListAsync(context.Evaluation.EmployeeId, self, ct);
         var rows = await goals.ListAsync(context.Actor.CompanyId, evaluationId, ct);
-        var active = context.Evaluation.Status == EmployeeEvaluationStatus.Assigned &&
-            context.Period.Status is EvaluationPeriodStatus.Open or EvaluationPeriodStatus.InReview;
+        var active = context.Period.Status is EvaluationPeriodStatus.Open or EvaluationPeriodStatus.InReview;
+        var open = active && context.Evaluation.Status == EmployeeEvaluationStatus.Assigned;
+        var reviewerMayReport = active && !self && context.Evaluation.Status == EmployeeEvaluationStatus.SupervisorReview;
         return new(rows.Select(x => View(x, attached)).ToArray(), Criteria(context.Revision), attached, context.Participant,
-            active && today <= context.Period.Deadlines.GoalSetting,
-            active && today <= (self ? context.Period.Deadlines.SelfAssessment : context.Period.Deadlines.Supervisor),
+            open && today <= context.Period.Deadlines.GoalSetting,
+            (open || reviewerMayReport) && today <= (self ? context.Period.Deadlines.SelfAssessment : context.Period.Deadlines.Supervisor),
             context.Evaluation.EmployeeId);
     }
 
@@ -82,7 +83,7 @@ public sealed class PerformanceGoalService(IPerformanceGoals goals, IPerformance
         var action = input.Action;
         var reason = default(string);
         var details = default(string);
-        context.Evaluation.ChangeGoals();
+        context.Evaluation.ChangeGoals(!self && action is "progress" or "resolve");
         switch (action)
         {
             case "agree":
