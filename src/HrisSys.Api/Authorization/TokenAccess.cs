@@ -3,6 +3,7 @@ using Approvals.Application;
 using Identity.Application.Interfaces;
 using Identity.Application.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Performance.Application;
 using Timekeeping.Application;
 
 namespace HrisSys.Api.Authorization;
@@ -72,7 +73,9 @@ internal static class TokenAccess
                              "employees.documents.verify" or "employees.documents.requirements.manage" or
                              "employees.documents.self.read" or "employees.documents.self.manage" or
                              ApprovalPermissions.InboxRead or ApprovalPermissions.Decide or
-                             TimekeepingPermissions.AttendanceRead
+                             TimekeepingPermissions.AttendanceRead or
+                             PerformancePermissions.Own or PerformancePermissions.EvaluationsRead or
+                             PerformancePermissions.PlansRead or PerformancePermissions.PlansManage
                              ? access.HasPermissionForEverySelectedCompany(g.Permission)
                              : access.HasGlobal(g.Permission))
                      .Select(g => g.Permission).Distinct())
