@@ -417,3 +417,5 @@ DatabaseSetup adds the onboarding schema and a starter checklist for companies w
 Employee Onboarding supports completed Recruitment hires and manually selected direct hires.
 
 The onboarding checklist tracks assignment, due dates, task history, verified source requirements, and explicit waivers.
+
+My Onboarding displays your own assignments and company-local deadline indicators.

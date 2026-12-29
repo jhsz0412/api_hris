@@ -10,6 +10,11 @@ internal sealed class OnboardingRepository(OnboardingDbContext db) : IOnboarding
         db.Records.AsNoTracking().Where(x => x.CompanyId == companyId)
             .OrderByDescending(x => x.StartDate).ThenBy(x => x.Id).ToArrayAsync(ct);
 
+    public Task<OnboardingRecord[]> ForEmploymentAsync(Guid companyId, Guid employeeId, CancellationToken ct) =>
+        db.Records.AsNoTracking().Include(x => x.Tasks)
+            .Where(x => x.CompanyId == companyId && x.EmployeeId == employeeId)
+            .OrderByDescending(x => x.StartDate).ThenBy(x => x.Id).ToArrayAsync(ct);
+
     public Task<OnboardingRecord?> FindAsync(Guid companyId, Guid id, bool track, CancellationToken ct)
     {
         var records = track ? db.Records : db.Records.AsNoTracking();

@@ -23,7 +23,7 @@ internal sealed class OnboardingAccess(CurrentAccess current, CompanyAccess scop
         scope.ReadCompanyIds.Count == 1 && (write ? scope.CanWriteCompany(companyId) : scope.CanReadCompany(companyId)) &&
         current.Grants.Any(x => x.CompanyId == companyId &&
             (x.Permission == permission || permission == OnboardingPermissions.Act && x.Permission == OnboardingPermissions.Manage) &&
-            x.ScopeType == ScopeType.Organization);
+            (x.ScopeType == ScopeType.Organization || permission == OnboardingPermissions.Own && x.ScopeType == ScopeType.Own));
 }
 
 internal sealed class OnboardingDirectory(ICompanyContext context, IOrganizationRepository organization,

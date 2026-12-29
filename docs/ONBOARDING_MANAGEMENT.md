@@ -24,6 +24,7 @@ There is no Onboarding project or frontend feature. Reuse the existing modular s
 | 1 | Company templates, ordered checklists, revisions, permissions and navigation | API and DatabaseSetup builds, seven template/Navigation integration tests and four Navigation API tests, frontend build, lint and route test |
 | 2 | Recruitment hire discovery and direct-hire initialization | API build, eight SQL/Navigation integration tests, four Navigation API tests, frontend build, lint and route test |
 | 3 | Task actions, history and source verification | API build and seven template/task and Navigation integration tests; frontend build, lint and route test |
+| 4 | My Onboarding and in-app due indicators | API build, seven integration and four Navigation API tests, frontend build, lint and route test |
 
 ## Templates
 
@@ -36,3 +37,7 @@ Recruitment supplies completed offer references and Organization supplies the co
 ## Task actions
 
 Company staff can start or complete assigned tasks. Managers can assign or waive tasks with recorded reasons. Source-backed tasks derive readiness from existing Personnel contracts, Employee Files compliance and Identity employee membership. Source completion cannot bypass the owner check. Dates use the company calendar, and writes use the onboarding row version.
+
+## Employee self-service and reminders
+
+My Onboarding requires the self-service grant and an authenticated employment in the selected company. Staff-only history is excluded. Employees can complete manual tasks or acknowledge instructions only when the task uses the Employee role and is assigned to their own employment. Tasks due within three company-local days and overdue tasks are derived on each view without generating duplicate notifications. Shared notification delivery is unavailable, so reminders are in-app only.

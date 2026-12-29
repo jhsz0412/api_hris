@@ -7,6 +7,7 @@ public static class OnboardingPermissions
     public const string Read = "onboarding.employees.read";
     public const string Manage = "onboarding.employees.manage";
     public const string Act = "onboarding.tasks.act";
+    public const string Own = "onboarding.self.own";
     public const string TemplatesRead = "onboarding.templates.read";
     public const string TemplatesManage = "onboarding.templates.manage";
 }

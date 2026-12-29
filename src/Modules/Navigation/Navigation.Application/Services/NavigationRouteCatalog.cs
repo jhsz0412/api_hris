@@ -41,6 +41,7 @@ public static class NavigationRouteCatalog
         "/employee-relations/reference-data",
         "/onboarding/templates",
         "/onboarding/employees",
+        "/onboarding/mine",
         "/recruitment/pipeline",
         "/recruitment/interviews",
         "/recruitment/my-interviews",

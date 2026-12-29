@@ -15,6 +15,7 @@ public interface IOnboardingSources
 public interface IOnboardingRepository
 {
     Task<OnboardingRecord[]> ListAsync(Guid companyId, CancellationToken ct);
+    Task<OnboardingRecord[]> ForEmploymentAsync(Guid companyId, Guid employeeId, CancellationToken ct);
     Task<OnboardingRecord?> FindAsync(Guid companyId, Guid id, bool track, CancellationToken ct);
     void Add(OnboardingRecord record);
     Task SaveAsync(CancellationToken ct);
@@ -23,10 +24,10 @@ public interface IOnboardingRepository
 public sealed record InitializeOnboarding(Guid EmployeeId, Guid? OfferId, Guid? TemplateId, Guid CoordinatorId, DateOnly TargetDate);
 public sealed record TaskView(Guid Id, int Order, string Name, string? Instructions, string Responsibility, Guid AssignedEmployeeId,
     string? AssigneeName, DateOnly DueDate, bool Mandatory, string Verification, string Status,
-    bool SourceReady, bool Overdue, Guid? ResolvedByUserId, DateTime? ResolvedAtUtc, string? Remarks);
+    bool SourceReady, bool Overdue, bool DueSoon, Guid? ResolvedByUserId, DateTime? ResolvedAtUtc, string? Remarks);
 public sealed record RecordView(Guid Id, Guid EmployeeId, string? EmployeeName, string? CoordinatorName, Guid? OfferId,
     DateOnly StartDate, DateOnly TargetDate, string TemplateName, int TemplateRevision, string Status, byte[] RowVersion,
-    TaskView[] Tasks, TaskHistoryView[] History);
+    TaskView[] Tasks, TaskHistoryView[] History, int TotalTasks, int CompletedTasks, int WaivedTasks);
 public sealed record HireOption(OnboardingEmployment Employee, Guid OfferId, string Reference);
 public sealed record InitializationOptions(HireOption[] Hires, OnboardingEmployment[] Employees, DateOnly Today);
 public sealed record ApplicableTemplate(Guid Id, string Name, int Revision, bool Suggested);
@@ -116,17 +117,26 @@ public sealed partial class EmployeeOnboardingService(IOnboardingRepository reco
         template.DepartmentId.HasValue || template.PositionId.HasValue ? 2 : template.IsDefault ? 1 : 0;
 
     private static RecordView View(OnboardingRecord record, IReadOnlyDictionary<Guid, OnboardingEmployment> roster, bool detail,
-        DateOnly today = default, SourceReadiness? source = null, bool self = false) =>
-        new(record.Id, record.EmployeeId, roster.GetValueOrDefault(record.EmployeeId)?.Name,
-            roster.GetValueOrDefault(record.CoordinatorId)?.Name, record.OfferId, record.StartDate, record.TargetDate,
+        DateOnly today = default, SourceReadiness? source = null, bool self = false)
+    {
+        var tasks = record.Tasks.OrderBy(x => x.Order).Select(x =>
+        {
+            var sourceReady = record.Active && x.Status != OnboardingTaskStatus.Waived && source?.Meets(x) == true;
+            var complete = x.Status != OnboardingTaskStatus.Waived &&
+                (record.Active && x.RequiresSource ? sourceReady : x.Status == OnboardingTaskStatus.Completed);
+            var pending = record.Active && !complete && x.Status != OnboardingTaskStatus.Waived;
+            return new TaskView(x.Id, x.Order, x.Name, x.Instructions, x.Responsibility.ToString(), x.AssignedEmployeeId,
+                roster.GetValueOrDefault(x.AssignedEmployeeId)?.Name, x.DueDate, x.Mandatory, x.Verification.ToString(),
+                complete ? "Completed" : x.Status == OnboardingTaskStatus.Completed ? "Pending" : x.Status.ToString(),
+                sourceReady, pending && x.DueDate < today, pending && x.DueDate >= today && x.DueDate.DayNumber - today.DayNumber <= 3,
+                self ? null : x.ResolvedByUserId, x.ResolvedAtUtc, self && x.Status == OnboardingTaskStatus.Waived ? null : x.Remarks);
+        }).ToArray();
+        return new(record.Id, record.EmployeeId, roster.GetValueOrDefault(record.EmployeeId)?.Name,
+            roster.GetValueOrDefault(record.CoordinatorId)?.Name, self ? null : record.OfferId, record.StartDate, record.TargetDate,
             record.TemplateName, record.TemplateRevision, record.Status.ToString(), record.RowVersion,
-            detail ? record.Tasks.OrderBy(x => x.Order).Select(x => new TaskView(x.Id, x.Order, x.Name, x.Instructions,
-                x.Responsibility.ToString(), x.AssignedEmployeeId, roster.GetValueOrDefault(x.AssignedEmployeeId)?.Name,
-                x.DueDate, x.Mandatory, x.Verification.ToString(), x.Status.ToString(),
-                x.Status != OnboardingTaskStatus.Waived && source?.Meets(x) == true,
-                record.Active && x.DueDate < today && x.Status != OnboardingTaskStatus.Waived &&
-                    (x.RequiresSource ? source?.Meets(x) != true : x.Status != OnboardingTaskStatus.Completed),
-                self ? null : x.ResolvedByUserId, x.ResolvedAtUtc, self && x.AssignedEmployeeId != record.EmployeeId ? null : x.Remarks)).ToArray() : [],
+            detail ? tasks.Where(x => !self || x.AssignedEmployeeId == record.EmployeeId).ToArray() : [],
             detail && !self ? record.History.OrderByDescending(x => x.AtUtc).ThenBy(x => x.Id)
-                .Select(x => new TaskHistoryView(x.TaskId, x.Action, x.ActorUserId, x.AtUtc, x.Remarks)).ToArray() : []);
+                .Select(x => new TaskHistoryView(x.TaskId, x.Action, x.ActorUserId, x.AtUtc, x.Remarks)).ToArray() : [],
+            tasks.Length, tasks.Count(x => x.Status == "Completed"), tasks.Count(x => x.Status == "Waived"));
+    }
 }
