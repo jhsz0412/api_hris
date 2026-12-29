@@ -25,6 +25,8 @@ public sealed class PerformanceDbContext(DbContextOptions<PerformanceDbContext> 
     public DbSet<SupervisorReview> SupervisorReviews => Set<SupervisorReview>();
     public DbSet<SupervisorReviewSubmission> SupervisorReviewSubmissions => Set<SupervisorReviewSubmission>();
     public DbSet<FinalEvaluationResult> FinalResults => Set<FinalEvaluationResult>();
+    public DbSet<ImprovementPlan> ImprovementPlans => Set<ImprovementPlan>();
+    public DbSet<ImprovementPlanEvent> ImprovementPlanEvents => Set<ImprovementPlanEvent>();
 
     public static void Configure(DbContextOptionsBuilder options, string? connection = null) =>
         options.UseSqlServer(connection, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "performance"));
@@ -161,6 +163,7 @@ public sealed class PerformanceDbContext(DbContextOptions<PerformanceDbContext> 
         });
         model.Entity<FinalEvaluationResult>(entity =>
         {
+            entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
             entity.Ignore(x => x.Pending);
             entity.Property(x => x.Rating).HasPrecision(5, 2);
             entity.Property(x => x.SupervisorRating).HasPrecision(5, 2);
@@ -178,6 +181,29 @@ public sealed class PerformanceDbContext(DbContextOptions<PerformanceDbContext> 
             entity.HasOne<EmployeeEvaluation>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PeriodId, x.EvaluationId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.PeriodId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             entity.HasOne<SupervisorReviewSubmission>().WithMany().HasForeignKey(x => new { x.CompanyId, x.SupervisorSubmissionId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<ImprovementPlan>(entity =>
+        {
+            entity.Ignore(x => x.IsActive);
+            entity.Property(x => x.EmployeeName).HasMaxLength(250);
+            entity.Property(x => x.EmployeeNumber).HasMaxLength(50);
+            entity.Property(x => x.SupervisorName).HasMaxLength(250);
+            entity.Property(x => x.Title).HasMaxLength(150);
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
+            entity.HasIndex(x => new { x.CompanyId, x.CreationKey }).IsUnique();
+            entity.HasIndex(x => new { x.CompanyId, x.EmployeeId, x.TargetDate });
+            entity.HasIndex(x => new { x.CompanyId, x.SupervisorEmployeeId, x.Status });
+            entity.HasOne<FinalEvaluationResult>().WithMany().HasForeignKey(x => new { x.CompanyId, x.FinalResultId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<ImprovementPlanEvent>(entity =>
+        {
+            entity.Property(x => x.Action).HasMaxLength(100);
+            entity.Property(x => x.Remarks).HasMaxLength(2000);
+            entity.HasIndex(x => new { x.CompanyId, x.PlanId, x.OccurredAtUtc });
+            entity.HasOne<ImprovementPlan>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PlanId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
     }
@@ -206,6 +232,8 @@ public static class PerformanceRegistration
         services.AddScoped<IApprovalOutcomeHandler, PerformanceApprovalOutcome>();
         services.AddSingleton<IApprovalConsumerRegistration, PerformanceApprovalRegistration>();
         services.AddHostedService<PerformanceApprovalRecovery>();
+        services.AddScoped<IImprovementPlans, ImprovementPlanRepository>();
+        services.AddScoped<ImprovementPlanService>();
         return services;
     }
 }

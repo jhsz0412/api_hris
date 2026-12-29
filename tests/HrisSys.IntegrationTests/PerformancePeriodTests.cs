@@ -36,6 +36,7 @@ public sealed class PerformancePeriodTests
         var selfAssessments = scope.ServiceProvider.GetRequiredService<SelfAssessmentService>();
         var supervisor = scope.ServiceProvider.GetRequiredService<SupervisorReviewService>();
         var finals = scope.ServiceProvider.GetRequiredService<FinalEvaluationService>();
+        var plans = scope.ServiceProvider.GetRequiredService<ImprovementPlanService>();
         var reviewer = Employment("Supervisor");
         var alternate = Employment("Alternate reviewer");
         var employee = Employment("Employee", reviewer.Snapshot.EmployeeId);
@@ -203,6 +204,43 @@ public sealed class PerformancePeriodTests
             Assert.Equal(3, amended.Versions.Length);
             Assert.Equal(PerformanceResultStatus.UnderApproval, amended.Versions[0].Status);
             Assert.Equal(4.25m, amended.Versions[1].Rating);
+            Assert.Empty(await plans.ListAsync(false, employee.Snapshot.EmployeeId, default));
+            var planInput = new ImprovementPlanInput(Guid.NewGuid(), employee.Snapshot.EmployeeId, alternate.Snapshot.EmployeeId,
+                submittedResult, new("Improve handoffs", today, today.AddDays(30), [today.AddDays(15)],
+                    [new("Handoff", "Inconsistent updates", "Document each handoff", "Weekly record of completed handoffs", "Weekly coaching")],
+                    "Discuss a documentation workshop."), null);
+            var planId = await plans.SaveAsync(null, planInput, default);
+            Assert.Equal(planId, await plans.SaveAsync(null, planInput, default));
+            var planDraft = await plans.DetailAsync(planId, false, default);
+            access.EmployeeId = employee.Snapshot.EmployeeId;
+            Assert.Empty(await plans.ListAsync(true, null, default));
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => plans.DetailAsync(planId, true, default));
+            access.EmployeeId = alternate.Snapshot.EmployeeId;
+            access.CompanyWide = false;
+            await plans.CommandAsync(planId, PlanCommand("activate", planDraft.RowVersion), default);
+            access.EmployeeId = employee.Snapshot.EmployeeId;
+            var ownPlan = await plans.DetailAsync(planId, true, default);
+            Assert.True(ownPlan.CanAcknowledge);
+            Assert.Null(ownPlan.LinkedResultId);
+            await plans.AcknowledgeAsync(planId, new(ownPlan.RowVersion, "Received"), default);
+            access.EmployeeId = alternate.Snapshot.EmployeeId;
+            var acknowledgedPlan = await plans.DetailAsync(planId, false, default);
+            await plans.CommandAsync(planId, PlanCommand("extend", acknowledgedPlan.RowVersion) with
+            {
+                Remarks = "Additional coaching time", Target = today.AddDays(40), ReviewDates = [today.AddDays(35)]
+            }, default);
+            var extendedPlan = await plans.DetailAsync(planId, false, default);
+            Assert.Equal(ImprovementPlanStatus.Extended, extendedPlan.Plan.Status);
+            await plans.CommandAsync(planId, PlanCommand("review", extendedPlan.RowVersion) with
+            {
+                Remarks = "Final progress review", Objectives = [new(0, "Weekly handoffs documented", true)]
+            }, default);
+            var reviewedPlan = await plans.DetailAsync(planId, false, default);
+            await plans.CommandAsync(planId, PlanCommand("complete", reviewedPlan.RowVersion) with
+            {
+                Remarks = "Objectives satisfied", Outcome = ImprovementOutcome.Met
+            }, default);
+            Assert.Equal(ImprovementOutcome.Met, (await plans.DetailAsync(planId, false, default)).Outcome);
             access.EmployeeId = reviewer.Snapshot.EmployeeId;
             access.CompanyWide = false;
             await Assert.ThrowsAsync<KeyNotFoundException>(() => goals.ListAsync(id, false, default));
@@ -225,6 +263,9 @@ public sealed class PerformancePeriodTests
 
     private static PerformanceGoalCommand Command(string action, byte[] version) =>
         new(action, version, null, null, null, null, null, null, null);
+
+    private static ImprovementPlanCommand PlanCommand(string action, byte[] version) =>
+        new(action, version, null, null, null, null, null);
 
     private sealed class Access(Guid company) : IPerformanceAccess
     {

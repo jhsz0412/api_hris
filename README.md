@@ -440,6 +440,8 @@ Employee Evaluations includes an assigned supervisor queue, criterion comparison
 
 Final review preserves the supervisor score, records authorized adjustments and their reasons, and routes configured evaluations through Centralized Approvals. HR releases finalized results to the employee's My Performance workspace for receipt acknowledgment and optional disagreement.
 
+Improvement Plans track documented concerns, measurable objectives, support, reviews, employee acknowledgment, and audited closure. A plan can reference a finalized evaluation for the same employment.
+
 ## Offboarding Management
 
 See [Offboarding Management](docs/OFFBOARDING_MANAGEMENT.md) for module ownership and delivery progress.

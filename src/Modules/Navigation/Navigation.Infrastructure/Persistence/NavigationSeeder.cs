@@ -259,6 +259,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Review assigned evaluations and progress.", workspace.Id, performanceGroup.Id, "Users",
             "/performance/evaluations", null, MenuType.InternalLink, 40, true, true, true, false, false,
             ["performance.evaluations.read"]);
+        EnsureItem(new Guid("9f1a0a10-0335-4a01-8a01-000000000335"), "performance.plans", "Improvement Plans",
+            "Track improvement objectives, support, reviews, and closure.", workspace.Id, performanceGroup.Id, "ClipboardCheck",
+            "/performance/plans", null, MenuType.InternalLink, 50, true, true, true, false, false,
+            ["performance.plans.read"]);
         var selfService = EnsureItem(new Guid("9f1a0a10-0313-4a01-8a01-000000000313"), "employee-self-service", "Employee Self-Service",
             "Employee self-service workspaces.", workspace.Id, null, "ContactRound", null, null,
             MenuType.Group, 55, true, true, false, false, false, []);

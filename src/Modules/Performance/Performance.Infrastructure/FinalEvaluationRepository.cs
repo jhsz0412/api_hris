@@ -16,6 +16,18 @@ internal sealed class FinalEvaluationRepository(PerformanceDbContext db) : IFina
     public Task<FinalEvaluationResult?> FindAsync(Guid company, Guid result, bool track, CancellationToken ct) =>
         (track ? db.FinalResults : db.FinalResults.AsNoTracking()).SingleOrDefaultAsync(x => x.CompanyId == company && x.Id == result, ct);
 
+    public async Task<PerformanceChoice[]> FinalizedChoicesAsync(Guid company, Guid employee, bool releasedOnly, CancellationToken ct)
+    {
+        var rows = await (from result in db.FinalResults.AsNoTracking()
+                          join period in db.Periods.AsNoTracking() on new { result.CompanyId, Id = result.PeriodId } equals new { period.CompanyId, period.Id }
+                          where result.CompanyId == company && result.EmployeeId == employee &&
+                              (result.Status == PerformanceResultStatus.Finalized || result.ReleasedAtUtc.HasValue) &&
+                              (!releasedOnly || result.ReleasedAtUtc.HasValue)
+                          orderby result.ReviewedAtUtc descending
+                          select new { result.Id, result.Version, period.Name }).ToArrayAsync(ct);
+        return rows.Select(x => new PerformanceChoice(x.Id, $"{x.Name} · Final version {x.Version}")).ToArray();
+    }
+
     public async Task<(Guid Company, Guid Result)[]> DueAsync(DateTime now, CancellationToken ct)
     {
         var result = await db.FinalResults.AsNoTracking().Where(x => x.NextAttemptUtc <= now)

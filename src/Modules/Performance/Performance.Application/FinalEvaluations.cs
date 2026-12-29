@@ -6,6 +6,7 @@ public interface IFinalEvaluations
 {
     Task<FinalEvaluationResult[]> ResultsAsync(Guid company, Guid evaluation, bool releasedOnly, CancellationToken ct);
     Task<FinalEvaluationResult?> FindAsync(Guid company, Guid result, bool track, CancellationToken ct);
+    Task<PerformanceChoice[]> FinalizedChoicesAsync(Guid company, Guid employee, bool releasedOnly, CancellationToken ct);
     Task<(Guid Company, Guid Result)[]> DueAsync(DateTime now, CancellationToken ct);
     void Add(FinalEvaluationResult result);
 }

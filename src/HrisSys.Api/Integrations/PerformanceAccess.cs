@@ -26,7 +26,7 @@ internal sealed class PerformanceAccess(CurrentAccess current, CompanyAccess sco
                 throw new UnauthorizedAccessException();
             return new(company, current.Id, employee, false);
         }
-        if (!companyWide && (permission != PerformancePermissions.EvaluationsRead ||
+        if (!companyWide && (permission is not (PerformancePermissions.EvaluationsRead or PerformancePermissions.PlansRead or PerformancePermissions.PlansManage) ||
             !employee.HasValue || !grants.Any(x => x.ScopeType == ScopeType.Team)))
             throw new UnauthorizedAccessException();
         return new(company, current.Id, employee, companyWide);
