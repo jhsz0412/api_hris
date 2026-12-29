@@ -15,4 +15,7 @@
     <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4" />
     <PackageReference Include="coverlet.collector" Version="6.0.4" />
   </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\Modules\Onboarding\Onboarding.Infrastructure\Onboarding.Infrastructure.csproj" />
+  </ItemGroup>
 </Project>

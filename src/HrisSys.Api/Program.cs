@@ -38,6 +38,9 @@ using EmployeeRelations.Application;
 using EmployeeRelations.Infrastructure;
 using EmployeeRelations.Presentation.Controllers;
 using Recruitment.Application;
+using Onboarding.Application;
+using Onboarding.Infrastructure;
+using Onboarding.Presentation;
 using Recruitment.Infrastructure;
 using Recruitment.Presentation;
 
@@ -65,6 +68,9 @@ if (organizationEnabled)
     services.AddPersonnelManagementInfrastructure(config);
     services.AddEmployeeRelationsInfrastructure(config);
     services.AddRecruitmentInfrastructure(config);
+    services.AddOnboarding(config);
+    services.AddScoped<IOnboardingAccess, OnboardingAccess>();
+    services.AddScoped<IOnboardingDirectory, OnboardingDirectory>();
     services.AddScoped<IRecruitmentAccess, RecruitmentAccess>();
     services.AddScoped<IManpowerDirectory, ManpowerDirectory>();
     services.AddScoped<RecruitmentPrivateFileStorage>();
@@ -113,7 +119,8 @@ if (organizationEnabled) mvc.AddApplicationPart(typeof(EmployeesController).Asse
     .AddApplicationPart(typeof(RawAttendanceController).Assembly)
     .AddApplicationPart(typeof(ContractTypesController).Assembly)
     .AddApplicationPart(typeof(EmployeeRelationsReferencesController).Assembly)
-    .AddApplicationPart(typeof(RecruitmentSettingsController).Assembly);
+    .AddApplicationPart(typeof(RecruitmentSettingsController).Assembly)
+    .AddApplicationPart(typeof(OnboardingTemplatesController).Assembly);
 else mvc.ConfigureApplicationPartManager(parts =>
 {
     var organizationAssembly = typeof(EmployeesController).Assembly;
@@ -126,7 +133,8 @@ else mvc.ConfigureApplicationPartManager(parts =>
                  .Where(part => part.Assembly == organizationAssembly || part.Assembly == approvalsAssembly ||
                      part.Assembly == leaveAssembly || part.Assembly == typeof(ShiftsController).Assembly ||
                      part.Assembly == timekeepingAssembly || part.Assembly == personnelAssembly ||
-                     part.Assembly == employeeRelationsAssembly || part.Assembly == typeof(RecruitmentSettingsController).Assembly).ToList())
+                     part.Assembly == employeeRelationsAssembly || part.Assembly == typeof(RecruitmentSettingsController).Assembly ||
+                     part.Assembly == typeof(OnboardingTemplatesController).Assembly).ToList())
         parts.ApplicationParts.Remove(part);
 });
 services.AddProblemDetails();

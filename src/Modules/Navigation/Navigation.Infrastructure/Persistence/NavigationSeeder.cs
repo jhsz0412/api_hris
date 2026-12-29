@@ -74,6 +74,8 @@ public sealed class NavigationSeeder(NavigationDbContext db)
     public static readonly Guid NavigationGroupId = new("9f1a0a10-0305-4a01-8a01-000000000305");
     public static readonly Guid PersonnelManagementGroupId = new("9f1a0a10-0306-4a01-8a01-000000000306");
     public static readonly Guid EmployeeRelationsGroupId = new("9f1a0a10-0307-4a01-8a01-000000000307");
+    public static readonly Guid OnboardingGroupId = new("9f1a0a10-0310-4a01-8a01-000000000310");
+    public static readonly Guid OnboardingTemplatesId = new("9f1a0a10-0311-4a01-8a01-000000000311");
     public static readonly Guid RecruitmentGroupId = new("9f1a0a10-0308-4a01-8a01-000000000308");
 
     public async Task SeedAsync(CancellationToken ct = default)
@@ -211,6 +213,13 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         var employeeRelationsGroup = EnsureItem(EmployeeRelationsGroupId, "employee-relations", "Employee Relations",
             "Incident reports, disciplinary cases and employee relations configuration.", workspace.Id, null,
             "Scale", null, null, MenuType.Group, 26, true, true, false, false, false, []);
+        var onboardingGroup = EnsureItem(OnboardingGroupId, "onboarding", "Onboarding Management",
+            "Manage company onboarding.", workspace.Id, null,
+            "ClipboardCheck", null, null, MenuType.Group, 28, true, true, false, false, false, []);
+        EnsureItem(OnboardingTemplatesId, "onboarding.templates", "Onboarding Templates",
+            "Configure reusable onboarding checklists.", workspace.Id, onboardingGroup.Id,
+            "Settings", "/onboarding/templates", null, MenuType.InternalLink, 30, true, true, true, false, false,
+            ["onboarding.templates.read"]);
         var recruitmentGroup = EnsureItem(RecruitmentGroupId, "recruitment", "Recruitment Management",
             "Company recruitment operations and settings.", workspace.Id, null,
             "Users", null, null, MenuType.Group, 27, true, true, false, false, false, []);

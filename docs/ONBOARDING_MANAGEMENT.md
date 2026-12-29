@@ -21,3 +21,9 @@ There is no Onboarding project or frontend feature. Reuse the existing modular s
 | Phase | Status | Verification |
 | --- | --- | --- |
 | 0 | Architecture and source ownership reviewed | Both Git histories, remote dev heads, module registration, and source interfaces inspected |
+
+| 1 | Company templates, ordered checklists, revisions, permissions and navigation | API and DatabaseSetup builds, seven template/Navigation integration tests and four Navigation API tests, frontend build, lint and route test |
+
+## Templates
+
+Select one company and open Onboarding Templates. The read grant allows inspection and the manage grant allows changes in the selected write company. A company default must be active and unrestricted by department or position. DatabaseSetup inserts a starter checklist only for a company that has no templates. The additive schema stores the ordered definition, revision, row version and audit history.

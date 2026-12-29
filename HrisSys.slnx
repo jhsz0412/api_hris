@@ -7,6 +7,12 @@
     <Project Path="src/BuildingBlocks/BuildingBlocks.Infrastructure/BuildingBlocks.Infrastructure.csproj" />
   </Folder>
   <Folder Name="/src/Modules/" />
+  <Folder Name="/src/Modules/Onboarding/">
+    <Project Path="src/Modules/Onboarding/Onboarding.Application/Onboarding.Application.csproj" />
+    <Project Path="src/Modules/Onboarding/Onboarding.Domain/Onboarding.Domain.csproj" />
+    <Project Path="src/Modules/Onboarding/Onboarding.Infrastructure/Onboarding.Infrastructure.csproj" />
+    <Project Path="src/Modules/Onboarding/Onboarding.Presentation/Onboarding.Presentation.csproj" />
+  </Folder>
   <Folder Name="/src/Modules/Organization/">
     <Project Path="src/Modules/Organization/Organization.Domain/Organization.Domain.csproj" />
     <Project Path="src/Modules/Organization/Organization.Application/Organization.Application.csproj" />

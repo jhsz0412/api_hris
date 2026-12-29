@@ -411,3 +411,5 @@ See [ownership, permissions, employment and future-module boundaries](docs/MULTI
 ## Onboarding Management
 
 See [Onboarding Management](docs/ONBOARDING_MANAGEMENT.md) for implementation progress and integration boundaries.
+
+DatabaseSetup adds the onboarding schema and a starter checklist for companies without templates.
