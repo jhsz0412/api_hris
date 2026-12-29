@@ -11,6 +11,7 @@ public sealed class OffboardingDbContext(DbContextOptions<OffboardingDbContext> 
 {
     public DbSet<OffboardingCase> Cases => Set<OffboardingCase>();
     public DbSet<ExitInterview> ExitInterviews => Set<ExitInterview>();
+    public DbSet<OffboardingObligation> Obligations => Set<OffboardingObligation>();
     public DbSet<SeparationRequest> SeparationRequests => Set<SeparationRequest>();
     public DbSet<OffboardingTemplate> Templates => Set<OffboardingTemplate>();
 
@@ -23,15 +24,40 @@ public sealed class OffboardingDbContext(DbContextOptions<OffboardingDbContext> 
             item.Property(x => x.RowVersion).IsRowVersion();
             item.Property(x => x.TemplateName).HasMaxLength(150);
             item.Property(x => x.Authorization).HasMaxLength(2000);
+            item.Property(x => x.ReviewRemarks).HasMaxLength(2000);
+            item.Property(x => x.ExecutionReference).HasMaxLength(50);
+            item.Property(x => x.ExecutionLastError).HasMaxLength(2000);
+            item.Property(x => x.ClosureRemarks).HasMaxLength(2000);
+            item.Property(x => x.CancelReason).HasMaxLength(2000);
+            item.Property(x => x.FinalPayReference).HasMaxLength(200);
+            item.Property(x => x.FinalPayNotes).HasMaxLength(2000);
+            item.Property(x => x.FinalPayStatus).HasDefaultValue(FinalPayHandoffStatus.Pending);
             item.HasAlternateKey(x => new { x.CompanyId, x.Id });
-            item.HasIndex(x => new { x.CompanyId, x.EmployeeId }).IsUnique().HasFilter("[Status] = 1");
-            item.HasIndex(x => new { x.CompanyId, x.Source, x.SourceId }).IsUnique().HasFilter("[SourceId] IS NOT NULL");
+            item.HasIndex(x => new { x.CompanyId, x.EmployeeId }).IsUnique().HasFilter("[Status] <> 3");
+            item.HasIndex(x => new { x.CompanyId, x.Source, x.SourceId }).IsUnique()
+                .HasFilter("[SourceId] IS NOT NULL AND [Status] <> 3");
+            item.HasIndex(x => new { x.CompanyId, x.Status, x.EffectiveDate });
             item.HasMany(x => x.Tasks).WithOne().HasForeignKey(x => new { x.CompanyId, x.CaseId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             item.HasMany(x => x.History).WithOne().HasForeignKey(x => new { x.CompanyId, x.CaseId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            item.HasMany(x => x.Obligations).WithOne().HasForeignKey(x => new { x.CompanyId, x.CaseId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             item.Ignore(x => x.ExitInterview);
+            item.Ignore(x => x.HasExecutionStarted);
+            item.Ignore(x => x.AllExecutionStepsCompleted);
+            item.Ignore(x => x.IsFinalPayReady);
             item.ToTable("Cases", table => table.HasCheckConstraint("CK_OffboardingDates", "[LastWorkingDay] <= [EffectiveDate] AND [LastWorkingDay] <= [TargetDate]"));
+        });
+        model.Entity<OffboardingObligation>(obligation =>
+        {
+            obligation.ToTable("Obligations");
+            obligation.Property(x => x.RowVersion).IsRowVersion();
+            obligation.Property(x => x.ReferenceKey).HasMaxLength(200);
+            obligation.Property(x => x.Description).HasMaxLength(2000);
+            obligation.Property(x => x.ResolutionRemarks).HasMaxLength(2000);
+            obligation.HasIndex(x => new { x.CompanyId, x.CaseId, x.Kind, x.ReferenceKey }).IsUnique();
+            obligation.HasIndex(x => new { x.CompanyId, x.CaseId, x.Status });
         });
         model.Entity<ExitInterview>(interview =>
         {

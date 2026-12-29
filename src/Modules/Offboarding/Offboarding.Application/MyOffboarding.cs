@@ -54,8 +54,8 @@ public sealed partial class OffboardingCaseService
         var (actor, employee) = RequireEmployee(true);
         var item = await cases.FindAsync(actor.CompanyId, id, true, ct);
         if (item is null || item.EmployeeId != employee) throw new KeyNotFoundException();
-        if (item.Status != OffboardingCaseState.Open)
-            throw new InvalidOperationException("This offboarding case is not open.");
+        if (item.Status == OffboardingCaseState.Cancelled)
+            throw new InvalidOperationException("A cancelled offboarding case cannot record an exit interview.");
         var now = clock.GetUtcNow().UtcDateTime;
         var fields = Fields(input);
         if (item.ExitInterview is null)

@@ -258,6 +258,9 @@ namespace Offboarding.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("AccessCompletedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("Authorization")
                         .IsRequired()
                         .HasMaxLength(2000)
@@ -269,11 +272,34 @@ namespace Offboarding.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("AuthorizedBy")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("CancelReason")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("CancelledAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CancelledByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<int>("ChangeSequence")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("ClosedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ClosedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ClosureRemarks")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime?>("ContractsCompletedAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<Guid>("CoordinatorId")
                         .HasColumnType("uniqueidentifier");
@@ -284,10 +310,62 @@ namespace Offboarding.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("ExecutedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ExecutedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ExecutionAttempts")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ExecutionLastError")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("ExecutionReference")
+                        .HasMaxLength(50)
+                        .HasColumnType("nvarchar(50)");
+
+                    b.Property<DateTime?>("ExecutionStartedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<string>("FinalPayNotes")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<string>("FinalPayReference")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int>("FinalPayStatus")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
+                    b.Property<DateTime?>("FinalPayUpdatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("FinalPayUpdatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateOnly>("LastWorkingDay")
                         .HasColumnType("date");
 
+                    b.Property<DateTime?>("LeaveCompletedAtUtc")
+                        .HasColumnType("datetime2");
+
                     b.Property<Guid>("ReasonId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("ReviewRemarks")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("ReviewedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ReviewedByUserId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<byte[]>("RowVersion")
@@ -295,6 +373,12 @@ namespace Offboarding.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
+
+                    b.Property<DateTime?>("SchedulingCompletedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<DateTime?>("SeparationCompletedAtUtc")
+                        .HasColumnType("datetime2");
 
                     b.Property<int>("Source")
                         .HasColumnType("int");
@@ -323,16 +407,81 @@ namespace Offboarding.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("CompanyId", "EmployeeId")
                         .IsUnique()
-                        .HasFilter("[Status] = 1");
+                        .HasFilter("[Status] <> 3");
 
                     b.HasIndex("CompanyId", "Source", "SourceId")
                         .IsUnique()
-                        .HasFilter("[SourceId] IS NOT NULL");
+                        .HasFilter("[SourceId] IS NOT NULL AND [Status] <> 3");
+
+                    b.HasIndex("CompanyId", "Status", "EffectiveDate");
 
                     b.ToTable("Cases", "offboarding", t =>
                         {
                             t.HasCheckConstraint("CK_OffboardingDates", "[LastWorkingDay] <= [EffectiveDate] AND [LastWorkingDay] <= [TargetDate]");
                         });
+                });
+
+            modelBuilder.Entity("Offboarding.Domain.OffboardingObligation", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CaseId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("InitiatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("InitiatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ReferenceKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("ResolutionRemarks")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<DateTime?>("ResolvedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("ResolvedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("TaskId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "CaseId", "Status");
+
+                    b.HasIndex("CompanyId", "CaseId", "Kind", "ReferenceKey")
+                        .IsUnique();
+
+                    b.ToTable("Obligations", "offboarding");
                 });
 
             modelBuilder.Entity("Offboarding.Domain.OffboardingTemplate", b =>
@@ -567,6 +716,16 @@ namespace Offboarding.Infrastructure.Persistence.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Offboarding.Domain.OffboardingObligation", b =>
+                {
+                    b.HasOne("Offboarding.Domain.OffboardingCase", null)
+                        .WithMany("Obligations")
+                        .HasForeignKey("CompanyId", "CaseId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Offboarding.Domain.SeparationEvent", b =>
                 {
                     b.HasOne("Offboarding.Domain.SeparationRequest", null)
@@ -580,6 +739,8 @@ namespace Offboarding.Infrastructure.Persistence.Migrations
             modelBuilder.Entity("Offboarding.Domain.OffboardingCase", b =>
                 {
                     b.Navigation("History");
+
+                    b.Navigation("Obligations");
 
                     b.Navigation("Tasks");
                 });

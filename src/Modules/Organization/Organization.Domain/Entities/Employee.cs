@@ -97,4 +97,20 @@ public sealed class Employee : ICompanyOwned
     }
 
     public void InvalidateAccess() => AccessStamp = Guid.NewGuid();
+
+    public void Separate(DateOnly effectiveDate, Guid employmentStatusId, Guid separationReasonId, string executionReference)
+    {
+        if (SeparationDate.HasValue)
+            throw new InvalidOperationException("Employment is already separated.");
+        if (effectiveDate == default || effectiveDate < CurrentEmploymentStartDate)
+            throw new ArgumentException("The separation date must be on or after the current employment start date.");
+        if (employmentStatusId == Guid.Empty || separationReasonId == Guid.Empty)
+            throw new ArgumentException("Select an employment status and separation reason.");
+        if (string.IsNullOrWhiteSpace(executionReference))
+            throw new ArgumentException("An execution reference is required for separation.");
+        EmploymentStatusId = employmentStatusId;
+        SeparationDate = effectiveDate;
+        SeparationReasonId = separationReasonId;
+        InvalidateAccess();
+    }
 }

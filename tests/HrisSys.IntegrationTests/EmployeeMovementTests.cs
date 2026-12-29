@@ -10,6 +10,14 @@ namespace HrisSys.IntegrationTests;
 
 public sealed class EmployeeMovementTests
 {
+    private sealed class FixedCompanyContext : ICompanyContext
+    {
+        public Guid? CompanyId => Company.DefaultId;
+        public bool CanReadCompany(Guid companyId) => companyId == Company.DefaultId;
+        public bool CanWriteCompany(Guid companyId) => companyId == Company.DefaultId;
+        public bool CanManageEmployment(Guid companyId) => companyId == Company.DefaultId;
+    }
+
     private sealed class FixedScopeResolver(EmployeeReadScope scope) : IEmployeeReadScopeResolver
     {
         public EmployeeReadScope Scope { get; set; } = scope;
@@ -129,6 +137,58 @@ public sealed class EmployeeMovementTests
         var adminHistory = Assert.Single(await service.EmploymentHistoryAsync(OrganizationSeeder.DefaultEmployeeId, default));
         Assert.Equal(OrganizationSeeder.ActiveStatusId, adminHistory.NewStatusId);
         Assert.Equal("Active", adminHistory.NewStatusName);
+    }
+
+    [Fact]
+    public async Task CompanySeparationUsesTheConfiguredDispositionAndDoesNotWaitForFutureAssignments()
+    {
+        var (db, _, employees) = await CreateAsync();
+        await using var _ = db;
+        var company = await db.Companies.SingleAsync(x => x.Id == Company.DefaultId);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow,
+            TimeZoneInfo.FindSystemTimeZoneById(company.TimeZone)).DateTime);
+        var employee = await employees.SaveAsync(null, Input("MOVE-RETIRE"), Guid.NewGuid(), default);
+        var initialAssignment = await db.EmployeeAssignments.SingleAsync(x => x.EmployeeId == employee.Id);
+        initialAssignment.Close(today);
+        var futureAssignment = new EmployeeAssignment
+        {
+            CompanyId = Company.DefaultId,
+            EmployeeId = employee.Id,
+            DepartmentId = OrganizationSeeder.HrDepartmentId,
+            PositionId = OrganizationSeeder.HrOfficerPositionId,
+            EmploymentTypeId = OrganizationSeeder.ContractualTypeId,
+            EffectiveFrom = today.AddDays(1),
+            Reason = "Future assignment",
+        };
+        futureAssignment.Validate();
+        db.EmployeeAssignments.Add(futureAssignment);
+        await db.SaveChangesAsync();
+        var retirement = await db.SeparationReasons.SingleAsync(x => x.Name == "Retirement");
+        var companyEmployment = new CompanyEmploymentService(db, new FixedCompanyContext(), TimeProvider.System);
+
+        var result = await companyEmployment.SeparateAsync(employee.Id, new CompanySeparationRequest
+        {
+            EffectiveDate = today,
+            SeparationReasonId = retirement.Id,
+            Reason = "Retirement",
+            ExecutionReference = "OFF-RETIRE-01"
+        }, default);
+
+        Assert.Equal(OrganizationSeeder.RetiredStatusId, result.EmploymentStatusId);
+        Assert.False(result.AlreadySeparated);
+        var assignments = await db.EmployeeAssignments.Where(x => x.EmployeeId == employee.Id)
+            .OrderBy(x => x.EffectiveFrom).ToArrayAsync();
+        Assert.Equal(today, assignments[0].EffectiveTo);
+        Assert.Null(assignments[1].EffectiveTo);
+
+        var replay = await companyEmployment.SeparateAsync(employee.Id, new CompanySeparationRequest
+        {
+            EffectiveDate = today,
+            SeparationReasonId = retirement.Id,
+            Reason = "Retirement",
+            ExecutionReference = "OFF-RETIRE-01"
+        }, default);
+        Assert.True(replay.AlreadySeparated);
     }
 
     [Fact]

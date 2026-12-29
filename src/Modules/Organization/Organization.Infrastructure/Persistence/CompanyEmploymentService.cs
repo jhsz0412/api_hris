@@ -7,8 +7,88 @@ using Organization.Domain.Entities;
 
 namespace Organization.Infrastructure.Persistence;
 
-public sealed class CompanyEmploymentService(OrganizationDbContext db, ICompanyContext context) : ICompanyEmploymentService
+public sealed class CompanyEmploymentService(OrganizationDbContext db, ICompanyContext context, TimeProvider clock) : ICompanyEmploymentService
 {
+    public async Task<CompanySeparationResponse> SeparateAsync(Guid employeeId, CompanySeparationRequest request, CancellationToken ct)
+    {
+        var companyId = context.CompanyId ?? throw new UnauthorizedAccessException("Select a company.");
+        if (!context.CanManageEmployment(companyId)) throw new UnauthorizedAccessException("Company write access denied.");
+        ArgumentNullException.ThrowIfNull(request);
+        var reference = request.ExecutionReference?.Trim();
+        if (string.IsNullOrWhiteSpace(reference) || reference.Length > 100)
+            throw new ArgumentException("A valid execution reference is required.");
+        var reason = request.Reason?.Trim();
+        if (string.IsNullOrWhiteSpace(reason) || reason.Length > 450)
+            throw new ArgumentException("A separation reason is required.");
+        var zoneId = await db.Companies.IgnoreQueryFilters().AsNoTracking()
+            .Where(c => c.Id == companyId).Select(c => c.TimeZone).SingleOrDefaultAsync(ct)
+            ?? throw new KeyNotFoundException("Company not found.");
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(zoneId);
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(clock.GetUtcNow(), zone).DateTime);
+        if (request.EffectiveDate == default || request.EffectiveDate > today)
+            throw new ArgumentException("The separation effective date cannot be in the future.");
+        var separationReason = await db.SeparationReasons.IgnoreQueryFilters().AsNoTracking()
+            .Where(r => r.CompanyId == companyId && r.Id == request.SeparationReasonId)
+            .Select(r => r.Name).SingleOrDefaultAsync(ct)
+            ?? throw new ArgumentException("Select a separation reason from the current company.");
+        var endingCode = separationReason.Trim().ToLowerInvariant() switch
+        {
+            "resignation" => "RESIGNED",
+            "retirement" => "RETIRED",
+            "termination or dismissal" => "TERMINATED",
+            _ => "SEPARATED"
+        };
+        await using var transaction = db.Database.IsRelational()
+            ? await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct) : null;
+        try
+        {
+            var employee = await db.Employees.IgnoreQueryFilters()
+                .SingleOrDefaultAsync(e => e.CompanyId == companyId && e.Id == employeeId, ct)
+                ?? throw new KeyNotFoundException("Employment not found.");
+            if (employee.IsArchived) throw new InvalidOperationException("Employment is archived.");
+            if (request.EffectiveDate < employee.CurrentEmploymentStartDate)
+                throw new ArgumentException("The separation effective date must be on or after the employment start date.");
+            if (employee.SeparationDate.HasValue)
+            {
+                if (employee.SeparationDate == request.EffectiveDate &&
+                    employee.SeparationReasonId == request.SeparationReasonId)
+                    return new(employee.Id, employee.CompanyId, request.EffectiveDate,
+                        request.SeparationReasonId, employee.EmploymentStatusId, true, employee.RowVersion);
+                throw new InvalidOperationException("Employment already has a conflicting separation.");
+            }
+            var ending = await (from transition in db.EmploymentStatusTransitions.IgnoreQueryFilters()
+                join status in db.EmploymentStatuses.IgnoreQueryFilters() on transition.ToStatusId equals status.Id
+                where transition.CompanyId == companyId && transition.FromStatusId == employee.EmploymentStatusId &&
+                      status.CompanyId == companyId && status.IsActive && !status.AllowsAccess && status.Code == endingCode
+                select status).FirstOrDefaultAsync(ct)
+                ?? throw new InvalidOperationException($"The configured {endingCode} employment status is unavailable or not an allowed transition.");
+            if (ending.Id == employee.EmploymentStatusId)
+                throw new InvalidOperationException("The employment is already in an ending status.");
+            var assignments = await db.EmployeeAssignments.IgnoreQueryFilters()
+                .Where(a => a.CompanyId == companyId && a.EmployeeId == employeeId).ToListAsync(ct);
+            foreach (var assignment in assignments)
+            {
+                if (assignment.EffectiveTo is not null || assignment.EffectiveFrom > request.EffectiveDate) continue;
+                assignment.Close(request.EffectiveDate);
+            }
+            var previousStatusId = employee.EmploymentStatusId;
+            employee.Separate(request.EffectiveDate, ending.Id, request.SeparationReasonId, reference);
+            var historyReason = $"{reason} ({reference})";
+            if (historyReason.Length > 500) historyReason = historyReason[..500];
+            db.EmployeeEmploymentHistories.Add(History(companyId, employee.Id, previousStatusId, ending.Id,
+                request.EffectiveDate, historyReason));
+            await db.SaveChangesAsync(ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
+            return new(employee.Id, employee.CompanyId, request.EffectiveDate, request.SeparationReasonId,
+                ending.Id, false, employee.RowVersion);
+        }
+        catch
+        {
+            if (transaction is not null) await transaction.RollbackAsync(CancellationToken.None);
+            db.ChangeTracker.Clear(); throw;
+        }
+    }
+
     public Task<CompanyEmploymentResponse> TransferAsync(Guid employeeId, CrossCompanyEmploymentRequest request, CancellationToken ct) =>
         CreateEmployment(employeeId, request, true, ct);
     public Task<CompanyEmploymentResponse> AddConcurrentAsync(Guid employeeId, CrossCompanyEmploymentRequest request, CancellationToken ct) =>

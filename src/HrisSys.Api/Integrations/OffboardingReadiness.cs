@@ -14,8 +14,6 @@ internal sealed class OffboardingReadiness(ICompanyContext company, IOrganizatio
     IEmploymentContractRepository contracts, IIdentityRepository identity, ILeaveApplicationRepository leave,
     IEmployeeScheduleCalendar schedule) : IOffboardingReadiness
 {
-    private EmploymentContract[]? companyContracts;
-
     public async Task<ClearanceReadiness> CheckAsync(OffboardingCase record, CancellationToken ct)
     {
         if (company.CompanyId != record.CompanyId || company.ReadCompanyIds.Count != 1)
@@ -26,7 +24,7 @@ internal sealed class OffboardingReadiness(ICompanyContext company, IOrganizatio
         var contractClosed = false;
         if (methods.Contains(TaskVerification.ContractClosed))
         {
-            companyContracts ??= await contracts.ListAsync(record.CompanyId, ct);
+            var companyContracts = await contracts.ListAsync(record.CompanyId, ct);
             contractClosed = !companyContracts.Any(x => x.EmployeeId == record.EmployeeId &&
                 x.Status is EmploymentContractStatus.PendingApproval or EmploymentContractStatus.Approved or
                     EmploymentContractStatus.Active or EmploymentContractStatus.Signed);

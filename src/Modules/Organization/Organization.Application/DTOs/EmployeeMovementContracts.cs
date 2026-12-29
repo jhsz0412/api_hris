@@ -47,6 +47,23 @@ public sealed class EmploymentStatusChangeRequest
     public byte[]? RowVersion { get; init; }
 }
 
+public sealed class CompanySeparationRequest
+{
+    public DateOnly EffectiveDate { get; init; }
+    public Guid SeparationReasonId { get; init; }
+    [Required, MaxLength(450)] public string Reason { get; init; } = string.Empty;
+    [Required, MaxLength(100)] public string ExecutionReference { get; init; } = string.Empty;
+}
+
+public sealed record CompanySeparationResponse(
+    Guid EmployeeId,
+    Guid CompanyId,
+    DateOnly EffectiveDate,
+    Guid SeparationReasonId,
+    Guid EmploymentStatusId,
+    bool AlreadySeparated,
+    byte[] RowVersion);
+
 public sealed record EmployeeEmploymentHistoryResponse(
     Guid Id,
     Guid EmployeeId,

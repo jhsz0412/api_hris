@@ -32,6 +32,33 @@ public sealed class EmployeeOffboardingController(OffboardingCaseService service
     public Task<OffboardingView> SaveExitInterview(Guid id, ExitInterviewInput input, CancellationToken ct) =>
         service.SaveExitInterviewAsync(id, input, ct);
 
+    [HttpGet("due"), Authorize(Policy = Read)]
+    public Task<OffboardingView[]> Due(CancellationToken ct) => service.DueAsync(ct);
+
+    [HttpPost("{id:guid}/review"), Authorize(Policy = Manage)]
+    public Task<OffboardingView> Review(Guid id, ReviewInput input, CancellationToken ct) =>
+        service.ReviewAsync(id, input, ct);
+
+    [HttpPost("{id:guid}/cancel"), Authorize(Policy = Manage)]
+    public Task<OffboardingView> Cancel(Guid id, CancelInput input, CancellationToken ct) =>
+        service.CancelAsync(id, input, ct);
+
+    [HttpPost("{id:guid}/execute"), Authorize(Policy = Manage)]
+    public Task<OffboardingView> Execute(Guid id, ExecutionInput input, CancellationToken ct) =>
+        service.ExecuteAsync(id, input, ct);
+
+    [HttpPost("{id:guid}/final-pay"), Authorize(Policy = Manage)]
+    public Task<OffboardingView> FinalPay(Guid id, FinalPayInput input, CancellationToken ct) =>
+        service.ChangeFinalPayAsync(id, input, ct);
+
+    [HttpPost("{id:guid}/obligations/{obligationId:guid}"), Authorize(Policy = Manage)]
+    public Task<OffboardingView> ChangeObligation(Guid id, Guid obligationId, ObligationAction input,
+        CancellationToken ct) => service.ChangeObligationAsync(id, obligationId, input, ct);
+
+    [HttpPost("{id:guid}/close"), Authorize(Policy = Manage)]
+    public Task<OffboardingView> Close(Guid id, ClosureInput input, CancellationToken ct) =>
+        service.CloseAsync(id, input, ct);
+
     [HttpPost, Authorize(Policy = Manage)]
     public Task<OffboardingView> Create(StartOffboarding input, CancellationToken ct) => service.InitializeAsync(input, ct);
 }

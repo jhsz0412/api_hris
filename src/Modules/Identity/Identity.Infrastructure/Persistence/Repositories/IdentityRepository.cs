@@ -15,6 +15,36 @@ public sealed class IdentityRepository(IdentityDbContext db, CurrentAccess curre
              membership.IsActive && !membership.IsService && user.IsActive
          select user.Id).AnyAsync(ct);
 
+    public async Task<int> DeactivateCompanyMembershipsAsync(Guid companyId, Guid employeeId, CancellationToken ct)
+    {
+        var rows = await db.CompanyMemberships
+            .Where(m => m.CompanyId == companyId && m.EmployeeId == employeeId && !m.IsService)
+            .ToListAsync(ct);
+        if (rows.Count == 0) return 0;
+        var principals = rows.Select(x => x.PrincipalId).Distinct().ToArray();
+        foreach (var row in rows) row.IsActive = false;
+        var stillAuthorized = await db.CompanyMemberships.AsNoTracking()
+            .Where(m => principals.Contains(m.PrincipalId) && !m.IsService && m.IsActive &&
+                (m.CompanyId != companyId || m.EmployeeId != employeeId))
+            .Select(m => m.PrincipalId).Distinct().ToArrayAsync(ct);
+        var revoke = principals.Except(stillAuthorized).ToArray();
+        await using var transaction = db.Database.IsRelational() ? await db.Database.BeginTransactionAsync(ct) : null;
+        try
+        {
+            await db.SaveChangesAsync(ct);
+            foreach (var principal in revoke)
+                await RevokeAllAsync(principal, null, "OffboardingNoRemainingCompanyMembership", ct);
+            if (transaction is not null) await transaction.CommitAsync(ct);
+        }
+        catch
+        {
+            if (transaction is not null) await transaction.RollbackAsync(CancellationToken.None);
+            db.ChangeTracker.Clear();
+            throw;
+        }
+        return rows.Count;
+    }
+
     public Task<bool> HasCompanyMembershipAsync(Guid userId, Guid companyId, CancellationToken ct) =>
         db.CompanyMemberships.AnyAsync(m => m.PrincipalId == userId && m.CompanyId == companyId && !m.IsService && m.IsActive, ct);
     private IQueryable<User> AccountGraph => db.Users.Include(u => u.Credential)

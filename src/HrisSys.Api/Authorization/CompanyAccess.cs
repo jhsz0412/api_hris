@@ -21,13 +21,14 @@ public sealed class CompanyAccess(CurrentAccess current) : ICompanyContext
     public bool CanWriteCompany(Guid id) => !current.MustChangePassword && (current.GroupWrite || Memberships.Contains(id));
     public bool CanManageEmployment(Guid id) => CanManage(id, "employees.manage");
     public bool CanManageCompany(Guid id) => CanManage(id, "companies.manage");
+    private IEnumerable<Grant> EffectiveGrants => allGrants.Concat(current.Grants);
     internal bool HasCompanyGrant(Guid companyId, string permission) =>
-        allGrants.Any(g => g.CompanyId == companyId && g.Permission == permission && g.ScopeType == ScopeType.Organization);
+        EffectiveGrants.Any(g => g.CompanyId == companyId && g.Permission == permission && g.ScopeType == ScopeType.Organization);
     internal Guid[] GrantedCompanyIds(string permission) =>
-        allGrants.Where(g => g.Permission == permission && g.ScopeType == ScopeType.Organization)
+        EffectiveGrants.Where(g => g.Permission == permission && g.ScopeType == ScopeType.Organization)
             .Select(g => g.CompanyId).Distinct().ToArray();
     private bool CanManage(Guid id, string permission) => !current.MustChangePassword && (current.GroupWrite ||
-        Memberships.Contains(id) && allGrants.Any(g => g.CompanyId == id && g.ScopeType == ScopeType.Organization && g.Permission == permission));
+        Memberships.Contains(id) && EffectiveGrants.Any(g => g.CompanyId == id && g.ScopeType == ScopeType.Organization && g.Permission == permission));
 
     public async Task SelectAsync(HttpContext http, CancellationToken ct)
     {

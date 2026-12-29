@@ -31,6 +31,7 @@ public sealed class OffboardingSelfServiceTests
             .AddSingleton<ISeparationDirectory>(directory)
             .AddSingleton<IOffboardingSourceDirectory>(sources)
             .AddSingleton<IOffboardingReadiness>(readiness)
+            .AddSingleton<IOffboardingExecutionGateway, Gateway>()
             .AddSingleton<TimeProvider>(new Clock(now))
             .BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -255,6 +256,18 @@ public sealed class OffboardingSelfServiceTests
     {
         public ClearanceReadiness Value { get; set; } = ClearanceReadiness.Empty;
         public Task<ClearanceReadiness> CheckAsync(OffboardingCase item, CancellationToken ct) => Task.FromResult(Value);
+    }
+
+    private sealed class Gateway : IOffboardingExecutionGateway
+    {
+        public Task<OffboardingObligationDraft[]> ReconcileContractsAsync(OffboardingCase item, string reference, CancellationToken ct) =>
+            Task.FromResult(Array.Empty<OffboardingObligationDraft>());
+        public Task<OffboardingObligationDraft[]> ReconcileLeaveAsync(OffboardingCase item, string reference, CancellationToken ct) =>
+            Task.FromResult(Array.Empty<OffboardingObligationDraft>());
+        public Task<OffboardingObligationDraft[]> ReconcileSchedulingAsync(OffboardingCase item, string reference, CancellationToken ct) =>
+            Task.FromResult(Array.Empty<OffboardingObligationDraft>());
+        public Task SeparateAsync(OffboardingCase item, string reference, CancellationToken ct) => Task.CompletedTask;
+        public Task RevokeAccessAsync(OffboardingCase item, string reference, CancellationToken ct) => Task.CompletedTask;
     }
 
     private sealed class Access(Guid company) : IOffboardingAccess

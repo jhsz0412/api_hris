@@ -13,9 +13,23 @@ public interface IOffboardingRepository
 {
     Task<OffboardingCase[]> ListAsync(Guid company, Guid? employee, bool tasks, CancellationToken ct);
     Task<OffboardingCase?> FindAsync(Guid company, Guid id, bool track, CancellationToken ct);
+    Task<OffboardingCase[]> DueForExecutionAsync(Guid company, DateOnly today, CancellationToken ct);
     void Add(OffboardingCase item);
     void AddInterview(ExitInterview item);
+    void AddObligation(OffboardingObligation item);
     Task SaveAsync(CancellationToken ct);
+}
+
+public sealed record OffboardingObligationDraft(OffboardingObligationKind Kind, string ReferenceKey,
+    string Description, Guid? TaskId = null);
+
+public interface IOffboardingExecutionGateway
+{
+    Task<OffboardingObligationDraft[]> ReconcileContractsAsync(OffboardingCase item, string executionReference, CancellationToken ct);
+    Task<OffboardingObligationDraft[]> ReconcileLeaveAsync(OffboardingCase item, string executionReference, CancellationToken ct);
+    Task<OffboardingObligationDraft[]> ReconcileSchedulingAsync(OffboardingCase item, string executionReference, CancellationToken ct);
+    Task SeparateAsync(OffboardingCase item, string executionReference, CancellationToken ct);
+    Task RevokeAccessAsync(OffboardingCase item, string executionReference, CancellationToken ct);
 }
 
 public sealed record StartOffboarding(Guid EmployeeId, SeparationSource Source, Guid? SourceId,
@@ -43,12 +57,28 @@ public sealed record ExitInterviewView(Guid Id, DateOnly? InterviewDate, string?
         item.SubmittedBy, item.SubmittedAtUtc, item.ReviewedBy, item.ReviewedAtUtc, item.ClosedBy, item.ClosedAtUtc,
         item.RowVersion);
 }
+public sealed record ObligationView(Guid Id, string Kind, string ReferenceKey, Guid? TaskId, string Description,
+    string Status, Guid CreatedByUserId, DateTime CreatedAtUtc, Guid? ResolvedByUserId, DateTime? ResolvedAtUtc,
+    string? Remarks, byte[] RowVersion);
+public sealed record FinalPayHandoffView(string Status, string? Reference, string? Notes,
+    Guid? UpdatedByUserId, DateTime? UpdatedAtUtc, bool Ready);
 public sealed record OffboardingView(Guid Id, Guid EmployeeId, string? EmployeeName, Guid ReasonId, Guid? DepartmentId, string? Coordinator,
     DateOnly LastWorkingDay, DateOnly EffectiveDate, DateOnly TargetDate, string Source, Guid? SourceId,
     string Status, string TemplateName, int TemplateRevision, bool OpenOnboarding, byte[] RowVersion, ClearanceView[] Tasks,
     ClearanceHistoryView[] History, int TotalTasks, int CompletedTasks, int WaivedTasks, int OverdueTasks,
-    ExitInterviewView? ExitInterview);
+    ExitInterviewView? ExitInterview, Guid? ReviewedByUserId, DateTime? ReviewedAtUtc, string? ReviewRemarks,
+    string? ExecutionReference, Guid? ExecutedByUserId, DateTime? ExecutedAtUtc, DateTime? ExecutionStartedAtUtc,
+    int ExecutionAttempts, string? ExecutionLastError, bool ExecutionDue, bool ContractsCompleted, bool LeaveCompleted,
+    bool SchedulingCompleted, bool SeparationCompleted, bool AccessCompleted,
+    Guid? ClosedByUserId, DateTime? ClosedAtUtc, string? ClosureRemarks, DateTime? CancelledAtUtc, string? CancelReason,
+    FinalPayHandoffView FinalPay, ObligationView[] Obligations, int OpenObligations, bool CanClose);
 public sealed record TaskAction(string Action, string? Remarks, Guid? AssignedEmployeeId, Guid? ResponsibleDepartmentId, byte[] RowVersion);
+public sealed record ReviewInput(string? Action, string? Remarks, byte[] RowVersion);
+public sealed record CancelInput(string? Reason, byte[] RowVersion);
+public sealed record ExecutionInput(byte[]? RowVersion);
+public sealed record FinalPayInput(string? Status, string? Reference, string? Notes, byte[] RowVersion);
+public sealed record ObligationAction(string? Action, string? Remarks, byte[] RowVersion);
+public sealed record ClosureInput(string? Remarks, byte[] RowVersion);
 public sealed record ExitInterviewInput(string? Action, DateOnly? InterviewDate, string? Interviewer, string? Reason,
     string? WhatWentWell, string? WhatCouldImprove, string? Suggestions, int? OverallRating, int? ManagementRating,
     int? WorkEnvironmentRating, string? Comments, string? HrNotes, byte[]? RowVersion);
@@ -77,7 +107,7 @@ public interface IOffboardingReadiness
 public sealed partial class OffboardingCaseService(IOffboardingRepository cases, ISeparationRepository requests,
     ITemplateRepository templates, IOffboardingAccess access, ISeparationDirectory directory,
     IOffboardingDirectory templateDirectory, IOffboardingSourceDirectory sources, IOffboardingReadiness readiness,
-    TimeProvider clock)
+    IOffboardingExecutionGateway gateway, TimeProvider clock)
 {
     public async Task<OffboardingView[]> ListAsync(Guid? employee, CancellationToken ct)
     {
@@ -105,9 +135,10 @@ public sealed partial class OffboardingCaseService(IOffboardingRepository cases,
     {
         var company = access.Require(OffboardingPermissions.Manage, false).CompanyId;
         var all = await cases.ListAsync(company, null, false, ct);
-        var linked = all.Where(x => x.SourceId.HasValue).Select(x => (x.Source, x.SourceId!.Value)).ToHashSet();
+        var linked = all.Where(x => x.Status != OffboardingCaseState.Cancelled && x.SourceId.HasValue)
+            .Select(x => (x.Source, x.SourceId!.Value)).ToHashSet();
         var employees = await directory.EmployeesAsync(company, ct);
-        var openEmployees = all.Where(x => x.Status == OffboardingCaseState.Open).Select(x => x.EmployeeId).ToHashSet();
+        var openEmployees = all.Where(x => x.Status != OffboardingCaseState.Cancelled).Select(x => x.EmployeeId).ToHashSet();
         var authorized = (await requests.ListAsync(company, null, ct)).Where(x => x.DulyAuthorized)
             .Select(x => new OffboardingSource(SeparationSource.Request, x.Id, x.EmployeeId,
                 $"Separation request · {x.Requested:yyyy-MM-dd}", x.EffectiveDate, x.ReasonId, x.LastWorkingDay));
@@ -136,7 +167,7 @@ public sealed partial class OffboardingCaseService(IOffboardingRepository cases,
             roster.GetValueOrDefault(input.CoordinatorId) is not { Eligible: true })
             throw new ArgumentException("Choose an eligible company employment and coordinator.");
         var all = await cases.ListAsync(company, employee.Id, false, ct);
-        if (all.Any(x => x.Status == OffboardingCaseState.Open || input.SourceId.HasValue && x.Source == input.Source && x.SourceId == input.SourceId))
+        if (all.Any(x => x.Status != OffboardingCaseState.Cancelled))
             throw new InvalidOperationException("Offboarding already exists for this employment or source.");
 
         var (reason, last, effective, basis) = await ResolveSourceAsync(input, company, ct);
@@ -209,6 +240,221 @@ public sealed partial class OffboardingCaseService(IOffboardingRepository cases,
         item.RecordTaskChange(task, action, actor.UserId, now, historyRemarks);
         await cases.SaveAsync(ct);
         return await DetailViewAsync(item, roster, ct);
+    }
+
+    public async Task<OffboardingView> ReviewAsync(Guid id, ReviewInput input, CancellationToken ct)
+    {
+        var action = input.Action?.Trim().ToLowerInvariant();
+        if (action is not ("approve" or "reopen"))
+            throw new ArgumentException("Select a valid review action.");
+        var actor = access.Require(OffboardingPermissions.Manage, true);
+        var item = await cases.FindAsync(actor.CompanyId, id, true, ct) ?? throw new KeyNotFoundException();
+        item.CheckVersion(input.RowVersion);
+        var now = clock.GetUtcNow().UtcDateTime;
+        if (action == "reopen")
+        {
+            item.ReopenReview(actor.UserId, now, input.Remarks);
+            foreach (var obligation in item.Obligations.Where(x =>
+                         x.Status == OffboardingObligationStatus.Open && x.Kind == OffboardingObligationKind.TaskFollowUp))
+                obligation.Resolve(actor.UserId, now, "Review reopened for checklist correction.");
+            await cases.SaveAsync(ct);
+            return await DetailViewAsync(item, ct);
+        }
+        if (item.Status != OffboardingCaseState.Open)
+            throw new InvalidOperationException("Only open offboarding cases can be reviewed.");
+        var source = await readiness.CheckAsync(item, ct);
+        var resolvedTaskIds = new HashSet<Guid>();
+        foreach (var task in item.Tasks)
+        {
+            var resolved = task.Status == ClearanceTaskStatus.Waived && task.HasValidWaiver ||
+                task.Status == ClearanceTaskStatus.Completed && (!task.RequiresSource || source.Meets(task));
+            if (task.Mandatory && !resolved)
+                throw new InvalidOperationException(
+                    $"Mandatory task '{task.Name}' must be completed with a ready source or validly waived before review.");
+            if (task.Mandatory || resolved)
+            {
+                if (resolved) resolvedTaskIds.Add(task.Id);
+                continue;
+            }
+            var key = task.Id.ToString();
+            var description = $"Follow up checklist task '{task.Name}' (due {task.DueDate:yyyy-MM-dd}, status {task.Status}).";
+            if (description.Length > 2000) description = description[..2000];
+            var existing = item.Obligations.FirstOrDefault(x =>
+                x.Kind == OffboardingObligationKind.TaskFollowUp && x.ReferenceKey == key);
+            if (existing is null)
+            {
+                var created = item.AddObligation(OffboardingObligationKind.TaskFollowUp, key, description, task.Id,
+                    actor.UserId, now);
+                cases.AddObligation(created);
+            }
+            else if (existing.Status != OffboardingObligationStatus.Open)
+            {
+                existing.Reopen(actor.UserId, now, "Task remains unresolved at review.");
+            }
+        }
+        foreach (var obligation in item.Obligations.Where(x =>
+                     x.Status == OffboardingObligationStatus.Open && x.Kind == OffboardingObligationKind.TaskFollowUp &&
+                     x.TaskId is Guid taskId && resolvedTaskIds.Contains(taskId)))
+            obligation.Resolve(actor.UserId, now, "Task resolved before review.");
+        item.ApproveReview(actor.UserId, now, input.Remarks);
+        await cases.SaveAsync(ct);
+        return await DetailViewAsync(item, ct);
+    }
+
+    public async Task<OffboardingView> CancelAsync(Guid id, CancelInput input, CancellationToken ct)
+    {
+        var actor = access.Require(OffboardingPermissions.Manage, true);
+        var item = await cases.FindAsync(actor.CompanyId, id, true, ct) ?? throw new KeyNotFoundException();
+        item.CheckVersion(input.RowVersion);
+        item.Cancel(actor.UserId, clock.GetUtcNow().UtcDateTime, input.Reason);
+        await cases.SaveAsync(ct);
+        return await DetailViewAsync(item, ct);
+    }
+
+    public async Task<OffboardingView> ChangeFinalPayAsync(Guid id, FinalPayInput input, CancellationToken ct)
+    {
+        if (!Enum.TryParse<FinalPayHandoffStatus>(input.Status?.Trim(), true, out var status))
+            throw new ArgumentException("Select a valid final pay handoff status.");
+        var actor = access.Require(OffboardingPermissions.Manage, true);
+        var item = await cases.FindAsync(actor.CompanyId, id, true, ct) ?? throw new KeyNotFoundException();
+        item.CheckVersion(input.RowVersion);
+        item.UpdateFinalPay(status, input.Reference, input.Notes, actor.UserId, clock.GetUtcNow().UtcDateTime);
+        await cases.SaveAsync(ct);
+        return await DetailViewAsync(item, ct);
+    }
+
+    public async Task<OffboardingView> ChangeObligationAsync(Guid id, Guid obligationId, ObligationAction input,
+        CancellationToken ct)
+    {
+        var action = input.Action?.Trim().ToLowerInvariant();
+        if (action is not ("resolve" or "waive" or "reopen"))
+            throw new ArgumentException("Select a valid obligation action.");
+        var actor = access.Require(OffboardingPermissions.Manage, true);
+        var item = await cases.FindAsync(actor.CompanyId, id, true, ct) ?? throw new KeyNotFoundException();
+        if (item.Status is OffboardingCaseState.Cancelled or OffboardingCaseState.Closed)
+            throw new InvalidOperationException("Obligations for closed or cancelled offboarding cases cannot be changed.");
+        var obligation = item.Obligations.SingleOrDefault(x => x.Id == obligationId) ?? throw new KeyNotFoundException();
+        obligation.CheckVersion(input.RowVersion);
+        var now = clock.GetUtcNow().UtcDateTime;
+        switch (action)
+        {
+            case "resolve":
+                obligation.Resolve(actor.UserId, now, input.Remarks);
+                break;
+            case "waive":
+                obligation.Waive(actor.UserId, now, input.Remarks);
+                break;
+            default:
+                obligation.Reopen(actor.UserId, now, input.Remarks);
+                break;
+        }
+        var note = input.Remarks?.Trim();
+        var historyRemarks = string.IsNullOrEmpty(note) ? obligation.Description : $"{obligation.Description}: {note}";
+        if (historyRemarks.Length > 2000) historyRemarks = historyRemarks[..2000];
+        item.RecordHistory($"obligation-{action}", null, actor.UserId, now, historyRemarks);
+        await cases.SaveAsync(ct);
+        return await DetailViewAsync(item, ct);
+    }
+
+    public async Task<OffboardingView> CloseAsync(Guid id, ClosureInput input, CancellationToken ct)
+    {
+        var actor = access.Require(OffboardingPermissions.Manage, true);
+        var item = await cases.FindAsync(actor.CompanyId, id, true, ct) ?? throw new KeyNotFoundException();
+        item.CheckVersion(input.RowVersion);
+        if (item.Status != OffboardingCaseState.Executed)
+            throw new InvalidOperationException("Only executed offboarding cases can be closed.");
+        if (item.Obligations.Any(x => x.Status == OffboardingObligationStatus.Open))
+            throw new InvalidOperationException("Resolve or waive all open obligations before closure.");
+        item.Close(actor.UserId, clock.GetUtcNow().UtcDateTime, input.Remarks);
+        await cases.SaveAsync(ct);
+        return await DetailViewAsync(item, ct);
+    }
+
+    public async Task<OffboardingView[]> DueAsync(CancellationToken ct)
+    {
+        var company = access.Require(OffboardingPermissions.Read, false).CompanyId;
+        var roster = (await directory.EmployeesAsync(company, ct)).ToDictionary(x => x.Id);
+        var today = await directory.TodayAsync(company, ct);
+        var departments = (await templateDirectory.DepartmentsAsync(company, ct)).ToDictionary(x => x.Id, x => x.Name);
+        var confidential = access.Has(OffboardingPermissions.Confidential, false);
+        var items = await cases.DueForExecutionAsync(company, today, ct);
+        return items.Select(item => View(item, roster, false, false, today, ClearanceReadiness.Empty, departments,
+            confidential, false)).ToArray();
+    }
+
+    public async Task<OffboardingView> ExecuteAsync(Guid id, ExecutionInput input, CancellationToken ct)
+    {
+        var actor = access.Require(OffboardingPermissions.Manage, true);
+        var item = await cases.FindAsync(actor.CompanyId, id, true, ct) ?? throw new KeyNotFoundException();
+        if (item.Status == OffboardingCaseState.Executed)
+            return await DetailViewAsync(item, ct);
+        if (item.Status != OffboardingCaseState.PendingExecution)
+            throw new InvalidOperationException("Only offboarding pending execution can be executed.");
+        if (input.RowVersion is null || !item.RowVersion.SequenceEqual(input.RowVersion))
+            throw new InvalidOperationException("Offboarding changed. Reload and retry.");
+        var today = await directory.TodayAsync(actor.CompanyId, ct);
+        if (item.EffectiveDate > today)
+            throw new InvalidOperationException("The separation effective date has not been reached.");
+        item.BeginExecution(actor.UserId, clock.GetUtcNow().UtcDateTime);
+        await cases.SaveAsync(ct);
+        var reference = item.ExecutionReference!;
+        try
+        {
+            if (!item.ContractsCompletedAtUtc.HasValue)
+            {
+                var drafts = await gateway.ReconcileContractsAsync(item, reference, ct);
+                AddObligations(item, drafts, actor.UserId, clock.GetUtcNow().UtcDateTime);
+                item.CompleteExecutionStep(OffboardingObligationKind.Contract, actor.UserId, clock.GetUtcNow().UtcDateTime);
+                await cases.SaveAsync(ct);
+            }
+            if (!item.LeaveCompletedAtUtc.HasValue)
+            {
+                var drafts = await gateway.ReconcileLeaveAsync(item, reference, ct);
+                AddObligations(item, drafts, actor.UserId, clock.GetUtcNow().UtcDateTime);
+                item.CompleteExecutionStep(OffboardingObligationKind.Leave, actor.UserId, clock.GetUtcNow().UtcDateTime);
+                await cases.SaveAsync(ct);
+            }
+            if (!item.SchedulingCompletedAtUtc.HasValue)
+            {
+                var drafts = await gateway.ReconcileSchedulingAsync(item, reference, ct);
+                AddObligations(item, drafts, actor.UserId, clock.GetUtcNow().UtcDateTime);
+                item.CompleteExecutionStep(OffboardingObligationKind.Scheduling, actor.UserId, clock.GetUtcNow().UtcDateTime);
+                await cases.SaveAsync(ct);
+            }
+            if (!item.SeparationCompletedAtUtc.HasValue)
+            {
+                await gateway.SeparateAsync(item, reference, ct);
+                item.CompleteSeparationStep(actor.UserId, clock.GetUtcNow().UtcDateTime);
+                await cases.SaveAsync(ct);
+            }
+            if (!item.AccessCompletedAtUtc.HasValue)
+            {
+                await gateway.RevokeAccessAsync(item, reference, ct);
+                item.CompleteAccessStep(actor.UserId, clock.GetUtcNow().UtcDateTime);
+                await cases.SaveAsync(ct);
+            }
+            item.MarkExecuted(actor.UserId, clock.GetUtcNow().UtcDateTime);
+            await cases.SaveAsync(ct);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            item.RecordExecutionFailure(ex.Message, actor.UserId, clock.GetUtcNow().UtcDateTime);
+            try { await cases.SaveAsync(CancellationToken.None); } catch { /* Preserve the original failure. */ }
+            throw;
+        }
+        return await DetailViewAsync(item, ct);
+    }
+
+    private void AddObligations(OffboardingCase item, IEnumerable<OffboardingObligationDraft> drafts, Guid userId, DateTime now)
+    {
+        foreach (var draft in drafts)
+        {
+            if (string.IsNullOrWhiteSpace(draft.ReferenceKey) || string.IsNullOrWhiteSpace(draft.Description)) continue;
+            var key = draft.ReferenceKey.Trim();
+            if (item.Obligations.Any(x => x.Kind == draft.Kind && x.ReferenceKey == key)) continue;
+            var created = item.AddObligation(draft.Kind, key, draft.Description, draft.TaskId, userId, now);
+            cases.AddObligation(created);
+        }
     }
 
     private async Task<(Guid Reason, DateOnly Last, DateOnly Effective, string Basis)> ResolveSourceAsync(StartOffboarding input,
@@ -286,6 +532,18 @@ public sealed partial class OffboardingCaseService(IOffboardingRepository cases,
             .Select(x => new ClearanceHistoryView(x.TaskId, x.Action, x.ActorUserId, x.AtUtc, x.Remarks)).ToArray() : [];
         var interview = detail && item.ExitInterview is not null
             ? ExitInterviewView.From(item.ExitInterview, confidential, self) : null;
+        var obligations = !self && detail
+            ? item.Obligations.OrderBy(x => x.InitiatedAtUtc).ThenBy(x => x.Id).Select(x => new ObligationView(
+                x.Id, x.Kind.ToString(), x.ReferenceKey, x.TaskId, x.Description, x.Status.ToString(),
+                x.InitiatedByUserId, x.InitiatedAtUtc, x.ResolvedByUserId, x.ResolvedAtUtc, x.ResolutionRemarks,
+                x.RowVersion)).ToArray()
+            : [];
+        var openObligations = self ? 0 : item.Obligations.Count(x => x.Status == OffboardingObligationStatus.Open);
+        var finalPay = self
+            ? new FinalPayHandoffView("Pending", null, null, null, null, false)
+            : new FinalPayHandoffView(item.FinalPayStatus.ToString(), item.FinalPayReference, item.FinalPayNotes,
+                item.FinalPayUpdatedByUserId, item.FinalPayUpdatedAtUtc, item.IsFinalPayReady);
+        var canClose = item.Status == OffboardingCaseState.Executed && openObligations == 0 && item.IsFinalPayReady;
         return new(item.Id, item.EmployeeId, roster.GetValueOrDefault(item.EmployeeId)?.Name, item.ReasonId,
             roster.GetValueOrDefault(item.EmployeeId)?.DepartmentId, roster.GetValueOrDefault(item.CoordinatorId)?.Name,
             item.LastWorkingDay, item.EffectiveDate, item.TargetDate, item.Source.ToString(), detail ? item.SourceId : null,
@@ -293,6 +551,16 @@ public sealed partial class OffboardingCaseService(IOffboardingRepository cases,
             detail ? tasks : [],
             history,
             tasks.Length, rows.Count(x => x.Status == ClearanceTaskStatus.Completed),
-            rows.Count(x => x.Status == ClearanceTaskStatus.Waived), rows.Count(x => x.Overdue), interview);
+            rows.Count(x => x.Status == ClearanceTaskStatus.Waived), rows.Count(x => x.Overdue), interview,
+            item.ReviewedByUserId, item.ReviewedAtUtc, self ? null : item.ReviewRemarks,
+            item.ExecutionReference, item.ExecutedByUserId, item.ExecutedAtUtc, item.ExecutionStartedAtUtc,
+            item.ExecutionAttempts, item.ExecutionLastError,
+            item.Status == OffboardingCaseState.PendingExecution && item.EffectiveDate <= today,
+            item.ContractsCompletedAtUtc.HasValue, item.LeaveCompletedAtUtc.HasValue,
+            item.SchedulingCompletedAtUtc.HasValue, item.SeparationCompletedAtUtc.HasValue,
+            item.AccessCompletedAtUtc.HasValue,
+            item.ClosedByUserId, item.ClosedAtUtc, self ? null : item.ClosureRemarks,
+            item.CancelledAtUtc, self ? null : item.CancelReason,
+            finalPay, obligations, openObligations, canClose);
     }
 }

@@ -30,6 +30,7 @@ public sealed class OffboardingCaseTests
             .AddSingleton<ISeparationDirectory>(directory)
             .AddSingleton<IOffboardingSourceDirectory>(sources)
             .AddSingleton<IOffboardingReadiness>(readiness)
+            .AddSingleton<IOffboardingExecutionGateway, Gateway>()
             .AddSingleton<TimeProvider>(new Clock(now))
             .BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -162,6 +163,81 @@ public sealed class OffboardingCaseTests
     }
 
     [Fact, Trait("Category", "SqlServer")]
+    public async Task FinalReviewExecutionAndClosureAreDueIdempotentAndKeepObligations()
+    {
+        var connection = $@"Server=(localdb)\MSSQLLocalDB;Integrated Security=True;TrustServerCertificate=True;Database=HrisSys_OffboardExecutionTest_{Guid.NewGuid():N}";
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ConnectionStrings:HrisSys"] = connection
+        }).Build();
+        var company = Guid.NewGuid();
+        var directory = new Directory();
+        var sources = new Sources(directory.ContractEmployee.Id);
+        var readiness = new Readiness();
+        var gateway = new Gateway
+        {
+            ContractDrafts = [new(OffboardingObligationKind.Contract, "contract-1", "Resolve contract in Personnel.")]
+        };
+        var now = new DateTimeOffset(2026, 12, 29, 1, 0, 0, TimeSpan.Zero);
+        await using var provider = new ServiceCollection().AddOffboarding(config)
+            .AddSingleton<IOffboardingAccess>(new Access(company))
+            .AddSingleton<IOffboardingDirectory>(directory)
+            .AddSingleton<ISeparationDirectory>(directory)
+            .AddSingleton<IOffboardingSourceDirectory>(sources)
+            .AddSingleton<IOffboardingReadiness>(readiness)
+            .AddSingleton<IOffboardingExecutionGateway>(gateway)
+            .AddSingleton<TimeProvider>(new Clock(now))
+            .BuildServiceProvider();
+        await using var scope = provider.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<OffboardingDbContext>();
+        var service = scope.ServiceProvider.GetRequiredService<OffboardingCaseService>();
+        try
+        {
+            await db.Database.MigrateAsync();
+            await new OffboardingSeeder(db).SeedAsync([company]);
+            var item = await service.InitializeAsync(new(directory.ManualEmployee.Id, SeparationSource.Manual, null,
+                directory.Reason, directory.Today, directory.Today, directory.Today, directory.CoordinatorId, null,
+                "Approved separation authority"), default);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => service.ReviewAsync(item.Id,
+                new("approve", null, item.RowVersion), default));
+
+            foreach (var task in item.Tasks.Where(x => x.Mandatory))
+                item = await service.ChangeTaskAsync(item.Id, task.Id,
+                    new("complete", "Completed for final review.", null, null, item.RowVersion), default);
+            item = await service.ReviewAsync(item.Id, new("approve", "Final clearance reviewed.", item.RowVersion), default);
+            Assert.Equal("PendingExecution", item.Status);
+            Assert.True(item.ExecutionDue);
+            Assert.NotEmpty(item.Obligations);
+
+            item = await service.ExecuteAsync(item.Id, new(item.RowVersion), default);
+            Assert.Equal("Executed", item.Status);
+            Assert.True(item.ContractsCompleted && item.LeaveCompleted && item.SchedulingCompleted &&
+                item.SeparationCompleted && item.AccessCompleted);
+            Assert.Equal(1, item.Obligations.Count(x => x.Kind == "Contract"));
+            Assert.Equal(1, gateway.SeparationCalls);
+            Assert.Equal(1, gateway.AccessCalls);
+
+            var replay = await service.ExecuteAsync(item.Id, new(item.RowVersion), default);
+            Assert.Equal("Executed", replay.Status);
+            Assert.Equal(1, gateway.SeparationCalls);
+            foreach (var obligation in replay.Obligations.Where(x => x.Status == "Open"))
+                replay = await service.ChangeObligationAsync(replay.Id, obligation.Id,
+                    new("resolve", "Follow-up completed.", obligation.RowVersion), default);
+            Assert.Equal(0, replay.OpenObligations);
+
+            replay = await service.ChangeFinalPayAsync(replay.Id,
+                new("Completed", "PAY-2026-01", null, replay.RowVersion), default);
+            Assert.True(replay.CanClose);
+            replay = await service.CloseAsync(replay.Id, new("Closed after follow-up.", replay.RowVersion), default);
+            Assert.Equal("Closed", replay.Status);
+        }
+        finally
+        {
+            await db.Database.EnsureDeletedAsync();
+        }
+    }
+
+    [Fact, Trait("Category", "SqlServer")]
     public async Task ClearanceTasksEnforceSourceReadinessWorkflowAndConcurrency()
     {
         var connection = $@"Server=(localdb)\MSSQLLocalDB;Integrated Security=True;TrustServerCertificate=True;Database=HrisSys_OffboardTaskTest_{Guid.NewGuid():N}";
@@ -181,6 +257,7 @@ public sealed class OffboardingCaseTests
             .AddSingleton<ISeparationDirectory>(directory)
             .AddSingleton<IOffboardingSourceDirectory>(sources)
             .AddSingleton<IOffboardingReadiness>(readiness)
+            .AddSingleton<IOffboardingExecutionGateway, Gateway>()
             .AddSingleton<TimeProvider>(new Clock(now))
             .BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -345,6 +422,7 @@ public sealed class OffboardingCaseTests
             .AddSingleton<ISeparationDirectory>(directory)
             .AddSingleton<IOffboardingSourceDirectory>(sources)
             .AddSingleton<IOffboardingReadiness>(readiness)
+            .AddSingleton<IOffboardingExecutionGateway, Gateway>()
             .AddSingleton<TimeProvider>(new Clock(now))
             .BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
@@ -528,6 +606,21 @@ public sealed class OffboardingCaseTests
         }
 
         public Task<ClearanceReadiness> CheckAsync(OffboardingCase item, CancellationToken ct) => Task.FromResult(Value);
+    }
+
+    private sealed class Gateway : IOffboardingExecutionGateway
+    {
+        public OffboardingObligationDraft[] ContractDrafts { get; init; } = [];
+        public int SeparationCalls { get; private set; }
+        public int AccessCalls { get; private set; }
+        public Task<OffboardingObligationDraft[]> ReconcileContractsAsync(OffboardingCase item, string reference, CancellationToken ct) =>
+            Task.FromResult(ContractDrafts);
+        public Task<OffboardingObligationDraft[]> ReconcileLeaveAsync(OffboardingCase item, string reference, CancellationToken ct) =>
+            Task.FromResult(Array.Empty<OffboardingObligationDraft>());
+        public Task<OffboardingObligationDraft[]> ReconcileSchedulingAsync(OffboardingCase item, string reference, CancellationToken ct) =>
+            Task.FromResult(Array.Empty<OffboardingObligationDraft>());
+        public Task SeparateAsync(OffboardingCase item, string reference, CancellationToken ct) { SeparationCalls++; return Task.CompletedTask; }
+        public Task RevokeAccessAsync(OffboardingCase item, string reference, CancellationToken ct) { AccessCalls++; return Task.CompletedTask; }
     }
 
     private sealed class Access(Guid company) : IOffboardingAccess
