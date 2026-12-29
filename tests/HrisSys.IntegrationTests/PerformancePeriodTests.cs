@@ -1,3 +1,5 @@
+using Approvals.Application;
+using Approvals.Domain;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,8 +23,10 @@ public sealed class PerformancePeriodTests
         var other = Guid.NewGuid();
         var access = new Access(company);
         var directory = new Directory();
+        var approvals = new ApprovalsStub();
         await using var provider = new ServiceCollection().AddPerformance(settings).AddSingleton<IPerformanceAccess>(access)
             .AddSingleton<IPerformanceDirectory>(directory).AddSingleton<IPerformanceEvidence, Evidence>()
+            .AddSingleton<IApprovalConsumerService>(approvals)
             .AddSingleton(TimeProvider.System).BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PerformanceDbContext>();
@@ -31,6 +35,7 @@ public sealed class PerformancePeriodTests
         var goals = scope.ServiceProvider.GetRequiredService<PerformanceGoalService>();
         var selfAssessments = scope.ServiceProvider.GetRequiredService<SelfAssessmentService>();
         var supervisor = scope.ServiceProvider.GetRequiredService<SupervisorReviewService>();
+        var finals = scope.ServiceProvider.GetRequiredService<FinalEvaluationService>();
         var reviewer = Employment("Supervisor");
         var alternate = Employment("Alternate reviewer");
         var employee = Employment("Employee", reviewer.Snapshot.EmployeeId);
@@ -42,7 +47,8 @@ public sealed class PerformancePeriodTests
         {
             await db.Database.MigrateAsync();
             await new PerformanceSeeder(db).SeedAsync([company, other]);
-            var starter = Assert.Single(await templates.ListAsync(default));
+            var seed = Assert.Single(await templates.ListAsync(default));
+            var starter = await templates.SaveAsync(seed.Id, new(seed.Code, seed.Definition with { RequiresCentralApproval = true }, seed.RowVersion), default);
             var published = await templates.PublishAsync(starter.Id, new(starter.RowVersion), default);
             var option = Assert.Single((await periods.OptionsAsync(default)).Templates);
             var today = Directory.Today;
@@ -153,6 +159,50 @@ public sealed class PerformancePeriodTests
             var reviewHistory = await supervisor.GetAsync(id, default);
             Assert.Equal(SupervisorReviewStatus.Resubmitted, reviewHistory.Status);
             Assert.Equal("Consistent delivery.", reviewHistory.History[1].Content.Feedback);
+            access.EmployeeId = null;
+            var ready = await finals.ReadAsync(id, default);
+            Assert.True(ready.RequiresApproval);
+            var first = await finals.StartAsync(id, new(ready.EvaluationVersion, 4.25m, "Documented verification",
+                "Final performance feedback.", null), default);
+            var rejected = await finals.ReadAsync(id, default);
+            var failedVersion = Assert.Single(rejected.Versions);
+            Assert.Equal(PerformanceResultStatus.Returned, failedVersion.Status);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => finals.CommandAsync(id, first,
+                new("release", failedVersion.RowVersion, null), default));
+            approvals.Ready = true;
+            var submittedResult = await finals.StartAsync(id, new(rejected.EvaluationVersion, 4.25m, "Documented verification",
+                "Final performance feedback.", null), default);
+            var pendingFinal = await finals.ReadAsync(id, default);
+            Assert.Equal(PerformanceResultStatus.UnderApproval, pendingFinal.Versions[0].Status);
+            access.EmployeeId = employee.Snapshot.EmployeeId;
+            Assert.Empty(await finals.ReleasedAsync(id, default));
+            access.EmployeeId = null;
+            var cycle = Assert.IsType<ApprovalSubmission>(approvals.Submission);
+            var receipt = pendingFinal.Versions[0].ApprovalId!.Value;
+            var handler = scope.ServiceProvider.GetServices<IApprovalOutcomeHandler>().Single(x => x.ApplicationTypeCode == ApprovalApplicationType.PerformanceEvaluation);
+            var outcome = new ApprovalOutcomeV1(Guid.NewGuid(), company, ApprovalApplicationType.PerformanceEvaluation, submittedResult,
+                employee.Snapshot.EmployeeId, receipt, cycle.SubmissionKey, ApprovalOutcome.Approved, DateTime.UtcNow);
+            await handler.ApplyAsync(outcome, default);
+            await handler.ApplyAsync(outcome, default);
+            var authorized = (await finals.ReadAsync(id, default)).Versions[0];
+            Assert.Equal(PerformanceResultStatus.Finalized, authorized.Status);
+            await finals.CommandAsync(id, submittedResult, new("release", authorized.RowVersion, null), default);
+            access.EmployeeId = employee.Snapshot.EmployeeId;
+            var released = Assert.Single(await finals.ReleasedAsync(id, default));
+            await finals.AcknowledgeAsync(id, released.Id, new(released.RowVersion, true, "Requesting a follow-up"), default);
+            var acknowledged = Assert.Single(await finals.ReleasedAsync(id, default));
+            Assert.Equal(4.25m, acknowledged.Rating);
+            Assert.True(acknowledged.Disagreed);
+            access.EmployeeId = null;
+            await finals.CommandAsync(id, submittedResult, new("complete", acknowledged.RowVersion, null), default);
+            var completed = await finals.ReadAsync(id, default);
+            Assert.True(completed.CanAmend);
+            await finals.StartAsync(id, new(completed.EvaluationVersion, 4m, "Revised documentation", "Amended feedback",
+                "Approved correction"), default);
+            var amended = await finals.ReadAsync(id, default);
+            Assert.Equal(3, amended.Versions.Length);
+            Assert.Equal(PerformanceResultStatus.UnderApproval, amended.Versions[0].Status);
+            Assert.Equal(4.25m, amended.Versions[1].Rating);
             access.EmployeeId = reviewer.Snapshot.EmployeeId;
             access.CompanyWide = false;
             await Assert.ThrowsAsync<KeyNotFoundException>(() => goals.ListAsync(id, false, default));
@@ -199,5 +249,22 @@ public sealed class PerformancePeriodTests
     {
         public Task<PerformanceEvidence[]> ListAsync(Guid employee, bool self, CancellationToken ct) =>
             Task.FromResult(Array.Empty<PerformanceEvidence>());
+    }
+
+    private sealed class ApprovalsStub : IApprovalConsumerService
+    {
+        public bool Ready { get; set; }
+        public ApprovalSubmission? Submission { get; private set; }
+        public Task<ApprovalConsumerStatus?> GetStatusAsync(ApprovalSourceCycle cycle, CancellationToken ct) =>
+            Task.FromResult<ApprovalConsumerStatus?>(null);
+
+        public Task<ApprovalSubmissionResult> SubmitAsync(ApprovalSubmission submission, CancellationToken ct)
+        {
+            if (!Ready) throw new ApprovalSubmissionRejectedException("No applicable approval workflow.");
+            Submission = submission;
+            return Task.FromResult(new ApprovalSubmissionResult(new(Guid.NewGuid(), Guid.NewGuid(), 1, ApprovalRequestStatus.Pending), false));
+        }
+
+        public Task<ApprovalConsumerStatus> CancelAsync(ApprovalSourceCycle cycle, CancellationToken ct) => throw new NotSupportedException();
     }
 }

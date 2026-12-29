@@ -32,6 +32,7 @@ public sealed class SupervisorReviewService(ISupervisorReviews reviews, ISelfAss
     public async Task<SupervisorReviewView> GetAsync(Guid id, CancellationToken ct)
     {
         var context = await LoadAsync(id, false, ct);
+        if (context.Actor.EmployeeId == context.Evaluation.EmployeeId) throw new UnauthorizedAccessException();
         var review = await reviews.FindAsync(context.Actor.CompanyId, id, context.Evaluation.ReviewerRevision, ct);
         var versions = await ReadSubmissionsAsync(context, review, ct);
         var assessment = await selfAssessments.FindAsync(context.Actor.CompanyId, id, ct);

@@ -98,12 +98,13 @@ internal sealed partial class SeparationDirectory(ICompanyContext context, IOrga
     }
 }
 
-internal sealed class OffboardingRecoveryCompany(CurrentAccess current, IHttpContextAccessor http) : IOffboardingRecoveryCompany
+internal sealed class EmploymentApprovalRecoveryCompany(CurrentAccess current, IHttpContextAccessor http)
+    : IOffboardingRecoveryCompany, Performance.Application.IPerformanceRecoveryCompany
 {
     public IDisposable Enter(Guid company)
     {
         if (company == Guid.Empty || http.HttpContext is not null || current.CompanyId is not null)
-            throw new InvalidOperationException("Separation recovery requires a background company scope.");
+            throw new InvalidOperationException("Approval recovery requires a background company scope.");
         current.CompanyId = company;
         current.SelectedCompanyIds = [company];
         current.GroupRead = true;

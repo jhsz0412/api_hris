@@ -1,7 +1,7 @@
 namespace Performance.Domain;
 
 public enum EvaluationPeriodStatus { Draft = 1, Open, InReview, Closed, Cancelled }
-public enum EmployeeEvaluationStatus { Assigned = 1, Cancelled, SupervisorReview, FinalReview }
+public enum EmployeeEvaluationStatus { Assigned = 1, Cancelled, SupervisorReview, FinalReview, UnderApproval, Finalized, Released, Acknowledged, Completed }
 
 public sealed record EvaluationDeadlines(DateOnly GoalSetting, DateOnly SelfAssessment, DateOnly Supervisor, DateOnly FinalReview)
 {

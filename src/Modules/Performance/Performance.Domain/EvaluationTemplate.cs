@@ -32,7 +32,7 @@ public sealed record EvaluationCriterion(string Name, EvaluationCriterionKind Ki
 public sealed record EvaluationCategory(string Name, decimal Weight, EvaluationCriterion[] Criteria);
 public sealed record EvaluationTemplateDefinition(string Name, string? Description, Guid EvaluationTypeId,
     Guid RatingScaleId, Guid? DepartmentId, Guid? PositionId, Guid? EmploymentTypeId, bool RequiresSelfAssessment,
-    bool RequiresFinalReview, EvaluationCategory[] Categories)
+    bool RequiresFinalReview, EvaluationCategory[] Categories, bool RequiresCentralApproval = false)
 {
     public void Validate(bool publishing)
     {

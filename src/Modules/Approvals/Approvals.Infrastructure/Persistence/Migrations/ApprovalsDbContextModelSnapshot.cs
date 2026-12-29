@@ -166,6 +166,15 @@ namespace Approvals.Infrastructure.Persistence.Migrations
                             IsEnabled = true,
                             Name = "Employment Separation",
                             OwningModule = "Offboarding"
+                        },
+                        new
+                        {
+                            Id = new Guid("a6300077-3285-49aa-a524-1d7c3427320d"),
+                            Code = "PERFORMANCE_EVALUATION",
+                            IsConsumerAvailable = false,
+                            IsEnabled = true,
+                            Name = "Performance Evaluation",
+                            OwningModule = "Performance"
                         });
                 });
 

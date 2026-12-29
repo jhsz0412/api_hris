@@ -34,6 +34,8 @@ public sealed class EmployeeEvaluation
     public int GoalRevision { get; private set; }
     public int AssessmentRevision { get; private set; }
     public int ReviewerRevision { get; private set; }
+    public int FinalVersion { get; private set; }
+    public int ReleasedVersion { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
     public void Reassign(Guid reviewerId, string reviewerName)
@@ -49,7 +51,7 @@ public sealed class EmployeeEvaluation
 
     public void Cancel()
     {
-        if (Status is not (EmployeeEvaluationStatus.Assigned or EmployeeEvaluationStatus.SupervisorReview))
+        if (ReleasedVersion != 0 || Status is not (EmployeeEvaluationStatus.Assigned or EmployeeEvaluationStatus.SupervisorReview or EmployeeEvaluationStatus.FinalReview))
             throw new InvalidOperationException("The evaluation cannot be cancelled.");
         Status = EmployeeEvaluationStatus.Cancelled;
     }
@@ -101,5 +103,44 @@ public sealed class EmployeeEvaluation
             throw new InvalidOperationException("The supervisor review cannot be returned in this state.");
         Status = EmployeeEvaluationStatus.SupervisorReview;
         AssessmentRevision++;
+    }
+
+    public void StartFinalVersion(bool approvalRequired, bool amendment)
+    {
+        if (amendment ? Status is not (EmployeeEvaluationStatus.Finalized or EmployeeEvaluationStatus.Released or
+            EmployeeEvaluationStatus.Acknowledged or EmployeeEvaluationStatus.Completed) : Status != EmployeeEvaluationStatus.FinalReview)
+            throw new InvalidOperationException("The evaluation cannot start this final review version.");
+        FinalVersion++;
+        Status = approvalRequired ? EmployeeEvaluationStatus.UnderApproval : EmployeeEvaluationStatus.Finalized;
+    }
+
+    public void FinishFinalApproval(int version, bool approved)
+    {
+        if (FinalVersion != version || Status != EmployeeEvaluationStatus.UnderApproval)
+            throw new InvalidOperationException("The approval is no longer the active final version.");
+        Status = approved ? EmployeeEvaluationStatus.Finalized : EmployeeEvaluationStatus.FinalReview;
+    }
+
+    public void Release(int version)
+    {
+        if (Status != EmployeeEvaluationStatus.Finalized || FinalVersion != version)
+            throw new InvalidOperationException("Only the current finalized version can be released.");
+        ReleasedVersion = version;
+        Status = EmployeeEvaluationStatus.Released;
+    }
+
+    public void Acknowledge(int version)
+    {
+        if (ReleasedVersion != version)
+            throw new InvalidOperationException("Only the latest released result can be acknowledged.");
+        if (Status == EmployeeEvaluationStatus.Released) Status = EmployeeEvaluationStatus.Acknowledged;
+        AssessmentRevision++;
+    }
+
+    public void Complete(int version)
+    {
+        if (Status != EmployeeEvaluationStatus.Acknowledged || FinalVersion != version)
+            throw new InvalidOperationException("The current released version must be acknowledged before completion.");
+        Status = EmployeeEvaluationStatus.Completed;
     }
 }

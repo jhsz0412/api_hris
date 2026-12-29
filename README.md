@@ -438,6 +438,8 @@ My Performance lets employees record, save, and submit self-assessments for thei
 
 Employee Evaluations includes an assigned supervisor queue, criterion comparison, KPI verification, and backend-calculated weighted rating previews. Supervisor submissions and correction cycles preserve the original inputs and scoring results.
 
+Final review preserves the supervisor score, records authorized adjustments and their reasons, and routes configured evaluations through Centralized Approvals. HR releases finalized results to the employee's My Performance workspace for receipt acknowledgment and optional disagreement.
+
 ## Offboarding Management
 
 See [Offboarding Management](docs/OFFBOARDING_MANAGEMENT.md) for module ownership and delivery progress.

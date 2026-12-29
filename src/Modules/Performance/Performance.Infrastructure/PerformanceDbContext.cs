@@ -1,3 +1,4 @@
+using Approvals.Application;
 using BuildingBlocks.Infrastructure;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
@@ -23,6 +24,7 @@ public sealed class PerformanceDbContext(DbContextOptions<PerformanceDbContext> 
     public DbSet<SelfAssessmentSubmission> SelfAssessmentSubmissions => Set<SelfAssessmentSubmission>();
     public DbSet<SupervisorReview> SupervisorReviews => Set<SupervisorReview>();
     public DbSet<SupervisorReviewSubmission> SupervisorReviewSubmissions => Set<SupervisorReviewSubmission>();
+    public DbSet<FinalEvaluationResult> FinalResults => Set<FinalEvaluationResult>();
 
     public static void Configure(DbContextOptionsBuilder options, string? connection = null) =>
         options.UseSqlServer(connection, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "performance"));
@@ -152,8 +154,30 @@ public sealed class PerformanceDbContext(DbContextOptions<PerformanceDbContext> 
         });
         model.Entity<SupervisorReviewSubmission>(entity =>
         {
+            entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
             entity.HasIndex(x => new { x.CompanyId, x.ReviewId, x.Number }).IsUnique();
             entity.HasOne<SupervisorReview>().WithMany().HasForeignKey(x => new { x.CompanyId, x.ReviewId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<FinalEvaluationResult>(entity =>
+        {
+            entity.Ignore(x => x.Pending);
+            entity.Property(x => x.Rating).HasPrecision(5, 2);
+            entity.Property(x => x.SupervisorRating).HasPrecision(5, 2);
+            entity.Property(x => x.Classification).HasMaxLength(100);
+            entity.Property(x => x.Comments).HasMaxLength(4000);
+            entity.Property(x => x.AdjustmentReason).HasMaxLength(2000);
+            entity.Property(x => x.AmendmentReason).HasMaxLength(2000);
+            entity.Property(x => x.ReturnReason).HasMaxLength(2000);
+            entity.Property(x => x.ApprovalMessage).HasMaxLength(2000);
+            entity.Property(x => x.AcknowledgmentComment).HasMaxLength(2000);
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.HasIndex(x => new { x.CompanyId, x.EvaluationId, x.Version }).IsUnique();
+            entity.HasIndex(x => new { x.CompanyId, x.SubmissionKey }).IsUnique().HasFilter("[SubmissionKey] IS NOT NULL");
+            entity.HasIndex(x => x.NextAttemptUtc).HasFilter("[NextAttemptUtc] IS NOT NULL");
+            entity.HasOne<EmployeeEvaluation>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PeriodId, x.EvaluationId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.PeriodId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<SupervisorReviewSubmission>().WithMany().HasForeignKey(x => new { x.CompanyId, x.SupervisorSubmissionId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
     }
@@ -174,6 +198,14 @@ public static class PerformanceRegistration
         services.AddScoped<SelfAssessmentService>();
         services.AddScoped<ISupervisorReviews, SupervisorReviewRepository>();
         services.AddScoped<SupervisorReviewService>();
+        services.AddScoped<IFinalEvaluations, FinalEvaluationRepository>();
+        services.AddScoped<FinalEvaluationService>();
+        services.AddScoped<PerformanceApprovalAttempt>();
+        services.AddScoped<PerformanceApprovalProcessor>();
+        services.AddScoped<IApprovalSubmissionSource, PerformanceApprovalSource>();
+        services.AddScoped<IApprovalOutcomeHandler, PerformanceApprovalOutcome>();
+        services.AddSingleton<IApprovalConsumerRegistration, PerformanceApprovalRegistration>();
+        services.AddHostedService<PerformanceApprovalRecovery>();
         return services;
     }
 }

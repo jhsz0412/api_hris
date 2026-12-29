@@ -2,6 +2,7 @@ namespace Approvals.Domain;
 
 public sealed class ApprovalApplicationType
 {
+    public const string PerformanceEvaluation = "PERFORMANCE_EVALUATION";
     private ApprovalApplicationType() { }
 
     public Guid Id { get; private init; }
@@ -26,7 +27,8 @@ public sealed class ApprovalApplicationType
         Register("a6300077-3285-49aa-a524-1d7c34273209", "MANPOWER_REQUEST", "Manpower Request", "Recruitment"),
         Register("a6300077-3285-49aa-a524-1d7c3427320a", "FINAL_CANDIDATE_SELECTION", "Final Candidate Selection", "Recruitment"),
         Register("a6300077-3285-49aa-a524-1d7c3427320b", "RECRUITMENT_JOB_OFFER", "Recruitment Job Offer", "Recruitment"),
-        Register("a6300077-3285-49aa-a524-1d7c3427320c", "EMPLOYMENT_SEPARATION", "Employment Separation", "Offboarding")
+        Register("a6300077-3285-49aa-a524-1d7c3427320c", "EMPLOYMENT_SEPARATION", "Employment Separation", "Offboarding"),
+        Register("a6300077-3285-49aa-a524-1d7c3427320d", PerformanceEvaluation, "Performance Evaluation", "Performance")
     });
 
     private static ApprovalApplicationType Register(string id, string code, string name, string module) => new()

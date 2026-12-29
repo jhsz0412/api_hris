@@ -30,6 +30,8 @@ public sealed class ApprovalRequest : ICompanyApprovalRecord
         var workflow = ApprovalWorkflowSelection.Resolve(workflows, applicationType, applicant, submittedAtUtc, companyTimeZone);
         ApprovalRules.Id(applicant.PersonId, nameof(applicant.PersonId));
         workflow.EnsureComplete();
+        if (applicationType.Code == ApprovalApplicationType.PerformanceEvaluation && workflow.Levels.Any(x => x.AllowSelfApproval))
+            throw new InvalidOperationException("Performance evaluation workflows must disable self-approval at every level.");
         var request = new ApprovalRequest
         {
             CompanyId = workflow.CompanyId, ApplicationTypeId = workflow.ApplicationTypeId,

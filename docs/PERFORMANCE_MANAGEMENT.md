@@ -27,7 +27,8 @@ Keep final review, approval, release, and acknowledgment as distinct transitions
 | 2 | Backend `9a71a9a`, frontend `ca45593`. Added periods, employment assignments, reviewer selection, audit history, and workspaces. Nine integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
 | 3 | Backend `d007b04`, frontend `e6ea1ee`. Added goals, KPI measurement and evidence references, the Goals and KPIs tab, and employment-scoped goal actions in My Performance. Nine integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
 | 4 | Backend `4ebb4d6`, frontend `98ac9db`. Added employee self-assessment drafts, confidential reviewer access, versioned submission and return. Three targeted integration tests, five API tests, the EF model check, frontend build, lint, and 40 router tests passed. |
-| 5 | Frontend `489d585`. Added the supervisor queue, independent ratings, deterministic scoring, and audited return and resubmission. Four targeted integration tests, five API tests, the EF model check, frontend build, lint, and 40 router tests passed. |
+| 5 | Backend `1494110`, frontend `489d585`. Added the supervisor queue, independent ratings, deterministic scoring, and audited return and resubmission. Four targeted integration tests, five API tests, the EF model check, frontend build, lint, and 40 router tests passed. |
+| 6 | Frontend `f5642d6`. Added final review, durable Centralized Approvals cycles, versioned release and amendment, acknowledgment, and completion. Seven targeted integration tests, five Approvals API tests, both EF model checks, frontend build, lint, and 40 router tests passed. |
 
 ## Templates and rating scales
 
@@ -66,3 +67,11 @@ The assigned reviewer can use **My review queue** in Employee Evaluations. Submi
 The backend calculates the supervisor rating from the immutable revision and stores the inputs, classification, criterion contributions, category contributions, and verified goal progress on submission. Assigned reviewers can explicitly exclude a criterion with a reason. Its weight redistributes within the same category. Missing ratings and entirely excluded categories prevent scoring. The submitted employee rating is calculated separately when its responses contain every rating. An authorized HR manager other than the employee and supervisor can return a supervisor submission with a reason. Resubmission appends a new snapshot.
 
 `AddPerformanceSupervisorReviews` adds reviewer-specific drafts, immutable submissions, and a reviewer assignment revision. Employee self-service has no supervisor draft or submitted-review endpoint.
+
+## Final review and release
+
+The company-scoped `performance.final.manage` permission authorizes final review. The employee and assigned supervisor cannot perform that review for the same assignment. HR can verify the stored supervisor score and may adjust it within the frozen scale with a reason. The final result preserves both values and the applicable classification. Final review comments are required by templates that opt into formal final review.
+
+Templates can require the `PERFORMANCE_EVALUATION` Centralized Approvals application type. Configure an applicable company workflow with self-approval disabled at every level. The Performance module saves the immutable final version and its submission key before contacting Approvals. Missing or rejected workflows return the version without authorizing release. Temporary failures are retried, accepted requests remain linked, and outcome replay is idempotent. HR can request return from approval and submit a new version. `RegisterPerformanceEvaluation` seeds the application type and `AddPerformanceFinalResults` adds result versions and approval receipts.
+
+Only a finalized version can be released. The selected employee can read released versions and record acknowledgment, optional comments, and disagreement. HR completes the acknowledged current version. Corrections require an amendment reason and create a new final version with the original approval requirement. Previously released versions and acknowledgments remain available.

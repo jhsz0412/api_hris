@@ -83,7 +83,8 @@ if (organizationEnabled)
     services.AddScoped<IOffboardingAccess, OffboardingAccess>();
     services.AddScoped<IOffboardingDirectory, OffboardingDirectory>();
     services.AddScoped<ISeparationDirectory, SeparationDirectory>();
-    services.AddScoped<IOffboardingRecoveryCompany, OffboardingRecoveryCompany>();
+    services.AddScoped<IOffboardingRecoveryCompany, EmploymentApprovalRecoveryCompany>();
+    services.AddScoped<IPerformanceRecoveryCompany, EmploymentApprovalRecoveryCompany>();
     services.AddScoped<IOffboardingSourceDirectory, OffboardingSourceDirectory>();
     services.AddScoped<IOffboardingReadiness, OffboardingReadiness>();
     services.AddScoped<IOffboardingExecutionGateway, OffboardingExecutionGateway>();

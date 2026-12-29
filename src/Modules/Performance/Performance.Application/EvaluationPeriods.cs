@@ -102,7 +102,7 @@ public sealed class PerformancePeriodService(IPerformanceEvaluations store, IPer
                 break;
             case "close":
                 var pending = (await store.PeriodEvaluationsAsync(actor.CompanyId, id, ct))
-                    .Any(x => x.Status != EmployeeEvaluationStatus.Cancelled);
+                    .Any(x => x.Status is not (EmployeeEvaluationStatus.Cancelled or EmployeeEvaluationStatus.Completed));
                 period.Close(pending);
                 action = "Period closed";
                 break;
@@ -111,7 +111,7 @@ public sealed class PerformancePeriodService(IPerformanceEvaluations store, IPer
                 period.Cancel();
                 foreach (var evaluation in await store.PeriodEvaluationsAsync(actor.CompanyId, id, ct))
                 {
-                    if (evaluation.Status == EmployeeEvaluationStatus.Cancelled) continue;
+                    if (evaluation.Status is EmployeeEvaluationStatus.Cancelled or EmployeeEvaluationStatus.Completed) continue;
                     evaluation.Cancel();
                     Record(actor, period, evaluation, "Assignment cancelled", reason);
                 }
