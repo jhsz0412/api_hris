@@ -14,6 +14,8 @@
     <ProjectReference Include="../Modules/Onboarding/Onboarding.Presentation/Onboarding.Presentation.csproj" />
     <ProjectReference Include="../Modules/Offboarding/Offboarding.Infrastructure/Offboarding.Infrastructure.csproj" />
     <ProjectReference Include="../Modules/Offboarding/Offboarding.Presentation/Offboarding.Presentation.csproj" />
+    <ProjectReference Include="../Modules/Performance/Performance.Infrastructure/Performance.Infrastructure.csproj" />
+    <ProjectReference Include="../Modules/Performance/Performance.Presentation/Performance.Presentation.csproj" />
     <ProjectReference Include="../Modules/Recruitment/Recruitment.Presentation/Recruitment.Presentation.csproj" />
     <ProjectReference Include="../Modules/Timekeeping/Timekeeping.Infrastructure/Timekeeping.Infrastructure.csproj" />
     <ProjectReference Include="../Modules/Timekeeping/Timekeeping.Presentation/Timekeeping.Presentation.csproj" />

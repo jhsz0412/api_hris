@@ -428,6 +428,8 @@ Onboarding rollout and full verification results are recorded in the [Onboarding
 
 See [Performance Management](docs/PERFORMANCE_MANAGEMENT.md) for module boundaries, scoring rules, and the phase ledger.
 
+Evaluation Templates provide company-scoped evaluation types, configurable rating values and thresholds, ordered weighted criteria, and immutable published revisions. Run DatabaseSetup to install the Performance schema and seed a five-point scale and annual draft for each company.
+
 ## Offboarding Management
 
 See [Offboarding Management](docs/OFFBOARDING_MANAGEMENT.md) for module ownership and delivery progress.

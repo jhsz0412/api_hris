@@ -44,6 +44,9 @@ using Onboarding.Presentation;
 using Offboarding.Application;
 using Offboarding.Infrastructure;
 using Offboarding.Presentation;
+using Performance.Application;
+using Performance.Infrastructure;
+using Performance.Presentation;
 using Recruitment.Infrastructure;
 using Recruitment.Presentation;
 
@@ -73,6 +76,9 @@ if (organizationEnabled)
     services.AddRecruitmentInfrastructure(config);
     services.AddOnboarding(config);
     services.AddOffboarding(config);
+    services.AddPerformance(config);
+    services.AddScoped<IPerformanceAccess, PerformanceAccess>();
+    services.AddScoped<IPerformanceDirectory, PerformanceDirectory>();
     services.AddScoped<IOffboardingAccess, OffboardingAccess>();
     services.AddScoped<IOffboardingDirectory, OffboardingDirectory>();
     services.AddScoped<ISeparationDirectory, SeparationDirectory>();
@@ -134,7 +140,8 @@ if (organizationEnabled) mvc.AddApplicationPart(typeof(EmployeesController).Asse
     .AddApplicationPart(typeof(EmployeeRelationsReferencesController).Assembly)
     .AddApplicationPart(typeof(RecruitmentSettingsController).Assembly)
     .AddApplicationPart(typeof(OnboardingTemplatesController).Assembly)
-    .AddApplicationPart(typeof(OffboardingTemplatesController).Assembly);
+    .AddApplicationPart(typeof(OffboardingTemplatesController).Assembly)
+    .AddApplicationPart(typeof(PerformanceTemplatesController).Assembly);
 else mvc.ConfigureApplicationPartManager(parts =>
 {
     var organizationAssembly = typeof(EmployeesController).Assembly;
@@ -149,7 +156,8 @@ else mvc.ConfigureApplicationPartManager(parts =>
                      part.Assembly == timekeepingAssembly || part.Assembly == personnelAssembly ||
                      part.Assembly == employeeRelationsAssembly || part.Assembly == typeof(RecruitmentSettingsController).Assembly ||
                      part.Assembly == typeof(OnboardingTemplatesController).Assembly ||
-                     part.Assembly == typeof(OffboardingTemplatesController).Assembly).ToList())
+                     part.Assembly == typeof(OffboardingTemplatesController).Assembly ||
+                     part.Assembly == typeof(PerformanceTemplatesController).Assembly).ToList())
         parts.ApplicationParts.Remove(part);
 });
 services.AddProblemDetails();

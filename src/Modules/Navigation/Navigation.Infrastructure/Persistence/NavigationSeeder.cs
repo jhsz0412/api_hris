@@ -244,6 +244,13 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         EnsureItem(new Guid("9f1a0a10-0323-4a01-8a01-000000000323"), "offboarding.employees", "Employee Offboarding",
             "Initialize and track employee clearance.", workspace.Id, offboardingGroup.Id, "Users", "/offboarding/employees",
             null, MenuType.InternalLink, 30, true, true, true, false, false, ["offboarding.employees.read"]);
+        var performanceGroup = EnsureItem(new Guid("9f1a0a10-0330-4a01-8a01-000000000330"), "performance",
+            "Performance Management", "Manage employee performance evaluations.", workspace.Id, null,
+            "ClipboardCheck", null, null, MenuType.Group, 29, true, true, false, false, false, []);
+        EnsureItem(new Guid("9f1a0a10-0331-4a01-8a01-000000000331"), "performance.templates", "Evaluation Templates",
+            "Configure evaluation criteria and rating scales.", workspace.Id, performanceGroup.Id, "Settings",
+            "/performance/templates", null, MenuType.InternalLink, 30, true, true, true, false, false,
+            ["performance.templates.read"]);
         var selfService = EnsureItem(new Guid("9f1a0a10-0313-4a01-8a01-000000000313"), "employee-self-service", "Employee Self-Service",
             "Employee self-service workspaces.", workspace.Id, null, "ContactRound", null, null,
             MenuType.Group, 55, true, true, false, false, false, []);

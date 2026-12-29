@@ -22,4 +22,13 @@ Keep final review, approval, release, and acknowledgment as distinct transitions
 
 | Phase | Changes |
 | --- | --- |
-| 0 | Inspected both active checkouts, the existing Performance scaffold, and relevant HRIS contracts. Backend baseline `0e0eee6`, frontend baseline `aa1b979`. Both matched remote `dev` at inspection. Solution build and 40 frontend router tests passed. |
+| 0 | Backend `aaf3ffb`. Inspected the existing scaffold and relevant HRIS contracts. Both initial checkouts matched remote `dev`. Solution build and 40 frontend router tests passed. |
+| 1 | Frontend `365c23d`. Added template, type, and scale configuration and the additive Performance schema. Eight integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
+
+## Templates and rating scales
+
+Open **Performance Management → Evaluation Templates** in a single company. Organization-scoped `performance.templates.read` exposes templates, rating scales, types, and revision history. Organization-scoped `performance.templates.manage` authorizes configuration changes. Applicability uses active Organization department, position, and employment type references, including validation of the department-position pairing.
+
+Drafts can be saved while weights are being configured. Publishing requires category weights of 100% in total and criteria weights of 100% in each category. Rating levels and classification thresholds use two decimal places. Thresholds are unique, confined to the rating range, and start at the lowest rating. Supervisors are required for assigned evaluations under the planned lifecycle. Templates configure self-assessment and final review.
+
+The additive `AddPerformanceTemplates` migration creates the `performance` schema and its migration history. Types, scales, and templates use company-scoped stable codes. Published revisions freeze the ordered definition and the selected rating scale in a single transaction. Draft changes and deactivation preserve all published revisions. DatabaseSetup seeds six evaluation types, a five-point scale, and an annual starter draft without overwriting saved edits.

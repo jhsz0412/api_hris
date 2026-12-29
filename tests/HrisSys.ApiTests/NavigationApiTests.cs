@@ -151,9 +151,9 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var adminWorkspace = adminTree.Single(s => s.Code == "workspace");
         Assert.Equal(new[]
         {
-            "dashboard", "organization", "personnel", "employee-relations", "recruitment", "onboarding", "offboarding", "approvals", "leave", "scheduling", "employee-self-service", "navigation"
+            "dashboard", "organization", "personnel", "employee-relations", "recruitment", "onboarding", "offboarding", "performance", "approvals", "leave", "scheduling", "employee-self-service", "navigation"
         }, adminWorkspace.Items.Select(i => i.Code));
-        Assert.Equal(new[] { "Organization", "Personnel Management", "Employee Relations", "Recruitment Management", "Onboarding Management", "Offboarding Management", "Approval Management", "Leave Management", "Workshift & Schedules", "Employee Self-Service", "Navigation" },
+        Assert.Equal(new[] { "Organization", "Personnel Management", "Employee Relations", "Recruitment Management", "Onboarding Management", "Offboarding Management", "Performance Management", "Approval Management", "Leave Management", "Workshift & Schedules", "Employee Self-Service", "Navigation" },
             adminWorkspace.Items.Skip(1).Select(i => i.Label));
         Assert.Equal(new[] { "organization.departments", "organization.positions", "organization.employees",
             "organization.employment-classifications", "organization.companies" },
@@ -228,7 +228,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var seededSections = (await admin.GetFromJsonAsync<MenuSectionResponse[]>("/api/navigation/sections"))!;
         Assert.Equal(2, seededSections.Length);
         var seededItems = (await admin.GetFromJsonAsync<MenuItemResponse[]>("/api/navigation/items"))!;
-        Assert.Equal(80, seededItems.Length);
+        Assert.Equal(82, seededItems.Length);
         Assert.Contains(seededItems, item => item.Code == "offboarding.overview");
         var initialAudit = await admin.GetFromJsonAsync<NavigationPageResult<NavigationAuditLogResponse>>(
             "/api/navigation/audit");
