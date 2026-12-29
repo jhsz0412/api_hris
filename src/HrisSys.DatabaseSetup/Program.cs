@@ -59,6 +59,9 @@ await using var offboarding = new OffboardingDbContext(new DbContextOptionsBuild
 await offboarding.Database.MigrateAsync();
 var organizationSeeder = new OrganizationSeeder(organization);
 await organizationSeeder.SeedAsync();
+IReadOnlyList<(Guid CompanyId, string CompanyCode, Guid EmployeeId, string Username, string Email)> defaultAccounts = [];
+if (!args.Contains("--reference-only"))
+    defaultAccounts = await new OrganizationDefaultDataSeeder(organization).SeedAsync();
 var companyIds = await organization.Companies.IgnoreQueryFilters().Select(company => company.Id).ToArrayAsync();
 await new PersonnelReferenceSeeder(personnel).SeedAsync(companyIds);
 await new EmployeeRelationsReferenceSeeder(employeeRelations).SeedAsync(companyIds);
@@ -81,6 +84,11 @@ if (args.Contains("--reference-only"))
 await seeder.SeedAsync(Environment.GetEnvironmentVariable("HRIS_ADMIN_PASSWORD"));
 if (args.Contains("--grant-group-administrator")) await seeder.GrantGroupAdministratorAsync();
 await seeder.LinkAdministratorEmployeeAsync(OrganizationSeeder.DefaultEmployeeId);
+if (defaultAccounts.Count > 0)
+{
+    await new DefaultUserAccountSeeder(identity).SeedAsync(defaultAccounts);
+    Console.WriteLine($"Default employee accounts seeded: {defaultAccounts.Count}.");
+}
 await new NavigationSeeder(navigation).SeedAsync();
 Console.WriteLine("Navigation menus initialized.");
 var environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ??
