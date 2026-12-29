@@ -206,6 +206,7 @@ services.AddSingleton<IAuthorizationPolicyProvider, PermissionPolicyProvider>();
 services.AddEndpointsApiExplorer();
 services.AddSwaggerGen(o =>
 {
+    o.CustomSchemaIds(type => type.FullName?.Replace("+", ".") ?? type.Name);
     o.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme { Type = SecuritySchemeType.Http, Scheme = "bearer" });
     o.AddSecurityRequirement(doc => new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference("Bearer", doc)] = [] });
 });
