@@ -424,6 +424,10 @@ Overview tracks onboarding progress and deadlines. Finalization validates mandat
 
 Onboarding rollout and full verification results are recorded in the [Onboarding Management guide](docs/ONBOARDING_MANAGEMENT.md).
 
+## Performance Management
+
+See [Performance Management](docs/PERFORMANCE_MANAGEMENT.md) for module boundaries, scoring rules, and the phase ledger.
+
 ## Offboarding Management
 
 See [Offboarding Management](docs/OFFBOARDING_MANAGEMENT.md) for module ownership and delivery progress.

@@ -1,0 +1,25 @@
+# Performance Management
+
+## Ownership and access
+
+The existing four-project Performance scaffold is the module boundary. Performance owns templates, rating scales, periods, assignments, goals, assessment versions, scoring records, release and acknowledgment history, and improvement plans. Organization owns employment, company, department, position, employment type, and the direct reporting relationship. Resolve eligibility and the direct supervisor through Organization in the selected company. Use the current company business date and the Organization access-eligible employment status, start date, and separation date. Confirm eligibility of an alternate reviewer and record the HR actor and reassignment reason.
+
+Identity provides the selected company, scoped grants, and signed-in employment ID. Self-service queries must include that employment ID. Reviewer operations must require a matching assigned reviewer and the corresponding permission. Reject self-review even if the same shared person is found through another employment. HR-wide operations require a company-wide grant. Separate employee, supervisor, and HR views before serialization so unreleased ratings, supervisor drafts, and confidential notes remain restricted.
+
+Employee Files and Employee 201 already read the Organization employment record and its authorized documents. Retain source IDs and resolve access through the owning module on each view. Reuse private document storage. Personnel owns employment contracts and movement actions. Performance can provide a reference to a released result or recommendation. Onboarding can supply probationary context. Offboarding can supply separation context for an authorized evaluation disposition. The Notifications scaffold has no delivery service, so provide assignments, due dates, and status changes in the existing workspaces.
+
+## Revisions and scoring
+
+Publishing freezes ordered categories, criteria, weights, and the rating scale definition. Assignments snapshot the published revision and the relevant employment and reviewer context. Record business dates in the company time zone and audit events in UTC. Use SQL Server row versions and company-scoped uniqueness for mutable records. Keep one assignment per employment and period by default.
+
+Use decimal arithmetic on the backend. Category weights sum to 100, and criterion weights sum to 100 within each category. Each applicable criterion contributes its rating multiplied by its criterion weight and its category weight. An authorized exclusion requires a reason and redistributes weight among applicable criteria in the same category. An empty category or a missing applicable rating prevents scoring. Round display values and the rating used for classification to two decimal places with midpoint rounding away from zero. Select the highest configured threshold at or below that rating. Preserve inputs, results, and any separately authorized adjustment. Keep self-assessment, supervisor, and final scores independent. KPI measurement contributes through its linked criterion so the same goal weight cannot count twice.
+
+## Release and integrations
+
+Keep final review, approval, release, and acknowledgment as distinct transitions. Where approval is required, persist the submission intent and a unique cycle key before calling Centralized Approvals. Use its registered consumer, delivery receipts, and recovery pattern. Acknowledgment records receipt and any employee comment. A finalized correction starts a new version and goes through the configured approval policy again. Evaluations and improvement plans preserve history after separation and do not initiate employment changes.
+
+## Phase ledger
+
+| Phase | Changes |
+| --- | --- |
+| 0 | Inspected both active checkouts, the existing Performance scaffold, and relevant HRIS contracts. Backend baseline `0e0eee6`, frontend baseline `aa1b979`. Both matched remote `dev` at inspection. Solution build and 40 frontend router tests passed. |
