@@ -89,6 +89,25 @@ public sealed class OnboardingTemplateTests
             var myResult = await onboarding.ChangeMyTaskAsync(record.Id, orientation.Id,
                 new("complete", "Attended", null, my.RowVersion), default);
             Assert.Equal("Completed", Assert.Single(myResult.Tasks).Status);
+            var overview = await onboarding.OverviewAsync(default);
+            Assert.Equal(2, overview.Active);
+            Assert.Equal(0, overview.Awaiting);
+            Assert.True(overview.PendingTasks > 0);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => onboarding.TransitionAsync(direct.Id,
+                new("complete", null, direct.RowVersion), default));
+            var finished = await onboarding.TransitionAsync(record.Id,
+                new("complete", "All required items resolved", myResult.RowVersion), default);
+            Assert.Equal("Completed", finished.Status);
+            Assert.NotNull(finished.CompletedAtUtc);
+            Assert.NotNull(finished.CompletedByUserId);
+            Assert.Contains(finished.History, x => x.Action == "completed");
+            await Assert.ThrowsAsync<ArgumentException>(() => onboarding.TransitionAsync(record.Id,
+                new("reopen", null, finished.RowVersion), default));
+            var reopened = await onboarding.TransitionAsync(record.Id,
+                new("reopen", "Review onboarding checklist again", finished.RowVersion), default);
+            Assert.Equal("InProgress", reopened.Status);
+            Assert.Contains(reopened.History, x => x.Action == "completed");
+            Assert.Contains(reopened.History, x => x.Action == "reopened");
             await service.SaveAsync(original.Id, input with { Name = "Edited after assignment", RowVersion = updated.RowVersion }, default);
             Assert.Equal("Company checklist", (await onboarding.DetailAsync(record.Id, default)).TemplateName);
             Assert.Equal(2, await db.Templates.CountAsync());

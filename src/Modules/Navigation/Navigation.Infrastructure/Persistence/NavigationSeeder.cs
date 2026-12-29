@@ -224,6 +224,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Initialize and track company onboarding.", workspace.Id, onboardingGroup.Id,
             "Users", "/onboarding/employees", null, MenuType.InternalLink, 20, true, true, true, false, false,
             ["onboarding.employees.read"]);
+        EnsureItem(new Guid("9f1a0a10-0315-4a01-8a01-000000000315"), "onboarding.overview", "Overview",
+            "Track onboarding progress and deadlines.", workspace.Id, onboardingGroup.Id,
+            "LayoutDashboard", "/onboarding/overview", null, MenuType.InternalLink, 10, true, true, true, false, false,
+            ["onboarding.employees.read"]);
         var selfService = EnsureItem(new Guid("9f1a0a10-0313-4a01-8a01-000000000313"), "employee-self-service", "Employee Self-Service",
             "Employee self-service workspaces.", workspace.Id, null, "ContactRound", null, null,
             MenuType.Group, 55, true, true, false, false, false, []);

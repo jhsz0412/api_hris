@@ -14,7 +14,7 @@ public interface IOnboardingSources
 
 public interface IOnboardingRepository
 {
-    Task<OnboardingRecord[]> ListAsync(Guid companyId, CancellationToken ct);
+    Task<OnboardingRecord[]> ListAsync(Guid companyId, CancellationToken ct, bool includeTasks = false, Guid? employeeId = null);
     Task<OnboardingRecord[]> ForEmploymentAsync(Guid companyId, Guid employeeId, CancellationToken ct);
     Task<OnboardingRecord?> FindAsync(Guid companyId, Guid id, bool track, CancellationToken ct);
     void Add(OnboardingRecord record);
@@ -27,7 +27,8 @@ public sealed record TaskView(Guid Id, int Order, string Name, string? Instructi
     bool SourceReady, bool Overdue, bool DueSoon, Guid? ResolvedByUserId, DateTime? ResolvedAtUtc, string? Remarks);
 public sealed record RecordView(Guid Id, Guid EmployeeId, string? EmployeeName, string? CoordinatorName, Guid? OfferId,
     DateOnly StartDate, DateOnly TargetDate, string TemplateName, int TemplateRevision, string Status, byte[] RowVersion,
-    TaskView[] Tasks, TaskHistoryView[] History, int TotalTasks, int CompletedTasks, int WaivedTasks);
+    TaskView[] Tasks, TaskHistoryView[] History, int TotalTasks, int CompletedTasks, int WaivedTasks,
+    DateTime? CompletedAtUtc, Guid? CompletedByUserId, int OverdueTasks);
 public sealed record HireOption(OnboardingEmployment Employee, Guid OfferId, string Reference);
 public sealed record InitializationOptions(HireOption[] Hires, OnboardingEmployment[] Employees, DateOnly Today);
 public sealed record ApplicableTemplate(Guid Id, string Name, int Revision, bool Suggested);
@@ -35,11 +36,16 @@ public sealed record ApplicableTemplate(Guid Id, string Name, int Revision, bool
 public sealed partial class EmployeeOnboardingService(IOnboardingRepository records, ITemplateRepository templates,
     IOnboardingAccess access, IOnboardingSources sources, IOnboardingReadiness readiness, TimeProvider clock)
 {
-    public async Task<RecordView[]> ListAsync(CancellationToken ct)
+    public async Task<RecordView[]> ListAsync(Guid? employeeId, CancellationToken ct)
     {
         var company = access.Require(OnboardingPermissions.Read, false).CompanyId;
         var roster = (await sources.EmployeesAsync(company, ct)).ToDictionary(x => x.Id);
-        return (await records.ListAsync(company, ct)).Select(record => View(record, roster, false)).ToArray();
+        var today = await sources.TodayAsync(company, ct);
+        var list = await records.ListAsync(company, ct, includeTasks: true, employeeId);
+        var views = new List<RecordView>(list.Length);
+        foreach (var record in list)
+            views.Add(View(record, roster, false, today, await CheckReadinessAsync(record, ct)));
+        return views.ToArray();
     }
 
     public async Task<RecordView> DetailAsync(Guid id, CancellationToken ct)
@@ -137,6 +143,7 @@ public sealed partial class EmployeeOnboardingService(IOnboardingRepository reco
             detail ? tasks.Where(x => !self || x.AssignedEmployeeId == record.EmployeeId).ToArray() : [],
             detail && !self ? record.History.OrderByDescending(x => x.AtUtc).ThenBy(x => x.Id)
                 .Select(x => new TaskHistoryView(x.TaskId, x.Action, x.ActorUserId, x.AtUtc, x.Remarks)).ToArray() : [],
-            tasks.Length, tasks.Count(x => x.Status == "Completed"), tasks.Count(x => x.Status == "Waived"));
+            tasks.Length, tasks.Count(x => x.Status == "Completed"), tasks.Count(x => x.Status == "Waived"), record.CompletedAtUtc,
+            self ? null : record.CompletedByUserId, tasks.Count(x => x.Overdue));
     }
 }

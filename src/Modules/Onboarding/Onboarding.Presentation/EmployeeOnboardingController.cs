@@ -12,7 +12,14 @@ public sealed class EmployeeOnboardingController(EmployeeOnboardingService servi
     private const string Manage = "permission:" + OnboardingPermissions.Manage;
 
     [HttpGet, Authorize(Policy = Read)]
-    public Task<RecordView[]> List(CancellationToken ct) => service.ListAsync(ct);
+    public Task<RecordView[]> List(Guid? employeeId, CancellationToken ct) => service.ListAsync(employeeId, ct);
+
+    [HttpGet("overview"), Authorize(Policy = Read)]
+    public Task<OnboardingOverview> Overview(CancellationToken ct) => service.OverviewAsync(ct);
+
+    [HttpPost("{id:guid}/transition"), Authorize(Policy = Manage)]
+    public Task<RecordView> Transition(Guid id, OnboardingTransition input, CancellationToken ct) =>
+        service.TransitionAsync(id, input, ct);
 
     [HttpGet("{id:guid}"), Authorize(Policy = Read)]
     public Task<RecordView> Detail(Guid id, CancellationToken ct) => service.DetailAsync(id, ct);

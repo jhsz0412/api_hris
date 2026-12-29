@@ -6,9 +6,13 @@ namespace Onboarding.Infrastructure.Persistence;
 
 internal sealed class OnboardingRepository(OnboardingDbContext db) : IOnboardingRepository
 {
-    public Task<OnboardingRecord[]> ListAsync(Guid companyId, CancellationToken ct) =>
-        db.Records.AsNoTracking().Where(x => x.CompanyId == companyId)
-            .OrderByDescending(x => x.StartDate).ThenBy(x => x.Id).ToArrayAsync(ct);
+    public Task<OnboardingRecord[]> ListAsync(Guid companyId, CancellationToken ct, bool includeTasks = false, Guid? employeeId = null)
+    {
+        var records = db.Records.AsNoTracking().Where(x => x.CompanyId == companyId &&
+            (!employeeId.HasValue || x.EmployeeId == employeeId));
+        if (includeTasks) records = records.Include(x => x.Tasks).AsSplitQuery();
+        return records.OrderByDescending(x => x.StartDate).ThenBy(x => x.Id).ToArrayAsync(ct);
+    }
 
     public Task<OnboardingRecord[]> ForEmploymentAsync(Guid companyId, Guid employeeId, CancellationToken ct) =>
         db.Records.AsNoTracking().Include(x => x.Tasks)

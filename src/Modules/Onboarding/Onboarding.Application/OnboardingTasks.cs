@@ -53,7 +53,9 @@ public sealed partial class EmployeeOnboardingService
                 task.Complete(actor.UserId, now, input.Remarks, ready);
                 break;
             case "waive":
-                task.Waive(actor.UserId, now, input.Remarks);
+                var lostSource = task.RequiresSource && task.Status == OnboardingTaskStatus.Completed &&
+                    !(await CheckReadinessAsync(record, ct)).Meets(task);
+                task.Waive(actor.UserId, now, input.Remarks, lostSource);
                 break;
             default:
                 throw new ArgumentException("Select a valid task action.");
@@ -67,8 +69,7 @@ public sealed partial class EmployeeOnboardingService
         IReadOnlyDictionary<Guid, OnboardingEmployment> roster, bool self, CancellationToken ct)
     {
         var today = await sources.TodayAsync(record.CompanyId, ct);
-        var source = record.Active && record.Tasks.Any(x => x.RequiresSource && x.Status != OnboardingTaskStatus.Waived)
-            ? await readiness.CheckAsync(record, ct) : SourceReadiness.Empty;
+        var source = await CheckReadinessAsync(record, ct);
         return View(record, roster, true, today, source, self);
     }
 }

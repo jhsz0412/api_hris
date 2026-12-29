@@ -10,13 +10,15 @@ namespace HrisSys.Api.Integrations;
 internal sealed class OnboardingReadiness(ICompanyContext company, IOrganizationRepository organization,
     IEmploymentContractRepository contracts, IIdentityRepository identity) : IOnboardingReadiness
 {
+    private EmploymentContract[]? companyContracts;
+
     public async Task<SourceReadiness> CheckAsync(OnboardingRecord record, CancellationToken ct)
     {
         if (company.CompanyId != record.CompanyId || company.ReadCompanyIds.Count != 1)
             throw new UnauthorizedAccessException();
         var methods = record.Tasks.Where(x => x.Status != OnboardingTaskStatus.Waived).Select(x => x.Verification).ToHashSet();
         var contract = methods.Contains(TaskVerification.Contract) &&
-            (await contracts.ListAsync(record.CompanyId, ct)).Any(x => x.EmployeeId == record.EmployeeId && x.IsPrimary &&
+            (companyContracts ??= await contracts.ListAsync(record.CompanyId, ct)).Any(x => x.EmployeeId == record.EmployeeId && x.IsPrimary &&
                 x.SignedDate.HasValue && x.Status is EmploymentContractStatus.Signed or EmploymentContractStatus.Active &&
                 x.StartDate <= record.StartDate && (!x.EndDate.HasValue || x.EndDate >= record.StartDate));
         var account = methods.Contains(TaskVerification.Account) &&

@@ -419,3 +419,5 @@ Employee Onboarding supports completed Recruitment hires and manually selected d
 The onboarding checklist tracks assignment, due dates, task history, verified source requirements, and explicit waivers.
 
 My Onboarding displays your own assignments and company-local deadline indicators.
+
+Overview tracks onboarding progress and deadlines. Finalization validates mandatory tasks and records completion in Onboarding.

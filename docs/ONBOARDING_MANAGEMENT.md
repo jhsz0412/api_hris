@@ -25,6 +25,7 @@ There is no Onboarding project or frontend feature. Reuse the existing modular s
 | 2 | Recruitment hire discovery and direct-hire initialization | API build, eight SQL/Navigation integration tests, four Navigation API tests, frontend build, lint and route test |
 | 3 | Task actions, history and source verification | API build and seven template/task and Navigation integration tests; frontend build, lint and route test |
 | 4 | My Onboarding and in-app due indicators | API build, seven integration and four Navigation API tests, frontend build, lint and route test |
+| 5 | Overview, completion, reopening, cancellation and Employee 201 handoff | Seven integration tests and four Navigation API tests; frontend build, lint, and six route/Employee 201 tests |
 
 ## Templates
 
@@ -41,3 +42,7 @@ Company staff can start or complete assigned tasks. Managers can assign or waive
 ## Employee self-service and reminders
 
 My Onboarding requires the self-service grant and an authenticated employment in the selected company. Staff-only history is excluded. Employees can complete manual tasks or acknowledge instructions only when the task uses the Employee role and is assigned to their own employment. Tasks due within three company-local days and overdue tasks are derived on each view without generating duplicate notifications. Shared notification delivery is unavailable, so reminders are in-app only.
+
+## Overview and final completion
+
+Overview shows Recruitment hires awaiting initialization, active and completed records, pending and overdue tasks, and active targets due within seven company-local days. Employee Onboarding can filter by status, employee and pending or overdue work. Employee 201 links to that employment’s onboarding history. Authorized staff finalize only after all mandatory tasks are completed or have recorded exemptions; contracts, employee documents and account readiness are rechecked. Reopen and cancel require reasons. Completion records the actor and UTC timestamp, and all lifecycle actions retain audit history.
