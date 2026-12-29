@@ -25,3 +25,10 @@ Clearance, execution, and closure are separate. Only an authorized and due separ
 | 0 | Source ownership and scaffolds verified | Both Git histories, remote heads and owner application contracts inspected |
 | 1 | Offboarding Templates use existing separation reasons, company applicability, ordered tasks and non-overwriting starter seeding. | API and DatabaseSetup build, seven integration and five API tests, frontend build, lint and route test |
 | 2 | Separation Requests use centralized approval cycles and separate HR authority. Optional notice guidance is set per company and reason through Offboarding:Companies:<company-id>:NoticeDays:<reason-id>. | Ten targeted API tests, ten SQL and Navigation integration tests, frontend build, lint and route test |
+| 3 | Employee Offboarding initializes from duly authorized separation requests, discovered Personnel contract or Employee Relations dismissal sources, or manual HR authority. One open case per employment and one case per source are enforced, template tasks are snapshotted, and unfinished onboarding is flagged without copying tasks. | Offboarding SQL integration tests, frontend build, lint and route test |
+
+## Employee Offboarding
+
+`OffboardingCaseService` lists, details, and initializes company-scoped clearance cases. Each case stores the template name, revision, and ordered task snapshots plus the coordinator, separation dates, source reference, and the authority basis. Task status handling, source verification, and execution arrive in later phases.
+
+Sources are offered only when they belong to the current company and an eligible employment with no open case or linked case. An authorized separation request supplies its own reason and dates. Manual initialization requires documented authority and is blocked while a current separation request exists. Contract and disciplinary entries require the source to be listed and an independent authority reference. Templates resolve by separation reason, department, position, and default precedence; equally specific matches require explicit selection.

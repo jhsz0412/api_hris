@@ -49,6 +49,7 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
          "onboarding.templates.read", "onboarding.templates.manage",
          "offboarding.templates.read", "offboarding.templates.manage",
          "offboarding.requests.read", "offboarding.requests.manage", "offboarding.confidential", "offboarding.self.own",
+         "offboarding.employees.read", "offboarding.employees.manage",
          "onboarding.employees.read", "onboarding.employees.manage", "onboarding.tasks.act", "onboarding.self.own",
          "recruitment.manpower.own", "recruitment.manpower.read", "recruitment.manpower.manage",
          "recruitment.compensation.read", "recruitment.compensation.manage",

@@ -237,6 +237,9 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         EnsureItem(new Guid("9f1a0a10-0322-4a01-8a01-000000000322"), "offboarding.requests", "Separation Requests",
             "Review separation requests and approval cycles.", workspace.Id, offboardingGroup.Id, "FileText", "/offboarding/requests",
             null, MenuType.InternalLink, 20, true, true, true, false, false, ["offboarding.requests.read"]);
+        EnsureItem(new Guid("9f1a0a10-0323-4a01-8a01-000000000323"), "offboarding.employees", "Employee Offboarding",
+            "Initialize and track employee clearance.", workspace.Id, offboardingGroup.Id, "Users", "/offboarding/employees",
+            null, MenuType.InternalLink, 30, true, true, true, false, false, ["offboarding.employees.read"]);
         var selfService = EnsureItem(new Guid("9f1a0a10-0313-4a01-8a01-000000000313"), "employee-self-service", "Employee Self-Service",
             "Employee self-service workspaces.", workspace.Id, null, "ContactRound", null, null,
             MenuType.Group, 55, true, true, false, false, false, []);

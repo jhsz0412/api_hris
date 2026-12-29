@@ -431,3 +431,5 @@ See [Offboarding Management](docs/OFFBOARDING_MANAGEMENT.md) for module ownershi
 Offboarding Templates use existing separation reasons, company applicability, ordered tasks and non-overwriting starter seeding.
 
 Separation Requests use centralized approval cycles and separate HR authority. Optional notice guidance is set per company and reason through Offboarding:Companies:<company-id>:NoticeDays:<reason-id>.
+
+Employee Offboarding initializes company-scoped clearance records from duly authorized requests, discovered Personnel contract or Employee Relations dismissal sources, or documented HR authority, snapshotting template tasks and preventing duplicate active or source cases.

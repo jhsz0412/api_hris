@@ -1,0 +1,29 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+using Offboarding.Application;
+
+namespace Offboarding.Presentation;
+
+[ApiController]
+[Route("api/offboarding/employees")]
+public sealed class EmployeeOffboardingController(OffboardingCaseService service) : ControllerBase
+{
+    private const string Read = "permission:" + OffboardingPermissions.Read;
+    private const string Manage = "permission:" + OffboardingPermissions.Manage;
+
+    [HttpGet, Authorize(Policy = Read)]
+    public Task<OffboardingView[]> List(Guid? employeeId, CancellationToken ct) => service.ListAsync(employeeId, ct);
+
+    [HttpGet("{id:guid}"), Authorize(Policy = Read)]
+    public Task<OffboardingView> Detail(Guid id, CancellationToken ct) => service.DetailAsync(id, ct);
+
+    [HttpGet("options"), Authorize(Policy = Manage)]
+    public Task<OffboardingOptions> Options(CancellationToken ct) => service.OptionsAsync(ct);
+
+    [HttpGet("options/{employeeId:guid}/templates"), Authorize(Policy = Manage)]
+    public Task<ApplicableClearance[]> Applicable(Guid employeeId, Guid reasonId, CancellationToken ct) =>
+        service.ApplicableAsync(employeeId, reasonId, ct);
+
+    [HttpPost, Authorize(Policy = Manage)]
+    public Task<OffboardingView> Create(StartOffboarding input, CancellationToken ct) => service.InitializeAsync(input, ct);
+}

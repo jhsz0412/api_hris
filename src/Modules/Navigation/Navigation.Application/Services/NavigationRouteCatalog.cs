@@ -42,6 +42,7 @@ public static class NavigationRouteCatalog
         "/onboarding/templates",
         "/offboarding/templates",
         "/offboarding/requests",
+        "/offboarding/employees",
         "/onboarding/employees",
         "/onboarding/overview",
         "/onboarding/mine",

@@ -16,6 +16,8 @@ public static class DependencyInjection
         services.AddScoped<ITemplateRepository, TemplateRepository>();
         services.AddScoped<TemplateService>();
         services.AddScoped<ISeparationRepository, SeparationRepository>();
+        services.AddScoped<IOffboardingRepository, OffboardingRepository>();
+        services.AddScoped<OffboardingCaseService>();
         services.AddScoped<SeparationRequestService>();
         services.AddScoped<SeparationApprovalAttempt>();
         services.AddScoped<SeparationApprovalProcessor>();

@@ -9,6 +9,7 @@ namespace Offboarding.Infrastructure.Persistence;
 public sealed class OffboardingDbContext(DbContextOptions<OffboardingDbContext> options, IHttpContextAccessor? http = null)
     : AuditedDbContext(options, http)
 {
+    public DbSet<OffboardingCase> Cases => Set<OffboardingCase>();
     public DbSet<SeparationRequest> SeparationRequests => Set<SeparationRequest>();
     public DbSet<OffboardingTemplate> Templates => Set<OffboardingTemplate>();
 
@@ -16,6 +17,25 @@ public sealed class OffboardingDbContext(DbContextOptions<OffboardingDbContext> 
     {
         model.HasDefaultSchema("offboarding");
         model.Entity<AuditEntry>().HasIndex(x => new { x.CompanyId, x.OccurredAtUtc });
+        model.Entity<OffboardingCase>(item =>
+        {
+            item.Property(x => x.RowVersion).IsRowVersion();
+            item.Property(x => x.TemplateName).HasMaxLength(150);
+            item.Property(x => x.Authorization).HasMaxLength(2000);
+            item.HasAlternateKey(x => new { x.CompanyId, x.Id });
+            item.HasIndex(x => new { x.CompanyId, x.EmployeeId }).IsUnique().HasFilter("[Status] = 1");
+            item.HasIndex(x => new { x.CompanyId, x.Source, x.SourceId }).IsUnique().HasFilter("[SourceId] IS NOT NULL");
+            item.HasMany(x => x.Tasks).WithOne().HasForeignKey(x => new { x.CompanyId, x.CaseId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            item.ToTable("Cases", table => table.HasCheckConstraint("CK_OffboardingDates", "[LastWorkingDay] <= [EffectiveDate] AND [LastWorkingDay] <= [TargetDate]"));
+        });
+        model.Entity<ClearanceTask>(task =>
+        {
+            task.ToTable("ClearanceTasks");
+            task.Property(x => x.Name).HasMaxLength(150);
+            task.Property(x => x.Instructions).HasMaxLength(2000);
+            task.HasIndex(x => new { x.CompanyId, x.CaseId, x.Order }).IsUnique();
+        });
         model.Entity<SeparationRequest>(request =>
         {
             request.Property(x => x.RowVersion).IsRowVersion();
