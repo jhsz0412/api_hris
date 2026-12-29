@@ -86,5 +86,7 @@ public sealed class PerformanceTemplateTests
     {
         public Task<PerformanceApplicability> ApplicabilityAsync(Guid companyId, CancellationToken ct) =>
             Task.FromResult(new PerformanceApplicability([], [], [], []));
+        public Task<DateOnly> TodayAsync(Guid companyId, CancellationToken ct) => throw new NotSupportedException();
+        public Task<PerformanceEmployment[]> EmploymentsAsync(Guid companyId, DateOnly today, CancellationToken ct) => throw new NotSupportedException();
     }
 }

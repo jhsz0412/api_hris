@@ -6,6 +6,10 @@ public static class PerformancePermissions
 {
     public const string TemplatesRead = "performance.templates.read";
     public const string TemplatesManage = "performance.templates.manage";
+    public const string PeriodsRead = "performance.periods.read";
+    public const string PeriodsManage = "performance.periods.manage";
+    public const string EvaluationsRead = "performance.evaluations.read";
+    public const string EvaluationsManage = "performance.evaluations.manage";
 }
 
 public sealed record PerformanceActor(Guid CompanyId, Guid UserId, Guid? EmployeeId);
@@ -21,6 +25,8 @@ public sealed record PerformanceApplicability(PerformanceChoice[] Departments, P
 public interface IPerformanceDirectory
 {
     Task<PerformanceApplicability> ApplicabilityAsync(Guid companyId, CancellationToken ct);
+    Task<DateOnly> TodayAsync(Guid companyId, CancellationToken ct);
+    Task<PerformanceEmployment[]> EmploymentsAsync(Guid companyId, DateOnly today, CancellationToken ct);
 }
 
 public interface IPerformanceTemplates

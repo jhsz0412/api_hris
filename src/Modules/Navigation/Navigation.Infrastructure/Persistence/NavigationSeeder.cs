@@ -251,6 +251,14 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Configure evaluation criteria and rating scales.", workspace.Id, performanceGroup.Id, "Settings",
             "/performance/templates", null, MenuType.InternalLink, 30, true, true, true, false, false,
             ["performance.templates.read"]);
+        EnsureItem(new Guid("9f1a0a10-0332-4a01-8a01-000000000332"), "performance.periods", "Evaluation Periods",
+            "Configure evaluation cycles and assignments.", workspace.Id, performanceGroup.Id, "CalendarDays",
+            "/performance/periods", null, MenuType.InternalLink, 20, true, true, true, false, false,
+            ["performance.periods.read"]);
+        EnsureItem(new Guid("9f1a0a10-0333-4a01-8a01-000000000333"), "performance.evaluations", "Employee Evaluations",
+            "Review assigned evaluations and progress.", workspace.Id, performanceGroup.Id, "Users",
+            "/performance/evaluations", null, MenuType.InternalLink, 40, true, true, true, false, false,
+            ["performance.evaluations.read"]);
         var selfService = EnsureItem(new Guid("9f1a0a10-0313-4a01-8a01-000000000313"), "employee-self-service", "Employee Self-Service",
             "Employee self-service workspaces.", workspace.Id, null, "ContactRound", null, null,
             MenuType.Group, 55, true, true, false, false, false, []);

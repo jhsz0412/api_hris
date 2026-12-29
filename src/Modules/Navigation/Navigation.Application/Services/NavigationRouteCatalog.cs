@@ -42,6 +42,8 @@ public static class NavigationRouteCatalog
         "/onboarding/templates",
         "/offboarding/templates",
         "/performance/templates",
+        "/performance/periods",
+        "/performance/evaluations",
         "/offboarding/overview",
         "/offboarding/requests",
         "/offboarding/employees",

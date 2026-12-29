@@ -23,7 +23,8 @@ Keep final review, approval, release, and acknowledgment as distinct transitions
 | Phase | Changes |
 | --- | --- |
 | 0 | Backend `aaf3ffb`. Inspected the existing scaffold and relevant HRIS contracts. Both initial checkouts matched remote `dev`. Solution build and 40 frontend router tests passed. |
-| 1 | Frontend `365c23d`. Added template, type, and scale configuration and the additive Performance schema. Eight integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
+| 1 | Backend `8be2147`, frontend `365c23d`. Added template, type, and scale configuration and the additive Performance schema. Eight integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
+| 2 | Frontend `ca45593`. Added periods, employment assignments, reviewer selection, audit history, and workspaces. Nine integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
 
 ## Templates and rating scales
 
@@ -32,3 +33,11 @@ Open **Performance Management → Evaluation Templates** in a single company. Or
 Drafts can be saved while weights are being configured. Publishing requires category weights of 100% in total and criteria weights of 100% in each category. Rating levels and classification thresholds use two decimal places. Thresholds are unique, confined to the rating range, and start at the lowest rating. Supervisors are required for assigned evaluations under the planned lifecycle. Templates configure self-assessment and final review.
 
 The additive `AddPerformanceTemplates` migration creates the `performance` schema and its migration history. Types, scales, and templates use company-scoped stable codes. Published revisions freeze the ordered definition and the selected rating scale in a single transaction. Draft changes and deactivation preserve all published revisions. DatabaseSetup seeds six evaluation types, a five-point scale, and an annual starter draft without overwriting saved edits.
+
+## Evaluation periods and assignments
+
+An evaluation period selects a published template revision and can narrow its company eligibility by department, position, and employment type. Coverage dates are inclusive. Goal setting starts within the coverage range. The self-assessment deadline falls on or after coverage ends, followed by the supervisor and final review deadlines. Draft periods can be configured, open periods accept assignments through the goal-setting deadline, and periods in review accept deadline extensions. Cancellation and deadline extensions require a recorded reason.
+
+An eligible employment must be active on the company business date and overlap the coverage period. The selected employee's current direct supervisor must be an eligible employment in the same company. The same employee or shared person cannot review their own evaluation. HR can reassign the reviewer to a different eligible employment and must record the reason.
+
+An assignment preserves its employment context and the immutable template revision. A standard assignment is unique per company, period, and employment. HR can deliberately create a distinct evaluation with a new request key and a documented reason. Retrying the same assignment returns the existing IDs. The additive `AddPerformancePeriodsAndAssignments` migration adds company-keyed periods, assignments, and lifecycle events. Row versions guard changes to periods and individual evaluations.

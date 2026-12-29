@@ -15,6 +15,9 @@ public sealed class PerformanceDbContext(DbContextOptions<PerformanceDbContext> 
     public DbSet<EvaluationTemplateRevision> Revisions => Set<EvaluationTemplateRevision>();
     public DbSet<EvaluationRatingScale> Scales => Set<EvaluationRatingScale>();
     public DbSet<EvaluationType> Types => Set<EvaluationType>();
+    public DbSet<EvaluationPeriod> Periods => Set<EvaluationPeriod>();
+    public DbSet<EmployeeEvaluation> Evaluations => Set<EmployeeEvaluation>();
+    public DbSet<PerformanceLifecycleEvent> LifecycleEvents => Set<PerformanceLifecycleEvent>();
 
     public static void Configure(DbContextOptionsBuilder options, string? connection = null) =>
         options.UseSqlServer(connection, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "performance"));
@@ -36,6 +39,7 @@ public sealed class PerformanceDbContext(DbContextOptions<PerformanceDbContext> 
             entity.Property(x => x.EvaluationTypeName).HasMaxLength(100);
             entity.Property(x => x.RatingScaleName).HasMaxLength(100);
             entity.HasIndex(x => new { x.CompanyId, x.TemplateId, x.Number }).IsUnique();
+            entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
             entity.HasOne<EvaluationTemplate>().WithMany().HasForeignKey(x => new { x.CompanyId, x.TemplateId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
@@ -53,6 +57,48 @@ public sealed class PerformanceDbContext(DbContextOptions<PerformanceDbContext> 
             entity.Property(x => x.RowVersion).IsRowVersion();
             entity.HasIndex(x => new { x.CompanyId, x.Code }).IsUnique();
         });
+        model.Entity<EvaluationPeriod>(entity =>
+        {
+            entity.ToTable("Periods", table => table.HasCheckConstraint("CK_Performance_Period_Status", "[Status] BETWEEN 1 AND 5"));
+            entity.Property(x => x.Name).HasMaxLength(150);
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
+            entity.HasIndex(x => new { x.CompanyId, x.Status, x.CoverageStart });
+            entity.ComplexProperty(x => x.Deadlines);
+            entity.HasOne<EvaluationTemplateRevision>().WithMany().HasForeignKey(x => new { x.CompanyId, x.TemplateRevisionId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<EmployeeEvaluation>(entity =>
+        {
+            entity.Property(x => x.ReviewerName).HasMaxLength(250);
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.HasAlternateKey(x => new { x.CompanyId, x.PeriodId, x.Id });
+            entity.HasIndex(x => new { x.CompanyId, x.PeriodId, x.EmployeeId, x.DistinctKey }).IsUnique();
+            entity.HasIndex(x => new { x.CompanyId, x.EmployeeId });
+            entity.HasIndex(x => new { x.CompanyId, x.ReviewerEmployeeId, x.Status });
+            entity.ComplexProperty(x => x.Employment, item =>
+            {
+                item.Property(x => x.EmployeeNumber).HasMaxLength(50);
+                item.Property(x => x.EmployeeName).HasMaxLength(250);
+                item.Property(x => x.DepartmentName).HasMaxLength(200);
+                item.Property(x => x.PositionName).HasMaxLength(200);
+                item.Property(x => x.EmploymentTypeName).HasMaxLength(200);
+            });
+            entity.HasOne<EvaluationPeriod>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PeriodId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<EvaluationTemplateRevision>().WithMany().HasForeignKey(x => new { x.CompanyId, x.TemplateRevisionId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<PerformanceLifecycleEvent>(entity =>
+        {
+            entity.Property(x => x.Action).HasMaxLength(100);
+            entity.Property(x => x.Reason).HasMaxLength(2000);
+            entity.HasIndex(x => new { x.CompanyId, x.PeriodId, x.EvaluationId, x.OccurredAtUtc });
+            entity.HasOne<EvaluationPeriod>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PeriodId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<EmployeeEvaluation>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PeriodId, x.EvaluationId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.PeriodId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
     }
 }
 
@@ -63,6 +109,8 @@ public static class PerformanceRegistration
         services.AddDbContext<PerformanceDbContext>(options => PerformanceDbContext.Configure(options, configuration.GetConnectionString("HrisSys")));
         services.AddScoped<IPerformanceTemplates, PerformanceTemplateRepository>();
         services.AddScoped<EvaluationTemplateService>();
+        services.AddScoped<IPerformanceEvaluations, PerformanceEvaluationRepository>();
+        services.AddScoped<PerformancePeriodService>();
         return services;
     }
 }

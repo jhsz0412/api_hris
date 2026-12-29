@@ -430,6 +430,8 @@ See [Performance Management](docs/PERFORMANCE_MANAGEMENT.md) for module boundari
 
 Evaluation Templates provide company-scoped evaluation types, configurable rating values and thresholds, ordered weighted criteria, and immutable published revisions. Run DatabaseSetup to install the Performance schema and seed a five-point scale and annual draft for each company.
 
+Evaluation Periods configure dates and eligibility using a published template revision. Authorized HR users can assign employees individually or in bulk, extend deadlines with a reason, and manage assignment cancellation and reviewer changes in Employee Evaluations.
+
 ## Offboarding Management
 
 See [Offboarding Management](docs/OFFBOARDING_MANAGEMENT.md) for module ownership and delivery progress.

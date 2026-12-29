@@ -1,0 +1,52 @@
+namespace Performance.Domain;
+
+public sealed record EvaluationEmploymentSnapshot(Guid EmployeeId, string EmployeeNumber, string EmployeeName,
+    Guid DepartmentId, string DepartmentName, Guid PositionId, string PositionName, Guid EmploymentTypeId, string EmploymentTypeName);
+
+public sealed class EmployeeEvaluation
+{
+    private EmployeeEvaluation() { }
+    public EmployeeEvaluation(EvaluationPeriod period, EvaluationTemplateRevision revision, EvaluationEmploymentSnapshot employment,
+        Guid reviewerId, string reviewerName, Guid distinctKey)
+    {
+        if (period.CompanyId != revision.CompanyId || period.TemplateRevisionId != revision.Id)
+            throw new ArgumentException("Use the period's selected template revision.");
+        CompanyId = period.CompanyId;
+        PeriodId = period.Id;
+        EmployeeId = employment.EmployeeId;
+        Employment = employment;
+        TemplateRevisionId = revision.Id;
+        ReviewerEmployeeId = reviewerId;
+        ReviewerName = reviewerName;
+        DistinctKey = distinctKey;
+    }
+
+    public Guid Id { get; private set; } = Guid.NewGuid();
+    public Guid CompanyId { get; private set; }
+    public Guid PeriodId { get; private set; }
+    public Guid EmployeeId { get; private set; }
+    public Guid TemplateRevisionId { get; private set; }
+    public EvaluationEmploymentSnapshot Employment { get; private set; } = null!;
+    public Guid ReviewerEmployeeId { get; private set; }
+    public string ReviewerName { get; private set; } = "";
+    public Guid DistinctKey { get; private set; }
+    public EmployeeEvaluationStatus Status { get; private set; } = EmployeeEvaluationStatus.Assigned;
+    public byte[] RowVersion { get; private set; } = [];
+
+    public void Reassign(Guid reviewerId, string reviewerName)
+    {
+        if (Status != EmployeeEvaluationStatus.Assigned)
+            throw new InvalidOperationException("The evaluation cannot be reassigned.");
+        if (reviewerId == ReviewerEmployeeId || reviewerId == EmployeeId)
+            throw new ArgumentException("Select a different eligible reviewer.");
+        ReviewerEmployeeId = reviewerId;
+        ReviewerName = reviewerName;
+    }
+
+    public void Cancel()
+    {
+        if (Status != EmployeeEvaluationStatus.Assigned)
+            throw new InvalidOperationException("The evaluation cannot be cancelled.");
+        Status = EmployeeEvaluationStatus.Cancelled;
+    }
+}

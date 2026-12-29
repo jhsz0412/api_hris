@@ -79,7 +79,7 @@ public sealed class NavigationPersistenceTests
         var sectionCount = await db.MenuSections.CountAsync();
         var itemCount = await db.MenuItems.CountAsync();
         Assert.Equal(2, sectionCount);
-        Assert.Equal(82, itemCount);
+        Assert.Equal(84, itemCount);
         Assert.Contains(await db.MenuItems.ToArrayAsync(), item => item.Code == "offboarding.overview");
         var workspaceTopLevel = await db.MenuItems
             .Where(i => i.MenuSectionId == NavigationSeeder.WorkspaceSectionId && i.ParentMenuItemId == null)
