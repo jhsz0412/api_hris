@@ -93,6 +93,11 @@ public sealed class OrganizationSeeder(OrganizationDbContext db)
         await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000050"), Name = "Resignation" }, ct);
         await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000051"), Name = "Retirement" }, ct);
         await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000052"), Name = "End of Contract" }, ct);
+        await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000053"), Name = "Termination or Dismissal" }, ct);
+        await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000054"), Name = "Redundancy" }, ct);
+        await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000055"), Name = "Retrenchment" }, ct);
+        await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000056"), Name = "Death in Service" }, ct);
+        await EnsureAsync(new SeparationReason { Id = new Guid("566f4400-022d-407a-b907-000000000057"), Name = "Other Separation" }, ct);
         await EnsureAsync(SeedDocumentType(BirthCertificateTypeId, "BIRTH-CERT", "Birth Certificate",
             "Birth certificate issued by the civil registrar.", false, 1, "GOVERNMENT"), ct);
         await EnsureAsync(SeedDocumentType(AppointmentPaperTypeId, "APPOINTMENT", "Appointment Paper",

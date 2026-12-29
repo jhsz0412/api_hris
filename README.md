@@ -427,3 +427,5 @@ Onboarding rollout and full verification results are recorded in the [Onboarding
 ## Offboarding Management
 
 See [Offboarding Management](docs/OFFBOARDING_MANAGEMENT.md) for module ownership and delivery progress.
+
+Offboarding Templates use existing separation reasons, company applicability, ordered tasks and non-overwriting starter seeding.

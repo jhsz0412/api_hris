@@ -23,3 +23,4 @@ Clearance, execution, and closure are separate. Only an authorized and due separ
 | Phase | Result | Verification |
 | --- | --- | --- |
 | 0 | Source ownership and scaffolds verified | Both Git histories, remote heads and owner application contracts inspected |
+| 1 | Offboarding Templates use existing separation reasons, company applicability, ordered tasks and non-overwriting starter seeding. | API and DatabaseSetup build, seven integration and five API tests, frontend build, lint and route test |

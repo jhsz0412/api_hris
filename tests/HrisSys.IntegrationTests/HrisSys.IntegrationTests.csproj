@@ -17,5 +17,6 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\Modules\Onboarding\Onboarding.Infrastructure\Onboarding.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Offboarding\Offboarding.Infrastructure\Offboarding.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

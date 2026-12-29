@@ -17,6 +17,7 @@ using Timekeeping.Infrastructure.Repositories;
 using EmployeeRelations.Infrastructure.Persistence;
 using Recruitment.Infrastructure.Persistence;
 using Onboarding.Infrastructure.Persistence;
+using Offboarding.Infrastructure.Persistence;
 
 var config = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory)
     .AddJsonFile("appsettings.json").AddEnvironmentVariables().Build();
@@ -53,6 +54,9 @@ await recruitment.Database.MigrateAsync();
 await using var onboarding = new OnboardingDbContext(new DbContextOptionsBuilder<OnboardingDbContext>()
     .UseSqlServer(connection, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "onboarding")).Options);
 await onboarding.Database.MigrateAsync();
+await using var offboarding = new OffboardingDbContext(new DbContextOptionsBuilder<OffboardingDbContext>()
+    .UseSqlServer(connection, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "offboarding")).Options);
+await offboarding.Database.MigrateAsync();
 var organizationSeeder = new OrganizationSeeder(organization);
 await organizationSeeder.SeedAsync();
 var companyIds = await organization.Companies.IgnoreQueryFilters().Select(company => company.Id).ToArrayAsync();
@@ -60,6 +64,7 @@ await new PersonnelReferenceSeeder(personnel).SeedAsync(companyIds);
 await new EmployeeRelationsReferenceSeeder(employeeRelations).SeedAsync(companyIds);
 await new RecruitmentSeeder(recruitment).SeedAsync(companyIds);
 await new OnboardingSeeder(onboarding).SeedAsync(companyIds);
+await new OffboardingSeeder(offboarding).SeedAsync(companyIds);
 var settings = config.GetSection("Identity").Get<IdentitySettings>() ?? new IdentitySettings();
 if (!settings.IsValid()) throw new InvalidOperationException("Invalid Identity settings.");
 var seeder = new IdentitySeeder(identity, new PasswordService(settings));

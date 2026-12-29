@@ -40,6 +40,7 @@ public static class NavigationRouteCatalog
         "/personnel/movement-types",
         "/employee-relations/reference-data",
         "/onboarding/templates",
+        "/offboarding/templates",
         "/onboarding/employees",
         "/onboarding/overview",
         "/onboarding/mine",

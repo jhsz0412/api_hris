@@ -1,0 +1,60 @@
+using BuildingBlocks.Infrastructure;
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using Offboarding.Application;
+using Offboarding.Domain;
+
+namespace Offboarding.Infrastructure.Persistence;
+
+public sealed class OffboardingDbContext(DbContextOptions<OffboardingDbContext> options, IHttpContextAccessor? http = null)
+    : AuditedDbContext(options, http)
+{
+    public DbSet<OffboardingTemplate> Templates => Set<OffboardingTemplate>();
+
+    protected override void OnModelCreating(ModelBuilder model)
+    {
+        model.HasDefaultSchema("offboarding");
+        model.Entity<AuditEntry>().HasIndex(x => new { x.CompanyId, x.OccurredAtUtc });
+        model.Entity<OffboardingTemplate>(template =>
+        {
+            template.Property(x => x.Name).HasMaxLength(150);
+            template.Property(x => x.Description).HasMaxLength(2000);
+            template.Property(x => x.RowVersion).IsRowVersion();
+            template.HasIndex(x => new { x.CompanyId, x.Name }).IsUnique();
+            template.HasIndex(x => x.CompanyId).IsUnique().HasFilter("[IsDefault] = 1");
+            template.ToTable("Templates", table =>
+                table.HasCheckConstraint("CK_OffboardingTemplates_Checklist", "ISJSON([ChecklistJson]) = 1"));
+        });
+    }
+}
+
+internal sealed class TemplateRepository(OffboardingDbContext db) : ITemplateRepository
+{
+    public Task<OffboardingTemplate[]> ListAsync(Guid companyId, CancellationToken ct) =>
+        db.Templates.AsNoTracking().Where(x => x.CompanyId == companyId).OrderBy(x => x.Name).ToArrayAsync(ct);
+    public Task<OffboardingTemplate?> FindAsync(Guid companyId, Guid id, CancellationToken ct) =>
+        db.Templates.SingleOrDefaultAsync(x => x.CompanyId == companyId && x.Id == id, ct);
+    public void Add(OffboardingTemplate template) => db.Templates.Add(template);
+    public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
+}
+
+public sealed class OffboardingSeeder(OffboardingDbContext db)
+{
+    public async Task SeedAsync(IEnumerable<Guid> companies, CancellationToken ct = default)
+    {
+        var configured = (await db.Templates.Select(x => x.CompanyId).Distinct().ToArrayAsync(ct)).ToHashSet();
+        foreach (var company in companies.Distinct().Where(x => !configured.Contains(x)))
+        {
+            var template = new OffboardingTemplate(company);
+            template.Revise("Standard offboarding", "Starter checklist for employee separation.", null, null, null, true, true,
+            [
+                new("Review employment and separation documentation", null, TaskResponsibility.Coordinator, null, 0, true, TaskVerification.Manual, null),
+                new("Review account and access handoff", null, TaskResponsibility.Coordinator, null, 0, false, TaskVerification.Manual, null),
+                new("Record equipment and company property return", null, TaskResponsibility.Coordinator, null, 0, true, TaskVerification.Manual, null),
+                new("Acknowledge departure instructions", null, TaskResponsibility.Employee, null, 0, false, TaskVerification.Acknowledgment, null)
+            ]);
+            db.Templates.Add(template);
+        }
+        await db.SaveChangesAsync(ct);
+    }
+}
