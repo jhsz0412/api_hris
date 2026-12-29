@@ -135,7 +135,7 @@ public sealed partial class EmployeeOnboardingService(IOnboardingRepository reco
                 roster.GetValueOrDefault(x.AssignedEmployeeId)?.Name, x.DueDate, x.Mandatory, x.Verification.ToString(),
                 complete ? "Completed" : x.Status == OnboardingTaskStatus.Completed ? "Pending" : x.Status.ToString(),
                 sourceReady, pending && x.DueDate < today, pending && x.DueDate >= today && x.DueDate.DayNumber - today.DayNumber <= 3,
-                self ? null : x.ResolvedByUserId, x.ResolvedAtUtc, self && x.Status == OnboardingTaskStatus.Waived ? null : x.Remarks);
+                self ? null : x.ResolvedByUserId, x.ResolvedAtUtc, self ? null : x.Remarks);
         }).ToArray();
         return new(record.Id, record.EmployeeId, roster.GetValueOrDefault(record.EmployeeId)?.Name,
             roster.GetValueOrDefault(record.CoordinatorId)?.Name, self ? null : record.OfferId, record.StartDate, record.TargetDate,

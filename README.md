@@ -421,3 +421,5 @@ The onboarding checklist tracks assignment, due dates, task history, verified so
 My Onboarding displays your own assignments and company-local deadline indicators.
 
 Overview tracks onboarding progress and deadlines. Finalization validates mandatory tasks and records completion in Onboarding.
+
+Onboarding rollout and full verification results are recorded in the [Onboarding Management guide](docs/ONBOARDING_MANAGEMENT.md).

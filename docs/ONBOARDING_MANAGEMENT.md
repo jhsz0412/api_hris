@@ -14,18 +14,19 @@ Both active checkouts start clean on `dev` and match the remote heads, backend `
 | Approvals | Onboarding uses assigned checklist tasks and explicit HR completion. Existing source records retain their own approval workflows. |
 | Notifications | General Notifications contains scaffolding. Use derived in-app deadline indicators if shared delivery remains unavailable. Recruitment's external applicant email transport is scoped to Careers. |
 
-There is no Onboarding project or frontend feature. Reuse the existing modular structure and shared UI. Snapshot checklist definitions on assignment, retain source identifiers, and evaluate source readiness in the owning modules.
+The Phase 0 baseline had no Onboarding project or frontend feature. The implementation follows the existing modular structure and shared UI. Snapshot checklist definitions on assignment, retain source identifiers, and evaluate source readiness in the owning modules.
 
 ## Progress
 
-| Phase | Status | Verification |
-| --- | --- | --- |
-| 0 | Architecture and source ownership reviewed | Both Git histories, remote dev heads, module registration, and source interfaces inspected |
-| 1 | Company templates, ordered checklists, revisions, permissions and navigation | API and DatabaseSetup builds, seven template/Navigation integration tests and four Navigation API tests, frontend build, lint and route test |
-| 2 | Recruitment hire discovery and direct-hire initialization | API build, eight SQL/Navigation integration tests, four Navigation API tests, frontend build, lint and route test |
-| 3 | Task actions, history and source verification | API build and seven template/task and Navigation integration tests; frontend build, lint and route test |
-| 4 | My Onboarding and in-app due indicators | API build, seven integration and four Navigation API tests, frontend build, lint and route test |
-| 5 | Overview, completion, reopening, cancellation and Employee 201 handoff | Seven integration tests and four Navigation API tests; frontend build, lint, and six route/Employee 201 tests |
+| Phase | Backend | Frontend | Verification |
+| --- | --- | --- | --- |
+| 0. Architecture inspection | `f11e211` | | Git baselines and source contracts |
+| 1. Templates | `05124f3` | `6d6acac` | API and DatabaseSetup builds, seven integration and four API tests, frontend build, lint and route test |
+| 2. Employment and hiring | `0ab1b15` | `3212e4a` | API build, eight integration and four API tests, frontend build, lint and route test |
+| 3. Checklist actions | `99506f3` | `ef47f31` | API build, seven integration tests, frontend build, lint and route test |
+| 4. My Onboarding | `605d41b` | `19a2656` | API build, seven integration and four API tests, frontend build, lint and route test |
+| 5. Overview and completion | `b3f6734` | `b7b7ee3` | Seven integration and four API tests, frontend build, lint and six tests |
+| 6. Verification and polish | See phase commit in Git | `d9094ba` | Full build and regression runs, 13 targeted backend tests, EF and isolated DatabaseSetup checks |
 
 ## Templates
 
@@ -45,4 +46,14 @@ My Onboarding requires the self-service grant and an authenticated employment in
 
 ## Overview and final completion
 
-Overview shows Recruitment hires awaiting initialization, active and completed records, pending and overdue tasks, and active targets due within seven company-local days. Employee Onboarding can filter by status, employee and pending or overdue work. Employee 201 links to that employment’s onboarding history. Authorized staff finalize only after all mandatory tasks are completed or have recorded exemptions; contracts, employee documents and account readiness are rechecked. Reopen and cancel require reasons. Completion records the actor and UTC timestamp, and all lifecycle actions retain audit history.
+Overview shows Recruitment hires awaiting initialization, active and completed records, pending and overdue tasks, and active targets due within seven company-local days. Employee Onboarding can filter by status, employee and pending or overdue work. Employee 201 links to that employmentï¿½s onboarding history. Authorized staff finalize only after all mandatory tasks are completed or have recorded exemptions; contracts, employee documents and account readiness are rechecked. Reopen and cancel require reasons. Completion records the actor and UTC timestamp, and all lifecycle actions retain audit history.
+
+## Rollout and verification
+
+Run DatabaseSetup for the intended environment to apply the four additive Onboarding migrations and seed navigation, the permission registry, and missing starter templates. Staff need company-wide grants for template and employee workspaces. Grant `onboarding.self.own` with Own scope to employee roles that should use My Onboarding. Staff task actions require the task action grant and current assignment, or onboardings management access.
+
+Document task definitions reference existing active required Employee Files types. A requirement that stops applying or loses qualifying evidence remains unresolved until the source qualifies or HR records an onboarding waiver. Employee Files remains the owner of document content and exemptions. Staff with Recruitment access can open the linked accepted offer in its existing workspace.
+
+DatabaseSetup ran twice against a newly created LocalDB database. SQL Server reported four Onboarding migration history rows and exactly one starter template. EF reported no pending model changes and generated idempotent migration SQL. Production databases were untouched.
+
+The full backend solution built. Tests returned 235 passes and eight failures that reproduced at the pre-Onboarding baseline `df357a5`. Six Leave API tests use an expired fixture clock, one Approvals API test expects an older application-type registry, and one Approvals SQL test expects an older seed count. The 13 targeted Onboarding, Recruitment, and Navigation backend tests passed. The frontend build, lint, and all 159 tests passed.

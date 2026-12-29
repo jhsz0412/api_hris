@@ -42,7 +42,7 @@ internal sealed class OnboardingDirectory(ICompanyContext context, IOrganization
         var employees = (await organization.EmployeesReadAsync(false, false, EmployeeReadScope.Global, EmployeeReadScope.None, ct))
             .Where(x => x.CompanyId == companyId && !x.IsArchived)
             .Select(x => new Choice(x.Id, $"{x.EmployeeNumber} · {x.FirstName} {x.LastName}")).ToArray();
-        var documentTypes = (await documents.DocumentTypesAsync(ct)).Where(x => x.CompanyId == companyId && x.IsActive)
+        var documentTypes = (await documents.DocumentTypesAsync(ct)).Where(x => x.CompanyId == companyId && x.IsActive && x.IsRequired)
             .Select(x => new Choice(x.Id, x.Name)).ToArray();
         return new(departments, positions, assignments, employees, documentTypes);
     }

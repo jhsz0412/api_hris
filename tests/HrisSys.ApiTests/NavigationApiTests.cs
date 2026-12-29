@@ -15,6 +15,8 @@ using Navigation.Application.DTOs;
 using Navigation.Domain.Entities;
 using Navigation.Infrastructure.Persistence;
 using Organization.Infrastructure.Persistence;
+using Onboarding.Infrastructure.Persistence;
+using Onboarding.Application;
 
 namespace HrisSys.ApiTests;
 
@@ -35,6 +37,8 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
             services.AddDbContext<IdentityDbContext>(o => o.UseInMemoryDatabase(database));
             services.RemoveAll<IDbContextOptionsConfiguration<NavigationDbContext>>();
             services.AddDbContext<NavigationDbContext>(o => o.UseInMemoryDatabase(database + "-navigation"));
+            services.RemoveAll<IDbContextOptionsConfiguration<OnboardingDbContext>>();
+            services.AddDbContext<OnboardingDbContext>(o => o.UseInMemoryDatabase(database + "-onboarding"));
         });
     }
 
@@ -99,6 +103,27 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var reader = BrowserClient();
         await LoginAsync(reader, "navreader");
         return reader;
+    }
+
+    [Fact]
+    public async Task OnboardingRequiresAuthenticatedCompanyAndAppropriateGrant()
+    {
+        using var anonymous = BrowserClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/onboarding/templates")).StatusCode);
+        using var admin = await StartAdminAsync();
+        using (var scope = Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<OnboardingDbContext>();
+            await new OnboardingSeeder(db).SeedAsync([CompanySecurity.DefaultCompanyId]);
+        }
+        var templates = await admin.GetFromJsonAsync<TemplateView[]>("/api/onboarding/templates");
+        Assert.Single(templates!);
+        using var reader = await CreateRestrictedReaderAsync(admin);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync("/api/onboarding/templates")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync("/api/onboarding/mine")).StatusCode);
+        admin.DefaultRequestHeaders.Remove("X-Company-Id");
+        admin.DefaultRequestHeaders.Add("X-Company-Id", Guid.NewGuid().ToString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.GetAsync("/api/onboarding/templates")).StatusCode);
     }
 
     [Fact]

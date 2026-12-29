@@ -21,10 +21,11 @@ public sealed class OnboardingTemplateTests
             ["ConnectionStrings:HrisSys"] = connection
         }).Build();
         var source = new Sources();
+        var readiness = new Readiness();
         var access = new Access(company) { EmployeeId = source.Hire.EmployeeId };
         await using var provider = new ServiceCollection().AddOnboarding(config)
             .AddSingleton<IOnboardingSources>(source)
-            .AddSingleton<IOnboardingReadiness, Readiness>().AddSingleton(TimeProvider.System)
+            .AddSingleton<IOnboardingReadiness>(readiness).AddSingleton(TimeProvider.System)
             .AddSingleton<IOnboardingAccess>(access).AddSingleton<IOnboardingDirectory, Directory>().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<OnboardingDbContext>();
@@ -93,8 +94,17 @@ public sealed class OnboardingTemplateTests
             Assert.Equal(2, overview.Active);
             Assert.Equal(0, overview.Awaiting);
             Assert.True(overview.PendingTasks > 0);
-            await Assert.ThrowsAsync<InvalidOperationException>(() => onboarding.TransitionAsync(direct.Id,
-                new("complete", null, direct.RowVersion), default));
+            var directContract = Assert.Single(direct.Tasks, x => x.Verification == "Contract");
+            readiness.ContractReady = true;
+            var verified = await onboarding.ChangeTaskAsync(direct.Id, directContract.Id,
+                new("complete", null, null, direct.RowVersion), default);
+            Assert.Equal("Completed", Assert.Single(verified.Tasks, x => x.Id == directContract.Id).Status);
+            readiness.ContractReady = false;
+            var required = await Assert.ThrowsAsync<InvalidOperationException>(() => onboarding.TransitionAsync(direct.Id,
+                new("complete", null, verified.RowVersion), default));
+            Assert.Contains(directContract.Name, required.Message);
+            var staleSource = await onboarding.DetailAsync(direct.Id, default);
+            Assert.Equal("Pending", Assert.Single(staleSource.Tasks, x => x.Id == directContract.Id).Status);
             var finished = await onboarding.TransitionAsync(record.Id,
                 new("complete", "All required items resolved", myResult.RowVersion), default);
             Assert.Equal("Completed", finished.Status);
@@ -134,8 +144,9 @@ public sealed class OnboardingTemplateTests
 
     private sealed class Readiness : IOnboardingReadiness
     {
+        public bool ContractReady { get; set; }
         public Task<SourceReadiness> CheckAsync(OnboardingRecord record, CancellationToken ct) =>
-            Task.FromResult(SourceReadiness.Empty);
+            Task.FromResult(SourceReadiness.Empty with { Contract = ContractReady });
     }
 
     private sealed class Access(Guid company) : IOnboardingAccess
