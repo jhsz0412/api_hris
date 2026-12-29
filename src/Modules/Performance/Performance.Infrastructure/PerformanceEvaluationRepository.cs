@@ -43,11 +43,11 @@ internal sealed class PerformanceEvaluationRepository(PerformanceDbContext db) :
     public Task<EmployeeEvaluation[]> PeriodEvaluationsAsync(Guid company, Guid period, CancellationToken ct) =>
         db.Evaluations.Where(x => x.CompanyId == company && x.PeriodId == period).ToArrayAsync(ct);
 
-    public Task<PerformanceEvaluationRow[]> EvaluationRowsAsync(Guid company, Guid? period, Guid? employee, CancellationToken ct) =>
+    public Task<PerformanceEvaluationRow[]> EvaluationRowsAsync(Guid company, Guid? period, Guid? employee, Guid? reviewer, CancellationToken ct) =>
         (from evaluation in db.Evaluations.AsNoTracking()
          join cycle in db.Periods.AsNoTracking() on new { evaluation.CompanyId, Id = evaluation.PeriodId } equals new { cycle.CompanyId, cycle.Id }
          where evaluation.CompanyId == company && (!period.HasValue || evaluation.PeriodId == period) &&
-             (!employee.HasValue || evaluation.EmployeeId == employee)
+             (!employee.HasValue || evaluation.EmployeeId == employee) && (!reviewer.HasValue || evaluation.ReviewerEmployeeId == reviewer)
          orderby cycle.CoverageStart descending, evaluation.Employment.EmployeeName, evaluation.Id
          select new PerformanceEvaluationRow(evaluation.Id, cycle.Id, cycle.Name, evaluation.Employment,
              evaluation.ReviewerEmployeeId, evaluation.ReviewerName, evaluation.Status, evaluation.RowVersion)).ToArrayAsync(ct);

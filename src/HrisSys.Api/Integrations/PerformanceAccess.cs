@@ -15,10 +15,21 @@ internal sealed class PerformanceAccess(CurrentAccess current, CompanyAccess sco
     public PerformanceActor Require(string permission, bool write)
     {
         if (current.SessionId is null || current.MustChangePassword || scope.CompanyId is not Guid company ||
-            scope.ReadCompanyIds.Count != 1 || !(write ? scope.CanWriteCompany(company) : scope.CanReadCompany(company)) ||
-            !current.Grants.Any(x => x.CompanyId == company && x.Permission == permission && x.ScopeType == ScopeType.Organization))
+            scope.ReadCompanyIds.Count != 1 || !(write ? scope.CanWriteCompany(company) : scope.CanReadCompany(company)))
             throw new UnauthorizedAccessException();
-        return new(company, current.Id, current.EmployeeByCompany.TryGetValue(company, out var employee) ? employee : null);
+        var employee = current.EmployeeByCompany.TryGetValue(company, out var id) ? (Guid?)id : null;
+        var grants = current.Grants.Where(x => x.CompanyId == company && x.Permission == permission).ToArray();
+        var companyWide = grants.Any(x => x.ScopeType == ScopeType.Organization);
+        if (permission == PerformancePermissions.Own)
+        {
+            if (!employee.HasValue || !grants.Any(x => x.ScopeType is ScopeType.Organization or ScopeType.Own))
+                throw new UnauthorizedAccessException();
+            return new(company, current.Id, employee, false);
+        }
+        if (!companyWide && (permission != PerformancePermissions.EvaluationsRead ||
+            !employee.HasValue || !grants.Any(x => x.ScopeType == ScopeType.Team)))
+            throw new UnauthorizedAccessException();
+        return new(company, current.Id, employee, companyWide);
     }
 }
 

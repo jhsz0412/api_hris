@@ -18,6 +18,7 @@ public sealed class PerformanceDbContext(DbContextOptions<PerformanceDbContext> 
     public DbSet<EvaluationPeriod> Periods => Set<EvaluationPeriod>();
     public DbSet<EmployeeEvaluation> Evaluations => Set<EmployeeEvaluation>();
     public DbSet<PerformanceLifecycleEvent> LifecycleEvents => Set<PerformanceLifecycleEvent>();
+    public DbSet<EvaluationGoal> Goals => Set<EvaluationGoal>();
 
     public static void Configure(DbContextOptionsBuilder options, string? connection = null) =>
         options.UseSqlServer(connection, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "performance"));
@@ -99,6 +100,27 @@ public sealed class PerformanceDbContext(DbContextOptions<PerformanceDbContext> 
             entity.HasOne<EmployeeEvaluation>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PeriodId, x.EvaluationId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.PeriodId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
+        model.Entity<EvaluationGoal>(entity =>
+        {
+            entity.ToTable("Goals", table => table.HasCheckConstraint("CK_Performance_Goal_Status", "[Status] BETWEEN 1 AND 6"));
+            entity.Property(x => x.Weight).HasPrecision(10, 6);
+            entity.Property(x => x.Actual).HasPrecision(16, 4);
+            entity.Property(x => x.Remarks).HasMaxLength(2000);
+            entity.Property(x => x.VerificationRemarks).HasMaxLength(2000);
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.ComplexProperty(x => x.Target, target =>
+            {
+                target.Property(x => x.Title).HasMaxLength(150);
+                target.Property(x => x.Description).HasMaxLength(2000);
+                target.Property(x => x.Unit).HasMaxLength(60);
+                target.Property(x => x.Baseline).HasPrecision(16, 4);
+                target.Property(x => x.Target).HasPrecision(16, 4);
+                target.Property(x => x.ExpectedOutcome).HasMaxLength(2000);
+            });
+            entity.HasIndex(x => new { x.CompanyId, x.EvaluationId, x.Category, x.Criterion }).IsUnique().HasFilter("[Status] <> 6");
+            entity.HasOne<EmployeeEvaluation>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PeriodId, x.EvaluationId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.PeriodId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
     }
 }
 
@@ -111,8 +133,20 @@ public static class PerformanceRegistration
         services.AddScoped<EvaluationTemplateService>();
         services.AddScoped<IPerformanceEvaluations, PerformanceEvaluationRepository>();
         services.AddScoped<PerformancePeriodService>();
+        services.AddScoped<IPerformanceGoals, PerformanceGoalRepository>();
+        services.AddScoped<PerformanceGoalService>();
         return services;
     }
+}
+
+internal sealed class PerformanceGoalRepository(PerformanceDbContext db) : IPerformanceGoals
+{
+    public Task<EvaluationGoal[]> ListAsync(Guid company, Guid evaluation, CancellationToken ct) =>
+        db.Goals.AsNoTracking().Where(x => x.CompanyId == company && x.EvaluationId == evaluation)
+            .OrderBy(x => x.Category).ThenBy(x => x.Criterion).ThenBy(x => x.Status).ToArrayAsync(ct);
+    public Task<EvaluationGoal?> FindAsync(Guid company, Guid evaluation, Guid goal, CancellationToken ct) =>
+        db.Goals.SingleOrDefaultAsync(x => x.CompanyId == company && x.EvaluationId == evaluation && x.Id == goal, ct);
+    public void Add(EvaluationGoal goal) => db.Goals.Add(goal);
 }
 
 internal sealed class PerformanceTemplateRepository(PerformanceDbContext db) : IPerformanceTemplates

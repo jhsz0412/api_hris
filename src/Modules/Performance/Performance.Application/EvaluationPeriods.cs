@@ -23,6 +23,7 @@ public sealed record PerformanceHistoryView(string Action, Guid ActorUserId, Dat
     Guid? PreviousReviewerId, Guid? NewReviewerId);
 public sealed record PerformanceEvaluationDetail(PerformanceEvaluationRow Evaluation, PerformanceRevisionView Template,
     EvaluationDeadlines Deadlines, PerformanceHistoryView[] History);
+public sealed record OwnPerformanceAssignment(Guid Id, Guid PeriodId, string PeriodName, EmployeeEvaluationStatus Status);
 
 public interface IPerformanceEvaluations
 {
@@ -32,7 +33,7 @@ public interface IPerformanceEvaluations
     Task<EvaluationTemplateRevision?> RevisionAsync(Guid company, Guid id, bool publishedOnly, CancellationToken ct);
     Task<EmployeeEvaluation?> EvaluationAsync(Guid company, Guid id, CancellationToken ct);
     Task<EmployeeEvaluation[]> PeriodEvaluationsAsync(Guid company, Guid period, CancellationToken ct);
-    Task<PerformanceEvaluationRow[]> EvaluationRowsAsync(Guid company, Guid? period, Guid? employee, CancellationToken ct);
+    Task<PerformanceEvaluationRow[]> EvaluationRowsAsync(Guid company, Guid? period, Guid? employee, Guid? reviewer, CancellationToken ct);
     Task<PerformanceHistoryView[]> HistoryAsync(Guid company, Guid period, Guid? evaluation, CancellationToken ct);
     void Add(EvaluationPeriod value);
     void Add(EmployeeEvaluation value);
@@ -187,19 +188,33 @@ public sealed class PerformancePeriodService(IPerformanceEvaluations store, IPer
         return input.EmployeeIds.Select(id => existing[id].Id).ToArray();
     }
 
-    public Task<PerformanceEvaluationRow[]> EvaluationsAsync(Guid? period, Guid? employee, CancellationToken ct) =>
-        store.EvaluationRowsAsync(access.Require(PerformancePermissions.EvaluationsRead, false).CompanyId, period, employee, ct);
+    public Task<PerformanceEvaluationRow[]> EvaluationsAsync(Guid? period, Guid? employee, CancellationToken ct)
+    {
+        var actor = access.Require(PerformancePermissions.EvaluationsRead, false);
+        return store.EvaluationRowsAsync(actor.CompanyId, period, employee,
+            actor.CompanyWide ? null : actor.EmployeeId ?? throw new UnauthorizedAccessException(), ct);
+    }
+
+    public async Task<OwnPerformanceAssignment[]> MineAsync(CancellationToken ct)
+    {
+        var actor = access.Require(PerformancePermissions.Own, false);
+        var employee = actor.EmployeeId ?? throw new UnauthorizedAccessException();
+        return (await store.EvaluationRowsAsync(actor.CompanyId, null, employee, null, ct))
+            .Select(x => new OwnPerformanceAssignment(x.Id, x.PeriodId, x.PeriodName, x.Status)).ToArray();
+    }
 
     public async Task<PerformanceEvaluationDetail> EvaluationAsync(Guid id, CancellationToken ct)
     {
-        var company = access.Require(PerformancePermissions.EvaluationsRead, false).CompanyId;
-        var evaluation = await FindEvaluationAsync(company, id, ct);
-        var period = await FindPeriodAsync(company, evaluation.PeriodId, ct);
-        var revision = await store.RevisionAsync(company, evaluation.TemplateRevisionId, false, ct) ?? throw new KeyNotFoundException();
+        var actor = access.Require(PerformancePermissions.EvaluationsRead, false);
+        var evaluation = await FindEvaluationAsync(actor.CompanyId, id, ct);
+        if (!actor.CompanyWide && actor.EmployeeId != evaluation.ReviewerEmployeeId)
+            throw new KeyNotFoundException();
+        var period = await FindPeriodAsync(actor.CompanyId, evaluation.PeriodId, ct);
+        var revision = await store.RevisionAsync(actor.CompanyId, evaluation.TemplateRevisionId, false, ct) ?? throw new KeyNotFoundException();
         return new(new(evaluation.Id, period.Id, period.Name, evaluation.Employment,
             evaluation.ReviewerEmployeeId, evaluation.ReviewerName, evaluation.Status, evaluation.RowVersion),
             new(revision.Number, revision.Definition(), revision.EvaluationTypeName, revision.RatingScaleName,
-                revision.Ratings(), revision.PublishedAtUtc), period.Deadlines, await store.HistoryAsync(company, period.Id, id, ct));
+                revision.Ratings(), revision.PublishedAtUtc), period.Deadlines, await store.HistoryAsync(actor.CompanyId, period.Id, id, ct));
     }
 
     public async Task<PerformanceChoice[]> ReviewersAsync(Guid id, CancellationToken ct)

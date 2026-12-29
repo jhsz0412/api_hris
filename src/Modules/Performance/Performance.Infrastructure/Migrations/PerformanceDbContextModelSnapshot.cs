@@ -76,6 +76,9 @@ namespace Performance.Infrastructure.Migrations
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("GoalRevision")
+                        .HasColumnType("int");
+
                     b.Property<Guid>("PeriodId")
                         .HasColumnType("uniqueidentifier");
 
@@ -153,6 +156,118 @@ namespace Performance.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("Evaluations", "performance");
+                });
+
+            modelBuilder.Entity("Performance.Domain.EvaluationGoal", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<decimal?>("Actual")
+                        .HasPrecision(16, 4)
+                        .HasColumnType("decimal(16,4)");
+
+                    b.Property<int>("Category")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Criterion")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("DocumentId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("DocumentVersionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EvaluationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("PeriodId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("ProposedBy")
+                        .HasColumnType("int");
+
+                    b.Property<bool?>("QualitativeAchievement")
+                        .HasColumnType("bit");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<string>("VerificationRemarks")
+                        .HasMaxLength(2000)
+                        .HasColumnType("nvarchar(2000)");
+
+                    b.Property<decimal>("Weight")
+                        .HasPrecision(10, 6)
+                        .HasColumnType("decimal(10,6)");
+
+                    b.ComplexProperty(typeof(Dictionary<string, object>), "Target", "Performance.Domain.EvaluationGoal.Target#GoalTarget", b1 =>
+                        {
+                            b1.IsRequired();
+
+                            b1.Property<decimal?>("Baseline")
+                                .HasPrecision(16, 4)
+                                .HasColumnType("decimal(16,4)");
+
+                            b1.Property<string>("Description")
+                                .HasMaxLength(2000)
+                                .HasColumnType("nvarchar(2000)");
+
+                            b1.Property<int?>("Direction")
+                                .HasColumnType("int");
+
+                            b1.Property<string>("ExpectedOutcome")
+                                .IsRequired()
+                                .HasMaxLength(2000)
+                                .HasColumnType("nvarchar(2000)");
+
+                            b1.Property<int>("MeasurementType")
+                                .HasColumnType("int");
+
+                            b1.Property<decimal?>("Target")
+                                .HasPrecision(16, 4)
+                                .HasColumnType("decimal(16,4)");
+
+                            b1.Property<DateOnly>("TargetDate")
+                                .HasColumnType("date");
+
+                            b1.Property<string>("Title")
+                                .IsRequired()
+                                .HasMaxLength(150)
+                                .HasColumnType("nvarchar(150)");
+
+                            b1.Property<string>("Unit")
+                                .HasMaxLength(60)
+                                .HasColumnType("nvarchar(60)");
+                        });
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CompanyId", "PeriodId", "EvaluationId");
+
+                    b.HasIndex("CompanyId", "EvaluationId", "Category", "Criterion")
+                        .IsUnique()
+                        .HasFilter("[Status] <> 6");
+
+                    b.ToTable("Goals", "performance", t =>
+                        {
+                            t.HasCheckConstraint("CK_Performance_Goal_Status", "[Status] BETWEEN 1 AND 6");
+                        });
                 });
 
             modelBuilder.Entity("Performance.Domain.EvaluationPeriod", b =>
@@ -403,7 +518,13 @@ namespace Performance.Infrastructure.Migrations
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Details")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<Guid?>("EvaluationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("GoalId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid?>("NewReviewerId")
@@ -442,6 +563,16 @@ namespace Performance.Infrastructure.Migrations
                         .WithMany()
                         .HasForeignKey("CompanyId", "TemplateRevisionId")
                         .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Performance.Domain.EvaluationGoal", b =>
+                {
+                    b.HasOne("Performance.Domain.EmployeeEvaluation", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "PeriodId", "EvaluationId")
+                        .HasPrincipalKey("CompanyId", "PeriodId", "Id")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
                 });

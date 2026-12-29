@@ -270,6 +270,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Complete your offboarding tasks and share exit feedback.", workspace.Id, selfService.Id,
             "ClipboardCheck", "/offboarding/mine", null, MenuType.InternalLink, 20, true, true, true, false, false,
             ["offboarding.self.own"]);
+        EnsureItem(new Guid("9f1a0a10-0334-4a01-8a01-000000000334"), "performance.mine", "My Performance",
+            "See your assigned evaluations and goals.", workspace.Id, selfService.Id,
+            "ClipboardCheck", "/performance/mine", null, MenuType.InternalLink, 30, true, true, true, false, false,
+            ["performance.self.own"]);
         var recruitmentGroup = EnsureItem(RecruitmentGroupId, "recruitment", "Recruitment Management",
             "Company recruitment operations and settings.", workspace.Id, null,
             "Users", null, null, MenuType.Group, 27, true, true, false, false, false, []);

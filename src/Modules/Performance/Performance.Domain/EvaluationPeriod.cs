@@ -122,7 +122,8 @@ public sealed class PerformanceLifecycleEvent
 {
     private PerformanceLifecycleEvent() { }
     public PerformanceLifecycleEvent(Guid companyId, Guid periodId, Guid? evaluationId, string action, Guid actorUserId,
-        DateTimeOffset at, string? reason = null, Guid? previousReviewer = null, Guid? newReviewer = null)
+        DateTimeOffset at, string? reason = null, Guid? previousReviewer = null, Guid? newReviewer = null,
+        Guid? goalId = null, string? details = null)
     {
         CompanyId = companyId;
         PeriodId = periodId;
@@ -133,6 +134,8 @@ public sealed class PerformanceLifecycleEvent
         Reason = reason;
         PreviousReviewerId = previousReviewer;
         NewReviewerId = newReviewer;
+        GoalId = goalId;
+        Details = details;
     }
 
     public Guid Id { get; private set; } = Guid.NewGuid();
@@ -145,6 +148,8 @@ public sealed class PerformanceLifecycleEvent
     public string? Reason { get; private set; }
     public Guid? PreviousReviewerId { get; private set; }
     public Guid? NewReviewerId { get; private set; }
+    public Guid? GoalId { get; private set; }
+    public string? Details { get; private set; }
 
     public static string RequiredReason(string? reason)
     {

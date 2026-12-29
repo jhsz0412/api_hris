@@ -31,6 +31,7 @@ public sealed class EmployeeEvaluation
     public string ReviewerName { get; private set; } = "";
     public Guid DistinctKey { get; private set; }
     public EmployeeEvaluationStatus Status { get; private set; } = EmployeeEvaluationStatus.Assigned;
+    public int GoalRevision { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
 
     public void Reassign(Guid reviewerId, string reviewerName)
@@ -48,5 +49,12 @@ public sealed class EmployeeEvaluation
         if (Status != EmployeeEvaluationStatus.Assigned)
             throw new InvalidOperationException("The evaluation cannot be cancelled.");
         Status = EmployeeEvaluationStatus.Cancelled;
+    }
+
+    public void ChangeGoals()
+    {
+        if (Status != EmployeeEvaluationStatus.Assigned)
+            throw new InvalidOperationException("This evaluation does not accept goal changes.");
+        GoalRevision++;
     }
 }

@@ -22,11 +22,13 @@ public sealed class PerformancePeriodTests
         var access = new Access(company);
         var directory = new Directory();
         await using var provider = new ServiceCollection().AddPerformance(settings).AddSingleton<IPerformanceAccess>(access)
-            .AddSingleton<IPerformanceDirectory>(directory).AddSingleton(TimeProvider.System).BuildServiceProvider();
+            .AddSingleton<IPerformanceDirectory>(directory).AddSingleton<IPerformanceEvidence, Evidence>()
+            .AddSingleton(TimeProvider.System).BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<PerformanceDbContext>();
         var templates = scope.ServiceProvider.GetRequiredService<EvaluationTemplateService>();
         var periods = scope.ServiceProvider.GetRequiredService<PerformancePeriodService>();
+        var goals = scope.ServiceProvider.GetRequiredService<PerformanceGoalService>();
         var reviewer = Employment("Supervisor");
         var alternate = Employment("Alternate reviewer");
         var employee = Employment("Employee", reviewer.Snapshot.EmployeeId);
@@ -75,6 +77,33 @@ public sealed class PerformancePeriodTests
             await periods.CommandAsync(periodId, new("extend", progress.RowVersion, "Approved extension",
                 deadlines with { FinalReview = deadlines.FinalReview.AddDays(5) }), default);
             Assert.Equal(deadlines.FinalReview.AddDays(5), (await periods.EvaluationAsync(id, default)).Deadlines.FinalReview);
+            access.EmployeeId = employee.Snapshot.EmployeeId;
+            var target = new GoalTarget("Improve turnaround", null, GoalMeasurementType.Numeric, "days",
+                10, 5, GoalDirection.LowerIsBetter, today.AddDays(20), "Deliver agreed work within five days.");
+            var goalId = await goals.SaveAsync(id, null, new(0, 0, target, null), true, default);
+            var draftGoal = Assert.Single((await goals.ListAsync(id, true, default)).Goals);
+            Assert.Equal(60m, draftGoal.Weight);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => goals.CommandAsync(id, goalId,
+                Command("agree", draftGoal.RowVersion), true, default));
+            db.ChangeTracker.Clear();
+            access.EmployeeId = alternate.Snapshot.EmployeeId;
+            await goals.CommandAsync(id, goalId, Command("agree", draftGoal.RowVersion), false, default);
+            var agreed = Assert.Single((await goals.ListAsync(id, false, default)).Goals);
+            access.EmployeeId = employee.Snapshot.EmployeeId;
+            await goals.CommandAsync(id, goalId, Command("progress", agreed.RowVersion) with { Actual = 7 }, true, default);
+            var reported = Assert.Single((await goals.ListAsync(id, true, default)).Goals);
+            Assert.Equal(60m, reported.Attainment);
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => goals.CommandAsync(id, goalId,
+                Command("resolve", reported.RowVersion), false, default));
+            access.EmployeeId = alternate.Snapshot.EmployeeId;
+            await goals.CommandAsync(id, goalId, Command("resolve", reported.RowVersion) with { Remarks = "Verified against delivery log." },
+                false, default);
+            Assert.Equal(PerformanceGoalStatus.NotAchieved, Assert.Single((await goals.ListAsync(id, false, default)).Goals).Status);
+            access.EmployeeId = reviewer.Snapshot.EmployeeId;
+            access.CompanyWide = false;
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => goals.ListAsync(id, false, default));
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => goals.ListAsync(id, true, default));
+            access.CompanyWide = true;
             access.Company = other;
             Assert.Empty(await periods.ListAsync(default));
             Assert.Empty(await periods.EvaluationsAsync(null, null, default));
@@ -90,10 +119,15 @@ public sealed class PerformancePeriodTests
         new(new(Guid.NewGuid(), name, name, Guid.NewGuid(), "Department", Guid.NewGuid(), "Position", Guid.NewGuid(),
             "Employment type"), Guid.NewGuid(), supervisor, Directory.Today.AddYears(-1), null, true);
 
+    private static PerformanceGoalCommand Command(string action, byte[] version) =>
+        new(action, version, null, null, null, null, null, null, null);
+
     private sealed class Access(Guid company) : IPerformanceAccess
     {
         public Guid Company { get; set; } = company;
-        public PerformanceActor Require(string permission, bool write) => new(Company, Guid.NewGuid(), null);
+        public Guid? EmployeeId { get; set; }
+        public bool CompanyWide { get; set; } = true;
+        public PerformanceActor Require(string permission, bool write) => new(Company, Guid.NewGuid(), EmployeeId, CompanyWide);
     }
 
     private sealed class Directory : IPerformanceDirectory
@@ -105,5 +139,11 @@ public sealed class PerformancePeriodTests
         public Task<DateOnly> TodayAsync(Guid companyId, CancellationToken ct) => Task.FromResult(Today);
         public Task<PerformanceEmployment[]> EmploymentsAsync(Guid companyId, DateOnly today, CancellationToken ct) =>
             Task.FromResult(Rows);
+    }
+
+    private sealed class Evidence : IPerformanceEvidence
+    {
+        public Task<PerformanceEvidence[]> ListAsync(Guid employee, bool self, CancellationToken ct) =>
+            Task.FromResult(Array.Empty<PerformanceEvidence>());
     }
 }

@@ -24,7 +24,8 @@ Keep final review, approval, release, and acknowledgment as distinct transitions
 | --- | --- |
 | 0 | Backend `aaf3ffb`. Inspected the existing scaffold and relevant HRIS contracts. Both initial checkouts matched remote `dev`. Solution build and 40 frontend router tests passed. |
 | 1 | Backend `8be2147`, frontend `365c23d`. Added template, type, and scale configuration and the additive Performance schema. Eight integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
-| 2 | Frontend `ca45593`. Added periods, employment assignments, reviewer selection, audit history, and workspaces. Nine integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
+| 2 | Backend `9a71a9a`, frontend `ca45593`. Added periods, employment assignments, reviewer selection, audit history, and workspaces. Nine integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
+| 3 | Frontend `e6ea1ee`. Added goals, KPI measurement and evidence references, the Goals and KPIs tab, and employment-scoped goal actions in My Performance. Nine integration tests, five Navigation API tests, the EF model check, and frontend build, lint, and 40 router tests passed. |
 
 ## Templates and rating scales
 
@@ -41,3 +42,11 @@ An evaluation period selects a published template revision and can narrow its co
 An eligible employment must be active on the company business date and overlap the coverage period. The selected employee's current direct supervisor must be an eligible employment in the same company. The same employee or shared person cannot review their own evaluation. HR can reassign the reviewer to a different eligible employment and must record the reason.
 
 An assignment preserves its employment context and the immutable template revision. A standard assignment is unique per company, period, and employment. HR can deliberately create a distinct evaluation with a new request key and a documented reason. Retrying the same assignment returns the existing IDs. The additive `AddPerformancePeriodsAndAssignments` migration adds company-keyed periods, assignments, and lifecycle events. Row versions guard changes to periods and individual evaluations.
+
+## Goals and KPIs
+
+One live goal can link to each KPI criterion in the frozen template. The goal gets the category weight multiplied by the criterion's share within that category. Competencies do not receive separate goal weight. Goal proposals and agreements are available through the goal-setting deadline. Employees and assigned supervisors can agree each other's proposals. HR may record an agreement or amend an agreed target with an audited reason. Amendments preserve the prior and new target in lifecycle history.
+
+For numeric, percentage, and milestone goals, attainment is `(actual - baseline) / (target - baseline) × 100`, clamped to 0–100 and rounded to two decimals. The same signed formula works in both improvement directions. Whether a target is achieved uses the exact measurement comparison. Percentages are bounded at 0–100. Milestones use 0 and 1. Qualitative goals record a verified outcome and supporting remarks. Missing actuals have no attainment. Goal attainment remains independent of the evaluation rating.
+
+The Goals and KPIs workspace is available in Employee Evaluations and in My Performance for the selected employment. Organization-scoped evaluation read grants can see company assignments. Team-scoped evaluation read grants are restricted to assignments where the signed-in employment is the reviewer. My Performance requires `performance.self.own` and always filters to the signed-in employment. Evidence references use authorized version IDs from Employee Files. The source owns file access and storage. The additive `AddPerformanceGoals` migration adds goals, frozen KPI weights, row versions, and goal audit references.

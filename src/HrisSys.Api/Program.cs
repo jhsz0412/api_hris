@@ -79,6 +79,7 @@ if (organizationEnabled)
     services.AddPerformance(config);
     services.AddScoped<IPerformanceAccess, PerformanceAccess>();
     services.AddScoped<IPerformanceDirectory, PerformanceDirectory>();
+    services.AddScoped<IPerformanceEvidence, EmployeeFilePerformanceEvidence>();
     services.AddScoped<IOffboardingAccess, OffboardingAccess>();
     services.AddScoped<IOffboardingDirectory, OffboardingDirectory>();
     services.AddScoped<ISeparationDirectory, SeparationDirectory>();

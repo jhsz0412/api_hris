@@ -432,6 +432,8 @@ Evaluation Templates provide company-scoped evaluation types, configurable ratin
 
 Evaluation Periods configure dates and eligibility using a published template revision. Authorized HR users can assign employees individually or in bulk, extend deadlines with a reason, and manage assignment cancellation and reviewer changes in Employee Evaluations.
 
+Goals and KPIs use the frozen KPI criterion weight. Employees and assigned reviewers can propose and agree targets, report achievement, and reference authorized Employee Files. Backend measurement rules derive progress, and HR amendments require a recorded reason.
+
 ## Offboarding Management
 
 See [Offboarding Management](docs/OFFBOARDING_MANAGEMENT.md) for module ownership and delivery progress.

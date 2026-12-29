@@ -10,9 +10,10 @@ public static class PerformancePermissions
     public const string PeriodsManage = "performance.periods.manage";
     public const string EvaluationsRead = "performance.evaluations.read";
     public const string EvaluationsManage = "performance.evaluations.manage";
+    public const string Own = "performance.self.own";
 }
 
-public sealed record PerformanceActor(Guid CompanyId, Guid UserId, Guid? EmployeeId);
+public sealed record PerformanceActor(Guid CompanyId, Guid UserId, Guid? EmployeeId, bool CompanyWide = true);
 public interface IPerformanceAccess
 {
     PerformanceActor Require(string permission, bool write);
