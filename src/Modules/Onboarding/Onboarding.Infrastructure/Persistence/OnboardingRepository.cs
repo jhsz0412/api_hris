@@ -13,7 +13,7 @@ internal sealed class OnboardingRepository(OnboardingDbContext db) : IOnboarding
     public Task<OnboardingRecord?> FindAsync(Guid companyId, Guid id, bool track, CancellationToken ct)
     {
         var records = track ? db.Records : db.Records.AsNoTracking();
-        return records.Include(x => x.Tasks).SingleOrDefaultAsync(x => x.CompanyId == companyId && x.Id == id, ct);
+        return records.Include(x => x.Tasks).Include(x => x.History).AsSplitQuery().SingleOrDefaultAsync(x => x.CompanyId == companyId && x.Id == id, ct);
     }
 
     public void Add(OnboardingRecord record) => db.Records.Add(record);

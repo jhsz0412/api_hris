@@ -6,6 +6,7 @@ public static class OnboardingPermissions
 {
     public const string Read = "onboarding.employees.read";
     public const string Manage = "onboarding.employees.manage";
+    public const string Act = "onboarding.tasks.act";
     public const string TemplatesRead = "onboarding.templates.read";
     public const string TemplatesManage = "onboarding.templates.manage";
 }
@@ -14,6 +15,7 @@ public sealed record OnboardingActor(Guid CompanyId, Guid UserId, Guid? Employee
 public interface IOnboardingAccess
 {
     OnboardingActor Require(string permission, bool write);
+    bool Has(string permission, bool write);
 }
 
 public sealed record Choice(Guid Id, string Name);

@@ -415,3 +415,5 @@ See [Onboarding Management](docs/ONBOARDING_MANAGEMENT.md) for implementation pr
 DatabaseSetup adds the onboarding schema and a starter checklist for companies without templates.
 
 Employee Onboarding supports completed Recruitment hires and manually selected direct hires.
+
+The onboarding checklist tracks assignment, due dates, task history, verified source requirements, and explicit waivers.

@@ -26,12 +26,25 @@ public sealed class OnboardingDbContext(DbContextOptions<OnboardingDbContext> op
             record.HasIndex(x => new { x.CompanyId, x.EmployeeId, x.StartDate }).IsUnique().HasFilter("[OfferId] IS NULL");
             record.HasMany(x => x.Tasks).WithOne().HasForeignKey(x => new { x.CompanyId, x.RecordId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            record.Ignore(x => x.Active);
+            record.HasMany(x => x.History).WithOne().HasForeignKey(x => new { x.CompanyId, x.RecordId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
             record.ToTable("Records", table =>
                 table.HasCheckConstraint("CK_OnboardingRecords_DateRange", "[TargetDate] >= [StartDate]"));
+        });
+        model.Entity<OnboardingHistory>(history =>
+        {
+            history.ToTable("History");
+            history.Property(x => x.Id).ValueGeneratedNever();
+            history.Property(x => x.Action).HasMaxLength(40);
+            history.Property(x => x.Remarks).HasMaxLength(2000);
+            history.HasIndex(x => new { x.CompanyId, x.RecordId, x.AtUtc });
         });
         model.Entity<OnboardingTask>(task =>
         {
             task.ToTable("Tasks");
+            task.Property(x => x.Remarks).HasMaxLength(2000);
+            task.Ignore(x => x.RequiresSource);
             task.Property(x => x.Name).HasMaxLength(150);
             task.Property(x => x.Instructions).HasMaxLength(2000);
             task.HasIndex(x => new { x.CompanyId, x.RecordId, x.Order }).IsUnique();

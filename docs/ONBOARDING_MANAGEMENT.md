@@ -21,9 +21,9 @@ There is no Onboarding project or frontend feature. Reuse the existing modular s
 | Phase | Status | Verification |
 | --- | --- | --- |
 | 0 | Architecture and source ownership reviewed | Both Git histories, remote dev heads, module registration, and source interfaces inspected |
-
 | 1 | Company templates, ordered checklists, revisions, permissions and navigation | API and DatabaseSetup builds, seven template/Navigation integration tests and four Navigation API tests, frontend build, lint and route test |
 | 2 | Recruitment hire discovery and direct-hire initialization | API build, eight SQL/Navigation integration tests, four Navigation API tests, frontend build, lint and route test |
+| 3 | Task actions, history and source verification | API build and seven template/task and Navigation integration tests; frontend build, lint and route test |
 
 ## Templates
 
@@ -32,3 +32,7 @@ Select one company and open Onboarding Templates. The read grant allows inspecti
 ## Employee initialization
 
 Recruitment supplies completed offer references and Organization supplies the company employment and start date. HR chooses a coordinator and target date. Templates matching both department and position take precedence over single matches, then the company default. A tie requires explicit selection. Initialization snapshots tasks and preserves references without copying employee or offer data.
+
+## Task actions
+
+Company staff can start or complete assigned tasks. Managers can assign or waive tasks with recorded reasons. Source-backed tasks derive readiness from existing Personnel contracts, Employee Files compliance and Identity employee membership. Source completion cannot bypass the owner check. Dates use the company calendar, and writes use the onboarding row version.

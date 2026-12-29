@@ -13,12 +13,17 @@ internal sealed class OnboardingAccess(CurrentAccess current, CompanyAccess scop
 {
     public OnboardingActor Require(string permission, bool write)
     {
-        if (current.SessionId is null || current.MustChangePassword || scope.CompanyId is not Guid companyId ||
-            scope.ReadCompanyIds.Count != 1 || !(write ? scope.CanWriteCompany(companyId) : scope.CanReadCompany(companyId)) ||
-            !current.Grants.Any(x => x.CompanyId == companyId && x.Permission == permission && x.ScopeType == ScopeType.Organization))
+        if (!Has(permission, write) || scope.CompanyId is not Guid companyId)
             throw new UnauthorizedAccessException();
         return new(companyId, current.Id, current.EmployeeByCompany.TryGetValue(companyId, out var employeeId) ? employeeId : null);
     }
+
+    public bool Has(string permission, bool write) =>
+        current.SessionId is not null && !current.MustChangePassword && scope.CompanyId is Guid companyId &&
+        scope.ReadCompanyIds.Count == 1 && (write ? scope.CanWriteCompany(companyId) : scope.CanReadCompany(companyId)) &&
+        current.Grants.Any(x => x.CompanyId == companyId &&
+            (x.Permission == permission || permission == OnboardingPermissions.Act && x.Permission == OnboardingPermissions.Manage) &&
+            x.ScopeType == ScopeType.Organization);
 }
 
 internal sealed class OnboardingDirectory(ICompanyContext context, IOrganizationRepository organization,

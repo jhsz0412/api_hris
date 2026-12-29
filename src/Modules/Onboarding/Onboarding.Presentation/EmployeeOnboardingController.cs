@@ -23,6 +23,10 @@ public sealed class EmployeeOnboardingController(EmployeeOnboardingService servi
     [HttpGet("options/{employeeId:guid}/templates"), Authorize(Policy = Manage)]
     public Task<ApplicableTemplate[]> Applicable(Guid employeeId, CancellationToken ct) => service.ApplicableAsync(employeeId, ct);
 
+    [HttpPost("{id:guid}/tasks/{taskId:guid}"), Authorize(Policy = Read)]
+    public Task<RecordView> ChangeTask(Guid id, Guid taskId, TaskAction input, CancellationToken ct) =>
+        service.ChangeTaskAsync(id, taskId, input, ct);
+
     [HttpPost, Authorize(Policy = Manage)]
     public Task<RecordView> Initialize(InitializeOnboarding input, CancellationToken ct) => service.InitializeAsync(input, ct);
 }

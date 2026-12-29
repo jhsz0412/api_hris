@@ -23,6 +23,7 @@ public sealed class OnboardingTemplateTests
         var source = new Sources();
         await using var provider = new ServiceCollection().AddOnboarding(config)
             .AddSingleton<IOnboardingSources>(source)
+            .AddSingleton<IOnboardingReadiness, Readiness>().AddSingleton(TimeProvider.System)
             .AddSingleton<IOnboardingAccess>(new Access(company)).AddSingleton<IOnboardingDirectory, Directory>().BuildServiceProvider();
         await using var scope = provider.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<OnboardingDbContext>();
@@ -59,6 +60,22 @@ public sealed class OnboardingTemplateTests
             var direct = await onboarding.InitializeAsync(
                 new(source.Direct.Id, null, null, source.Direct.Id, source.Direct.StartDate), default);
             Assert.Null(direct.OfferId);
+            var contract = Assert.Single(record.Tasks, x => x.Verification == "Contract");
+            await Assert.ThrowsAsync<InvalidOperationException>(() => onboarding.ChangeTaskAsync(record.Id, contract.Id,
+                new("complete", null, null, record.RowVersion), default));
+            await Assert.ThrowsAsync<ArgumentException>(() => onboarding.ChangeTaskAsync(record.Id, contract.Id,
+                new("waive", null, null, record.RowVersion), default));
+            var waived = await onboarding.ChangeTaskAsync(record.Id, contract.Id,
+                new("waive", "Approved company exemption", null, record.RowVersion), default);
+            Assert.Equal("InProgress", waived.Status);
+            Assert.Equal("Waived", Assert.Single(waived.Tasks, x => x.Id == contract.Id).Status);
+            Assert.Equal("waive", Assert.Single(waived.History).Action);
+            var manual = Assert.Single(waived.Tasks, x => x.Name == "Prepare workplace and equipment");
+            await Assert.ThrowsAsync<InvalidOperationException>(() => onboarding.ChangeTaskAsync(record.Id, manual.Id,
+                new("start", null, null, record.RowVersion), default));
+            var complete = await onboarding.ChangeTaskAsync(record.Id, manual.Id,
+                new("complete", "Equipment checked", null, waived.RowVersion), default);
+            Assert.Equal("Completed", Assert.Single(complete.Tasks, x => x.Id == manual.Id).Status);
             await service.SaveAsync(original.Id, input with { Name = "Edited after assignment", RowVersion = updated.RowVersion }, default);
             Assert.Equal("Company checklist", (await onboarding.DetailAsync(record.Id, default)).TemplateName);
             Assert.Equal(2, await db.Templates.CountAsync());
@@ -83,9 +100,16 @@ public sealed class OnboardingTemplateTests
         public Task<DateOnly> TodayAsync(Guid companyId, CancellationToken ct) => Task.FromResult(Direct.StartDate);
     }
 
+    private sealed class Readiness : IOnboardingReadiness
+    {
+        public Task<SourceReadiness> CheckAsync(OnboardingRecord record, CancellationToken ct) =>
+            Task.FromResult(SourceReadiness.Empty);
+    }
+
     private sealed class Access(Guid company) : IOnboardingAccess
     {
         public OnboardingActor Require(string permission, bool write) => new(company, Guid.NewGuid(), null);
+        public bool Has(string permission, bool write) => true;
     }
 
     private sealed class Directory : IOnboardingDirectory

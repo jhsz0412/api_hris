@@ -8,6 +8,13 @@ namespace Identity.Infrastructure.Persistence.Repositories;
 public sealed class IdentityRepository(IdentityDbContext db, CurrentAccess current) : IIdentityRepository
 {
     public IdentityRepository(IdentityDbContext db) : this(db, new CurrentAccess()) { }
+    public Task<bool> HasActiveEmployeeAccountAsync(Guid companyId, Guid employeeId, CancellationToken ct) =>
+        (from membership in db.CompanyMemberships
+         join user in db.Users on membership.PrincipalId equals user.Id
+         where membership.CompanyId == companyId && membership.EmployeeId == employeeId &&
+             membership.IsActive && !membership.IsService && user.IsActive
+         select user.Id).AnyAsync(ct);
+
     public Task<bool> HasCompanyMembershipAsync(Guid userId, Guid companyId, CancellationToken ct) =>
         db.CompanyMemberships.AnyAsync(m => m.PrincipalId == userId && m.CompanyId == companyId && !m.IsService && m.IsActive, ct);
     private IQueryable<User> AccountGraph => db.Users.Include(u => u.Credential)
