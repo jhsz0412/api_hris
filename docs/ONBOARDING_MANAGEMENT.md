@@ -1,0 +1,23 @@
+﻿# Onboarding Management
+
+## Phase 0 — Architecture inspection
+
+Both active checkouts start clean on `dev` and match the remote heads, backend `df357a5` and frontend `25a88c3`. The active workspace is `C:\Development\HrisSys` with frontend in `ui_hris`. The requested nested path under `C:\Development\HRIS` is absent.
+
+| Owner | Onboarding integration |
+| --- | --- |
+| Recruitment | Discover completed hires by the immutable completed offer and explicit company employment linkage recorded by hiring conversion. Add a narrow Recruitment application read contract for discovery. Do not infer hires from candidate or offer identity fields. |
+| Organization | Use company employment IDs, current department and position, and authoritative start date. Resolve direct hires and staff assignments through Organization application contracts. |
+| Personnel | Check contract readiness through a company-scoped Personnel read contract. Contract drafting, signing, and activation remain Personnel operations. |
+| Employee Files and Employee 201 | Evaluate existing requirement and verified document metadata through Organization services using the appropriate company and employee authorization. Reuse existing document routes. Surface onboarding history as a link to Onboarding. |
+| Identity and Navigation | Reuse current session, company-qualified grants, employee linking, permission registration and the seeded menu. Use a read contract for account readiness. |
+| Approvals | Onboarding uses assigned checklist tasks and explicit HR completion. Existing source records retain their own approval workflows. |
+| Notifications | General Notifications contains scaffolding. Use derived in-app deadline indicators if shared delivery remains unavailable. Recruitment's external applicant email transport is scoped to Careers. |
+
+There is no Onboarding project or frontend feature. Reuse the existing modular structure and shared UI. Snapshot checklist definitions on assignment, retain source identifiers, and evaluate source readiness in the owning modules.
+
+## Progress
+
+| Phase | Status | Verification |
+| --- | --- | --- |
+| 0 | Architecture and source ownership reviewed | Both Git histories, remote dev heads, module registration, and source interfaces inspected |

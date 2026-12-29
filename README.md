@@ -407,3 +407,7 @@ Organization data and employment are owned by a company. Existing employee IDs r
 Send `X-Company-Ids` on combined read requests; every company must be active, authorized, and grant the requested permission. Single-company requests continue to use `X-Company-Id`. Writes always use one explicit `X-Company-Id`. The portal stores read selection and a separate write-company choice. `/api/users/me` currently returns a union of selected-company permissions, while backend policies require each selected company to grant the operation; this can produce visible controls that receive a 403. Company logos use authenticated PNG/JPEG upload, replacement, retrieval and removal, with a 2 MB limit and private file storage alongside employee documents. Apply the additive `AddCompanyLogoUrl` Organization migration before deploying.
 
 See [ownership, permissions, employment and future-module boundaries](docs/MULTI_COMPANY.md) and [Windows CMD migration commands](docs/FRESH_MIGRATION_AND_DATABASE_SETUP.md). Payroll, statutory, benefits and reporting remain future modules; company country, currency and time-zone settings do not implement calculations or compliance rules.
+
+## Onboarding Management
+
+See [Onboarding Management](docs/ONBOARDING_MANAGEMENT.md) for implementation progress and integration boundaries.
