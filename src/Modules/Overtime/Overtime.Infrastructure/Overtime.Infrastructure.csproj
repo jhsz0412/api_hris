@@ -2,5 +2,8 @@
   <ItemGroup>
     <ProjectReference Include="../Overtime.Application/Overtime.Application.csproj" />
     <ProjectReference Include="../Overtime.Domain/Overtime.Domain.csproj" />
+    <ProjectReference Include="../../../BuildingBlocks/BuildingBlocks.Infrastructure/BuildingBlocks.Infrastructure.csproj" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
 </Project>

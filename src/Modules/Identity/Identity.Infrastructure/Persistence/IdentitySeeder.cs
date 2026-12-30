@@ -129,6 +129,7 @@ public sealed class IdentitySeeder(IdentityDbContext db, IPasswordService passwo
                 "timekeeping" => "Timekeeping",
                 "personnel" => "Personnel Management",
                 "benefits" => "Benefits",
+                "overtime" => "Overtime",
                 _ => "Organization"
             };
             permission.Name = $"{parts[^1]} {parts[^2]}";

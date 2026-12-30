@@ -63,6 +63,7 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
          "benefits.requests.read", "benefits.requests.manage", "benefits.settlement.manage",
          "benefits.overview.read", "benefits.handoffs.read", "benefits.handoffs.manage",
          "benefits.sensitive.read", "benefits.self.own",
+         "overtime.policies.read", "overtime.policies.manage",
          "offboarding.requests.read", "offboarding.requests.manage", "offboarding.confidential", "offboarding.self.own",
          "offboarding.employees.read", "offboarding.employees.manage", "offboarding.tasks.act",
          "onboarding.employees.read", "onboarding.employees.manage", "onboarding.tasks.act", "onboarding.self.own",

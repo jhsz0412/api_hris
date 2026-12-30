@@ -267,6 +267,12 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Track improvement objectives, support, reviews, and closure.", workspace.Id, performanceGroup.Id, "ClipboardCheck",
             "/performance/plans", null, MenuType.InternalLink, 50, true, true, true, false, false,
             ["performance.plans.read"]);
+        var overtimeGroup = EnsureItem(new Guid("9f1a0a10-0350-4a01-8a01-000000000350"), "overtime",
+            "Overtime Management", "Manage overtime policies and records.", workspace.Id, null, "CalendarDays",
+            null, null, MenuType.Group, 32, true, true, false, false, false, []);
+        EnsureItem(new Guid("9f1a0a10-0351-4a01-8a01-000000000351"), "overtime.policies", "Overtime Policies",
+            "Configure published overtime policy revisions.", workspace.Id, overtimeGroup.Id, "Settings",
+            "/overtime/policies", null, MenuType.InternalLink, 40, true, true, true, false, false, ["overtime.policies.read"]);
         var benefitsGroup = EnsureItem(new Guid("9f1a0a10-0340-4a01-8a01-000000000340"), "benefits",
             "Benefits Management", "Manage benefit plans, providers, enrollments, and employee requests.", workspace.Id,
             null, "HeartHandshake", null, null, MenuType.Group, 31, true, true, false, false, false, []);

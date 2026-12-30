@@ -50,6 +50,9 @@ using Performance.Presentation;
 using Benefits.Application;
 using Benefits.Infrastructure;
 using Benefits.Presentation;
+using Overtime.Application;
+using Overtime.Infrastructure;
+using Overtime.Presentation;
 using Recruitment.Infrastructure;
 using Recruitment.Presentation;
 
@@ -81,6 +84,9 @@ if (organizationEnabled)
     services.AddOffboarding(config);
     services.AddPerformance(config);
     services.AddBenefits(config);
+    services.AddOvertime(config);
+    services.AddScoped<IOvertimeAccess, OvertimeAccess>();
+    services.AddScoped<IOvertimePolicyDirectory, OvertimePolicyDirectory>();
     services.AddScoped<IBenefitsAccess, BenefitsAccess>();
     services.AddScoped<IBenefitsDirectory, BenefitsDirectory>();
     services.AddScoped<IBenefitEvidence, EmployeeFileBenefitEvidence>();
@@ -154,7 +160,8 @@ if (organizationEnabled) mvc.AddApplicationPart(typeof(EmployeesController).Asse
     .AddApplicationPart(typeof(OnboardingTemplatesController).Assembly)
     .AddApplicationPart(typeof(OffboardingTemplatesController).Assembly)
     .AddApplicationPart(typeof(PerformanceTemplatesController).Assembly)
-    .AddApplicationPart(typeof(BenefitPlansController).Assembly);
+    .AddApplicationPart(typeof(BenefitPlansController).Assembly)
+    .AddApplicationPart(typeof(OvertimePoliciesController).Assembly);
 else mvc.ConfigureApplicationPartManager(parts =>
 {
     var organizationAssembly = typeof(EmployeesController).Assembly;
@@ -171,7 +178,8 @@ else mvc.ConfigureApplicationPartManager(parts =>
                      part.Assembly == typeof(OnboardingTemplatesController).Assembly ||
                      part.Assembly == typeof(OffboardingTemplatesController).Assembly ||
                      part.Assembly == typeof(PerformanceTemplatesController).Assembly ||
-                     part.Assembly == typeof(BenefitPlansController).Assembly).ToList())
+                     part.Assembly == typeof(BenefitPlansController).Assembly ||
+                     part.Assembly == typeof(OvertimePoliciesController).Assembly).ToList())
         parts.ApplicationParts.Remove(part);
 });
 services.AddProblemDetails();
