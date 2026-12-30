@@ -849,6 +849,71 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
     }
 
     [Fact]
+    public async Task BenefitClaimsRedactDetailsAndRequireSeparateSettlementPermission()
+    {
+        using var admin = await StartAdminAsync();
+        var options = (await admin.GetFromJsonAsync<BenefitPlanOptions>("/api/benefits/plans/options"))!;
+        var type = options.Types.Single(x => x.Code == "ALLOWANCE");
+        var category = options.Categories.Single(x => x.Code == "HEALTH-MEDICAL");
+        var planResponse = await admin.PostAsJsonAsync("/api/benefits/plans", new
+        {
+            code = "ASSISTANCE",
+            definition = new
+            {
+                name = "Financial assistance", categoryId = category.Id, benefitTypeId = type.Id,
+                effectiveFrom = "2020-01-01", coverageAmount = 1000m,
+                employeeContribution = new { type = 0, value = 0m }, employerContribution = new { type = 0, value = 0m },
+                requestRules = new { requiresCoverage = false }
+            }
+        });
+        planResponse.EnsureSuccessStatusCode();
+        var plan = (await planResponse.Content.ReadFromJsonAsync<BenefitPlanView>())!;
+        (await admin.PostAsJsonAsync($"/api/benefits/plans/{plan.Id}/publish", new { plan.RowVersion }))
+            .EnsureSuccessStatusCode();
+
+        var id = Guid.NewGuid();
+        var path = $"/api/benefits/requests/{id}";
+        var input = new BenefitRequestInput(OrganizationSeeder.DefaultEmployeeId, plan.Id,
+            BenefitRequestKind.FinancialAssistance, DateOnly.FromDateTime(DateTime.UtcNow),
+            null, null, null, 300m, "Confidential circumstances", null, null, null, null);
+        var created = await admin.PutAsJsonAsync(path + "/draft", input);
+        created.EnsureSuccessStatusCode();
+        var row = (await created.Content.ReadFromJsonAsync<BenefitRequestView>())!;
+        var submission = new BenefitSubmitInput(Guid.NewGuid(), row.RowVersion);
+        var first = await admin.PostAsJsonAsync(path + "/submit", submission);
+        first.EnsureSuccessStatusCode();
+        var replay = await admin.PostAsJsonAsync(path + "/submit", submission);
+        replay.EnsureSuccessStatusCode();
+        row = (await replay.Content.ReadFromJsonAsync<BenefitRequestView>())!;
+        Assert.Equal(BenefitRequestStatus.Submitted, row.Status);
+
+        using var reviewer = await CreateScopedUserAsync(admin, "benefit-claim-reviewer", null, ScopeType.Organization,
+            BenefitsPermissions.RequestsRead, BenefitsPermissions.RequestsManage, BenefitsPermissions.SensitiveRead);
+        using var finance = await CreateScopedUserAsync(admin, "benefit-claim-finance", null, ScopeType.Organization,
+            BenefitsPermissions.RequestsRead, BenefitsPermissions.SettlementManage);
+        Assert.Null((await finance.GetFromJsonAsync<BenefitRequestView>(path))!.Reason);
+        Assert.Equal(HttpStatusCode.BadRequest, (await reviewer.PostAsJsonAsync(path + "/decision",
+            new BenefitDecisionInput(BenefitRequestStatus.Approved, 200m, null, row.RowVersion))).StatusCode);
+        var approved = await reviewer.PostAsJsonAsync(path + "/decision",
+            new BenefitDecisionInput(BenefitRequestStatus.Approved, 200m, "Policy limit", row.RowVersion));
+        approved.EnsureSuccessStatusCode();
+        row = (await approved.Content.ReadFromJsonAsync<BenefitRequestView>())!;
+        Assert.Equal(200m, row.ApprovedAmount);
+        Assert.Equal(BenefitSettlementStatus.Pending, row.SettlementStatus);
+        Assert.Null(row.SettlementReference);
+        var settlement = new BenefitSettlementInput("FIN-001", row.RowVersion);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.PostAsJsonAsync(path + "/settle", settlement)).StatusCode);
+        var settled = await finance.PostAsJsonAsync(path + "/settle", settlement);
+        settled.EnsureSuccessStatusCode();
+        Assert.Equal(BenefitSettlementStatus.Confirmed,
+            (await settled.Content.ReadFromJsonAsync<BenefitRequestView>())!.SettlementStatus);
+        (await finance.PostAsJsonAsync(path + "/settle", settlement)).EnsureSuccessStatusCode();
+        var history = (await finance.GetFromJsonAsync<BenefitRequestEventView[]>(path + "/history"))!;
+        Assert.Single(history, entry => entry.Action == "Submitted");
+        Assert.Single(history, entry => entry.Action == "Settlement confirmed");
+    }
+
+    [Fact]
     public async Task BenefitsEntitlementsEnforceLedgerBalancesIdempotencyAndIsolation()
     {
         using var anonymous = BrowserClient();

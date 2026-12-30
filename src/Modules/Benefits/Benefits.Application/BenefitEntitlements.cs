@@ -166,7 +166,7 @@ public sealed class BenefitEntitlementService(IBenefitEntitlementStore store, IB
     public Task<BenefitLedgerEntryView> AdjustAsync(Guid id, BenefitAdjustmentInput input, CancellationToken ct)
     {
         var actor = access.Require(BenefitsPermissions.EntitlementsManage, true);
-        var key = RequireKey(input.IdempotencyKey);
+        var key = RequireKey(input.IdempotencyKey, false);
         return store.InTransactionAsync(actor.CompanyId, async () =>
         {
             var entitlement = await store.EntitlementAsync(actor.CompanyId, id, ct) ?? throw new KeyNotFoundException();
@@ -190,10 +190,13 @@ public sealed class BenefitEntitlementService(IBenefitEntitlementStore store, IB
         }, ct);
     }
 
-    public Task<BenefitLedgerEntryView> ReserveAsync(Guid id, BenefitReservationInput input, CancellationToken ct)
+    public Task<BenefitLedgerEntryView> ReserveAsync(Guid id, BenefitReservationInput input, CancellationToken ct) =>
+        ReserveAsync(access.Require(BenefitsPermissions.EntitlementsManage, true), id, input, ct, false);
+
+    internal Task<BenefitLedgerEntryView> ReserveAsync(BenefitsActor actor, Guid id, BenefitReservationInput input,
+        CancellationToken ct, bool claim = true)
     {
-        var actor = access.Require(BenefitsPermissions.EntitlementsManage, true);
-        var key = RequireKey(input.IdempotencyKey);
+        var key = RequireKey(input.IdempotencyKey, claim);
         return store.InTransactionAsync(actor.CompanyId, async () =>
         {
             var entitlement = await store.EntitlementAsync(actor.CompanyId, id, ct) ?? throw new KeyNotFoundException();
@@ -221,10 +224,13 @@ public sealed class BenefitEntitlementService(IBenefitEntitlementStore store, IB
     }
 
     public Task<BenefitLedgerEntryView> UtilizeAsync(Guid id, Guid reservationId,
-        BenefitReservationActionInput input, CancellationToken ct)
+        BenefitReservationActionInput input, CancellationToken ct) =>
+        UtilizeAsync(access.Require(BenefitsPermissions.EntitlementsManage, true), id, reservationId, input, ct, false);
+
+    internal Task<BenefitLedgerEntryView> UtilizeAsync(BenefitsActor actor, Guid id, Guid reservationId,
+        BenefitReservationActionInput input, CancellationToken ct, bool claim = true)
     {
-        var actor = access.Require(BenefitsPermissions.EntitlementsManage, true);
-        var key = RequireKey(input.IdempotencyKey);
+        var key = RequireKey(input.IdempotencyKey, claim);
         return store.InTransactionAsync(actor.CompanyId, async () =>
         {
             var entitlement = await store.EntitlementAsync(actor.CompanyId, id, ct) ?? throw new KeyNotFoundException();
@@ -239,6 +245,7 @@ public sealed class BenefitEntitlementService(IBenefitEntitlementStore store, IB
             var allEntries = (await store.LedgerAsync(actor.CompanyId, entitlement.Id, null, ct)).ToList();
             var reservation = allEntries.SingleOrDefault(x => x.Id == reservationId &&
                 x.EntryType == BenefitLedgerEntryType.Reservation) ?? throw new KeyNotFoundException();
+            RequireLedgerOwner(reservation, claim);
             var remaining = BenefitLedgerMath.ReservationRemaining(reservation.Id, allEntries);
             if (!BenefitValidation.MoneyPositive(input.Amount))
                 throw new ArgumentException("Utilization amount must be positive with up to two decimal places.");
@@ -259,10 +266,13 @@ public sealed class BenefitEntitlementService(IBenefitEntitlementStore store, IB
     }
 
     public Task<BenefitLedgerEntryView> ReleaseAsync(Guid id, Guid reservationId,
-        BenefitReservationActionInput input, CancellationToken ct)
+        BenefitReservationActionInput input, CancellationToken ct) =>
+        ReleaseAsync(access.Require(BenefitsPermissions.EntitlementsManage, true), id, reservationId, input, ct, false);
+
+    internal Task<BenefitLedgerEntryView> ReleaseAsync(BenefitsActor actor, Guid id, Guid reservationId,
+        BenefitReservationActionInput input, CancellationToken ct, bool claim = true)
     {
-        var actor = access.Require(BenefitsPermissions.EntitlementsManage, true);
-        var key = RequireKey(input.IdempotencyKey);
+        var key = RequireKey(input.IdempotencyKey, claim);
         return store.InTransactionAsync(actor.CompanyId, async () =>
         {
             var entitlement = await store.EntitlementAsync(actor.CompanyId, id, ct) ?? throw new KeyNotFoundException();
@@ -277,6 +287,7 @@ public sealed class BenefitEntitlementService(IBenefitEntitlementStore store, IB
             var allEntries = (await store.LedgerAsync(actor.CompanyId, entitlement.Id, null, ct)).ToList();
             var reservation = allEntries.SingleOrDefault(x => x.Id == reservationId &&
                 x.EntryType == BenefitLedgerEntryType.Reservation) ?? throw new KeyNotFoundException();
+            RequireLedgerOwner(reservation, claim);
             var remaining = BenefitLedgerMath.ReservationRemaining(reservation.Id, allEntries);
             if (!BenefitValidation.MoneyPositive(input.Amount))
                 throw new ArgumentException("Release amount must be positive with up to two decimal places.");
@@ -297,10 +308,13 @@ public sealed class BenefitEntitlementService(IBenefitEntitlementStore store, IB
     }
 
     public Task<BenefitLedgerEntryView> ReverseAsync(Guid id, Guid utilizationId, BenefitReversalInput input,
-        CancellationToken ct)
+        CancellationToken ct) =>
+        ReverseAsync(access.Require(BenefitsPermissions.EntitlementsManage, true), id, utilizationId, input, ct, false);
+
+    internal Task<BenefitLedgerEntryView> ReverseAsync(BenefitsActor actor, Guid id, Guid utilizationId, BenefitReversalInput input,
+        CancellationToken ct, bool claim = true)
     {
-        var actor = access.Require(BenefitsPermissions.EntitlementsManage, true);
-        var key = RequireKey(input.IdempotencyKey);
+        var key = RequireKey(input.IdempotencyKey, claim);
         return store.InTransactionAsync(actor.CompanyId, async () =>
         {
             var entitlement = await store.EntitlementAsync(actor.CompanyId, id, ct) ?? throw new KeyNotFoundException();
@@ -315,6 +329,7 @@ public sealed class BenefitEntitlementService(IBenefitEntitlementStore store, IB
             var allEntries = (await store.LedgerAsync(actor.CompanyId, entitlement.Id, null, ct)).ToList();
             var utilization = allEntries.SingleOrDefault(x => x.Id == utilizationId &&
                 x.EntryType == BenefitLedgerEntryType.Utilization) ?? throw new KeyNotFoundException();
+            RequireLedgerOwner(utilization, claim);
             var remaining = BenefitLedgerMath.UtilizationRemaining(utilization.Id, allEntries);
             if (!BenefitValidation.MoneyPositive(input.Amount))
                 throw new ArgumentException("Reversal amount must be positive with up to two decimal places.");
@@ -580,11 +595,20 @@ public sealed class BenefitEntitlementService(IBenefitEntitlementStore store, IB
         return today;
     }
 
-    private static string RequireKey(string? value)
+    private static string RequireKey(string? value, bool claim)
     {
         if (string.IsNullOrWhiteSpace(value) || value.Trim().Length > 100)
             throw new ArgumentException("Provide an idempotency key of up to 100 characters.");
-        return value.Trim();
+        var key = value.Trim();
+        if (!claim && key.StartsWith("claim:", StringComparison.OrdinalIgnoreCase))
+            throw new ArgumentException("This idempotency key is reserved for the claims workflow.");
+        return key;
+    }
+
+    private static void RequireLedgerOwner(BenefitLedgerEntry entry, bool claim)
+    {
+        if (claim != entry.IdempotencyKey.StartsWith("claim:", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("This ledger entry must be changed through its owning workflow.");
     }
 
     private static void CheckVersion(byte[] current, byte[]? supplied)

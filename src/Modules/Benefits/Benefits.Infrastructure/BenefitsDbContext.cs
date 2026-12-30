@@ -1,5 +1,6 @@
 using Benefits.Application;
 using Benefits.Domain;
+using Approvals.Application;
 using BuildingBlocks.Infrastructure;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
@@ -24,6 +25,8 @@ public sealed class BenefitsDbContext(DbContextOptions<BenefitsDbContext> option
     public DbSet<BenefitEnrollmentHistory> EnrollmentHistory => Set<BenefitEnrollmentHistory>();
     public DbSet<BenefitEntitlement> Entitlements => Set<BenefitEntitlement>();
     public DbSet<BenefitEntitlementPeriod> EntitlementPeriods => Set<BenefitEntitlementPeriod>();
+    public DbSet<BenefitRequest> Requests => Set<BenefitRequest>();
+    public DbSet<BenefitRequestEvent> RequestEvents => Set<BenefitRequestEvent>();
     public DbSet<BenefitLedgerEntry> LedgerEntries => Set<BenefitLedgerEntry>();
 
     public static void Configure(DbContextOptionsBuilder options, string? connection = null) =>
@@ -169,6 +172,32 @@ public sealed class BenefitsDbContext(DbContextOptions<BenefitsDbContext> option
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
 
+        model.Entity<BenefitRequest>(entity =>
+        {
+            entity.ToTable("Requests");
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.CompanyId, x.EmployeeId, x.Status });
+            entity.HasIndex(x => new { x.CompanyId, x.EmployeeId, x.ReceiptReference });
+            entity.HasIndex(x => new { x.CompanyId, x.SubmissionKey }).IsUnique().HasFilter("[SubmissionKey] IS NOT NULL");
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.Property(x => x.PlanName).HasMaxLength(150);
+            entity.Property(x => x.Reason).HasMaxLength(1000);
+            entity.Property(x => x.Remarks).HasMaxLength(1000);
+            entity.Property(x => x.DecisionReason).HasMaxLength(1000);
+            entity.Property(x => x.ReceiptReference).HasMaxLength(100);
+            entity.Property(x => x.SettlementReference).HasMaxLength(150);
+            entity.Property(x => x.RequestedAmount).HasPrecision(18, 2);
+            entity.Property(x => x.ApprovedAmount).HasPrecision(18, 2);
+        });
+        model.Entity<BenefitRequestEvent>(entity =>
+        {
+            entity.ToTable("RequestEvents");
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.CompanyId, x.RequestId, x.OccurredAtUtc });
+            entity.Property(x => x.Action).HasMaxLength(100);
+            entity.HasOne<BenefitRequest>().WithMany().HasForeignKey(x => x.RequestId).OnDelete(DeleteBehavior.Restrict);
+        });
+
         model.Entity<BenefitEntitlement>(entity =>
         {
             entity.ToTable("Entitlements", table => table.HasCheckConstraint("CK_Benefits_Entitlement_Domain",
@@ -244,6 +273,15 @@ public static class BenefitsRegistration
         services.AddScoped<BenefitStatutoryMembershipService>();
         services.AddScoped<BenefitEnrollmentService>();
         services.AddScoped<BenefitEntitlementService>();
+        services.AddScoped<IBenefitRequestStore, BenefitRequestRepository>();
+        services.AddScoped<BenefitRequestService>();
+        services.AddScoped<BenefitRequestResolution>();
+        services.AddScoped<BenefitApprovalAttempt>();
+        services.AddScoped<BenefitApprovalProcessor>();
+        services.AddScoped<IApprovalSubmissionSource, BenefitApprovalSource>();
+        services.AddScoped<IApprovalOutcomeHandler, BenefitApprovalOutcome>();
+        services.AddSingleton<IApprovalConsumerRegistration, BenefitApprovalRegistration>();
+        services.AddHostedService<BenefitApprovalRecovery>();
         return services;
     }
 }
@@ -377,7 +415,7 @@ internal sealed class BenefitCatalogRepository(BenefitsDbContext db) : IBenefitC
 
     public async Task<T> InTransactionAsync<T>(Guid companyId, Func<Task<T>> action, CancellationToken ct)
     {
-        if (!db.Database.IsRelational()) return await action();
+        if (!db.Database.IsRelational() || db.Database.CurrentTransaction is not null) return await action();
         await using var transaction = await db.Database.BeginTransactionAsync(
             System.Data.IsolationLevel.Serializable, ct);
         try
@@ -397,6 +435,7 @@ internal sealed class BenefitCatalogRepository(BenefitsDbContext db) : IBenefitC
         {
             throw new InvalidOperationException("A concurrent ledger operation interrupted this change. Try again.", error);
         }
+        finally { db.ChangeTracker.Clear(); }
     }
 
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);

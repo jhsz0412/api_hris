@@ -175,6 +175,15 @@ namespace Approvals.Infrastructure.Persistence.Migrations
                             IsEnabled = true,
                             Name = "Performance Evaluation",
                             OwningModule = "Performance"
+                        },
+                        new
+                        {
+                            Id = new Guid("a6300077-3285-49aa-a524-1d7c3427320e"),
+                            Code = "BENEFIT_REQUEST",
+                            IsConsumerAvailable = false,
+                            IsEnabled = true,
+                            Name = "Benefit Request",
+                            OwningModule = "Benefits"
                         });
                 });
 

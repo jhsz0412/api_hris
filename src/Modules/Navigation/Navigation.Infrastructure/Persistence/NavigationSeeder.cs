@@ -282,6 +282,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Review employee benefit eligibility and statutory membership records.", workspace.Id,
             benefitsGroup.Id, "Users", "/benefits/employees", null, MenuType.InternalLink, 40, true, true, true,
             false, false, ["benefits.employees.read"]);
+        EnsureItem(new Guid("9f1a0a10-0344-4a01-8a01-000000000344"), "benefits.requests", "Benefit Requests",
+            "Review benefit requests, claims, approval and settlement status.", workspace.Id, benefitsGroup.Id,
+            "FileText", "/benefits/requests", null, MenuType.InternalLink, 50, true, true, true, false, false,
+            ["benefits.requests.read"]);
         var selfService = EnsureItem(new Guid("9f1a0a10-0313-4a01-8a01-000000000313"), "employee-self-service", "Employee Self-Service",
             "Employee self-service workspaces.", workspace.Id, null, "ContactRound", null, null,
             MenuType.Group, 55, true, true, false, false, false, []);

@@ -36,6 +36,9 @@ public sealed record BenefitContributionRule(BenefitContributionType Type, decim
     }
 }
 
+public sealed record BenefitRequestRules(int? SubmissionDeadlineDays = null, bool RequiresEvidence = false,
+    bool RequiresEntitlement = false, bool RequiresCoverage = true);
+
 public sealed record BenefitPlanDefinition(
     string Name,
     string? Description,
@@ -53,7 +56,8 @@ public sealed record BenefitPlanDefinition(
     bool RequiresApproval,
     string? PolicyReference,
     string? Notes,
-    BenefitEligibilityRules? Eligibility = null)
+    BenefitEligibilityRules? Eligibility = null,
+    BenefitRequestRules? RequestRules = null)
 {
     public void Validate(bool publishing)
     {
@@ -84,6 +88,8 @@ public sealed record BenefitPlanDefinition(
         if (Notes?.Length > 2000)
             throw new ArgumentException("Notes must be at most 2000 characters.");
         Eligibility?.Validate();
+        if (RequestRules?.SubmissionDeadlineDays is < 0 or > 3650)
+            throw new ArgumentException("Benefit submission deadline must be between 0 and 3650 days.");
         if (publishing && string.IsNullOrWhiteSpace(Name))
             throw new ArgumentException("Provide a benefit plan name before publishing.");
     }
