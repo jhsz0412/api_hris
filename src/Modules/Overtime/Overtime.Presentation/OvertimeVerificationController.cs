@@ -13,8 +13,8 @@ public sealed class OvertimeVerificationController(OvertimeVerificationService s
     private const string Review = "permission:" + OvertimePermissions.VerificationReview;
 
     [HttpGet, Authorize(Policy = Read)]
-    public Task<OvertimeVerificationRow[]> Queue(DateOnly? from, DateOnly? to, int offset, CancellationToken ct) =>
-        service.QueueAsync(from, to, offset, ct);
+    public Task<OvertimeVerificationRow[]> Queue(DateOnly? from, DateOnly? to, Guid? employee, string? view, int offset, CancellationToken ct) =>
+        service.QueueAsync(from, to, offset, ct, employee, view);
 
     [HttpGet("{id:guid}"), Authorize(Policy = Read)]
     public Task<OvertimeVerificationDetail> Detail(Guid id, CancellationToken ct) => service.DetailAsync(id, ct);

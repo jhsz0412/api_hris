@@ -93,7 +93,8 @@ internal static class TokenAccess
                              OvertimePermissions.RequestsReview or OvertimePermissions.VerificationRead or
                              OvertimePermissions.VerificationManage or OvertimePermissions.VerificationReview or
                              OvertimePermissions.CompensationRead or OvertimePermissions.CompensationManage or
-                             OvertimePermissions.PayrollManage or OvertimePermissions.CtoReconcile or OvertimePermissions.SelfOwn
+                             OvertimePermissions.PayrollManage or OvertimePermissions.CtoReconcile or OvertimePermissions.SelfOwn or
+                             OvertimePermissions.OverviewRead or OvertimePermissions.HistoryRead
                              ? access.HasPermissionForEverySelectedCompany(g.Permission)
                              : access.HasGlobal(g.Permission))
                      .Select(g => g.Permission).Distinct())

@@ -26,7 +26,8 @@ Use integer minutes and offset-aware interval timestamps. Preserve the local tar
 | 3 · Approvals | API `a5fa73ccc6536285a9c2d0acf204f3c09da544ba`, frontend `a47d4a779e863691ba69f33e540aea8f0977b86b`. Thirty targeted backend tests and seven targeted frontend tests passed. Frontend build and lint passed. EF reports no pending changes after `AddOvertimeApprovals`. |
 | 4 · Verification | API `b57f86b2c69aaeb654970516246eb0cd54372abd`, frontend `3b606fd979ca94953c20b7325601bad8b85a8f5c`. Twenty-six targeted backend tests and four targeted frontend tests passed. Frontend build and lint passed. EF reports no pending changes after `AddOvertimeVerification`. |
 | 5 · Compensation | API `e765d0492eb94819e1cbc327ba2f6a82fa42b848`, frontend `89a9efb475059ead7a17ea914259baa616bd1465`. Nineteen targeted backend and eleven targeted frontend tests passed. Frontend build and lint passed. Leave and Overtime EF models match their migrations. |
-| 6 · Self-service | Frontend `7b021ca7485fe860519dd224036333b732ad4b85`. Forty-six targeted backend tests and 44 targeted frontend tests passed. Frontend build and lint passed. |
+| 6 · Self-service | API `e5ac4e906e5f75a0c107e92fb9fa48eb9a2c6aa1`, frontend `7b021ca7485fe860519dd224036333b732ad4b85`. Forty-six targeted backend tests and 44 targeted frontend tests passed. Frontend build and lint passed. |
+| 7 · Overview and history | Frontend `67fad86bbef31314417b1b40a52dec5ef09b8d4e`. Overtime Overview aggregation, filters, verification queue views, employee request filtering, and Employee 201/Offboarding history were added with permission and navigation registration. Full backend suite passed all 280 tests (2 architecture, 62 unit, 127 integration, 89 API), including 6 focused Overtime SQL/unit tests; the increased Identity permission assignment limit was verified by the full API suite. Frontend lint and production build passed, targeted tests passed all 17 tests, and the full suite passed all 196 tests in 36 files. EF reports no pending Overtime model changes. |
 
 ## Policy revisions
 
@@ -48,7 +49,7 @@ The source completes a return, cancellation, or withdrawal after the pending cen
 
 ## Actual verification
 
-The Overtime Verification queue compares authorized intervals with manually recorded actual work. Actual elapsed minutes deduct the recorded unpaid break. Optional raw attendance evidence uses existing Timekeeping access, source references, and employee mappings. Use Employee Files for document evidence. Neither source is used to infer or pair punches.
+The Overtime Verification queue compares authorized intervals with manually recorded actual work. Actual elapsed minutes deduct the recorded unpaid break. Optional read-only evidence uses existing Timekeeping access, source references, and employee mappings. Use Employee Files for document evidence.
 
 Excess or unapproved work is preserved as Requires review with its full interval and minutes. An independent reviewer can verify that work after reviewing the applicable policy, evidence, schedule, and conflicts. Reopening appends a correction revision and preserves the original measurement, remarks, and verification history. The Timekeeping application boundary accepts source and correction identifiers for future producers.
 
@@ -61,6 +62,12 @@ CTO requires enabled conversion rules on the snapshotted company policy, a verif
 ## Employee self-service
 
 Grant `overtime.self.own` with Own scope and link the user's account to an employment in the selected company. My Overtime uses the same filing, preview, evidence, approval, and withdrawal logic as the administration workspace. Its separate API scope accepts only the linked employment, even for a user who also has departmental or company permissions. The activity view shows recent actual hours and compensation or CTO status without private verification remarks, raw evidence, or Finance references. In-app status indicators reflect routing and review while the shared notification delivery service remains unavailable.
+
+## Overview and employment history
+
+Overtime Overview provides monthly, department, employment, and work classification breakdowns over authorized employee scopes. Counts use target work dates. Minute totals use company-local calendar segments, including segments across month boundaries. Requested, approved, and verified totals reflect the corresponding source records and current verification revision. Scope-specific links open the Requests and Verification workspaces.
+
+Employee 201 shows recent request, verification, and compensation history under `overtime.history.read`. Employee Offboarding uses the same source read to surface pending requests, verification, and compensation for review. The offboarding review is informational. Overtime records retain the source company and employment through transfers and concurrent employment. Employee Files remains the source for authorized supporting documents.
 
 ## Baseline
 

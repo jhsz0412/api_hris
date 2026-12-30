@@ -143,6 +143,31 @@ public sealed class OvertimeFilingTests
             Assert.Equal(107, mine.Progress?.ActualMinutes);
             Assert.Null(mine.ReviewReason);
             Assert.Null(mine.Plan.PolicyRules);
+            var reporting = new OvertimeReportingService(access, directory, leftStore, verificationClock);
+            var overview = await reporting.OverviewAsync(workDate, workDate.AddDays(1), employee, null, null, default);
+            Assert.Equal(105, overview.Total.RequestedMinutes);
+            Assert.Equal(70, overview.Total.ApprovedMinutes);
+            Assert.Equal(0, overview.Total.VerifiedMinutes);
+            Assert.Equal(2, overview.Counts.NeedsVerificationReview);
+            Assert.Equal(2, (await reporting.EmployeeHistoryAsync(employee, default)).ActualWork.Length);
+            Assert.Equal("Historical department", Assert.Single(overview.Departments).Label);
+            Assert.Equal("Historical department", Assert.Single(overview.DepartmentOptions).Name);
+            Assert.Empty((await reporting.OverviewAsync(workDate, workDate.AddDays(1), null, Guid.NewGuid(), null, default)).Departments);
+            Assert.Equal(0, (await reporting.OverviewAsync(workDate, workDate.AddDays(1), Guid.NewGuid(), null, null, default)).Total.RequestedMinutes);
+            Assert.Equal(0, (await reporting.OverviewAsync(workDate, workDate.AddDays(1), null, null, OvertimeWorkClass.RestDay, default))
+                .Total.RequestedMinutes);
+            await Assert.ThrowsAsync<ArgumentException>(() => reporting.OverviewAsync(workDate.AddDays(1), workDate, null, null, null, default));
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => reporting.EmployeeHistoryAsync(Guid.NewGuid(), default));
+            var employeeRequests = await first.ListAsync(null, null, null, 0, default, employee: employee);
+            Assert.Equal(2, employeeRequests.Length);
+            Assert.All(employeeRequests, row => Assert.Equal(employee, row.EmployeeId));
+            Assert.Empty(await first.ListAsync(null, null, null, 0, default, employee: Guid.NewGuid()));
+            Assert.Empty(await verification.QueueAsync(null, null, 0, default, Guid.NewGuid()));
+            var reviewQueue = await verification.QueueAsync(null, null, 0, default, employee, "review");
+            Assert.Equal(2, reviewQueue.Length);
+            Assert.All(reviewQueue, row => Assert.Equal(OvertimeVerificationOutcome.RequiresReview, row.Outcome));
+            Assert.Empty(await verification.QueueAsync(null, null, 0, default, employee, "payroll"));
+            await Assert.ThrowsAsync<ArgumentException>(() => verification.QueueAsync(null, null, 0, default, employee, "bogus"));
 
             var workOverlap = draft with { Start = workDate.ToDateTime(new(21, 30)) };
             Assert.Contains((await first.PreviewAsync(null, workOverlap, default)).Issues, x => x.Message.Contains("regular shift"));
@@ -174,6 +199,7 @@ public sealed class OvertimeFilingTests
         public Task<OvertimeEmployment> EmploymentAsync(Guid company, Guid id, DateOnly date, CancellationToken ct) =>
             Task.FromResult(new OvertimeEmployment(id, "E-01", "Employee", Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, true, id));
         public Task<string> TimeZoneAsync(Guid company, CancellationToken ct) => Task.FromResult("Asia/Manila");
+        public Task<Dictionary<Guid, string>> DepartmentNamesAsync(Guid company, Guid[] ids, CancellationToken ct) => Task.FromResult(new Dictionary<Guid, string>());
         public Task<OvertimeScheduleDay[]> ScheduleAsync(Guid company, Guid id, DateOnly from, DateOnly to, CancellationToken ct) =>
             Task.FromResult(Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(from.AddDays).Select(date =>
                 new OvertimeScheduleDay(date, true, OvertimeWorkClass.WorkingDay, Guid.NewGuid(), "1", "Afternoon shift",

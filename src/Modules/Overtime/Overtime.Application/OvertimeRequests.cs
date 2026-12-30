@@ -37,6 +37,7 @@ public interface IOvertimeRequestDirectory
     Task<OvertimeEmployeeChoice[]> VisibleAsync(OvertimeActor actor, string permission, CancellationToken ct);
     Task<OvertimeEmployment> EmploymentAsync(Guid company, Guid employee, DateOnly date, CancellationToken ct);
     Task<string> TimeZoneAsync(Guid company, CancellationToken ct);
+    Task<Dictionary<Guid, string>> DepartmentNamesAsync(Guid company, Guid[] ids, CancellationToken ct);
     Task<OvertimeScheduleDay[]> ScheduleAsync(Guid company, Guid employee, DateOnly from, DateOnly to, CancellationToken ct);
     Task<bool> LeaveConflictAsync(Guid company, Guid employee, DateOnly workDate, OvertimeWindow window,
         TimeZoneInfo zone, CancellationToken ct);
@@ -58,14 +59,15 @@ public sealed class OvertimeRequestService(IOvertimeAccess access, IOvertimeRequ
     OvertimeFilingValidator validator, TimeProvider clock, MyOvertimeActivity activity)
 {
     public async Task<OvertimeRequestRow[]> ListAsync(DateOnly? from, DateOnly? to, OvertimeRequestState? state, int offset,
-        CancellationToken ct, bool self = false)
+        CancellationToken ct, bool self = false, Guid? employee = null)
     {
         if (from > to || offset < 0 || state.HasValue && !Enum.IsDefined(state.Value))
             throw new ArgumentException("Select a valid date range and request status.");
         var permission = Permission(self, OvertimePermissions.RequestsRead);
         var actor = access.Require(permission, false);
         var employees = await VisibleAsync(actor, permission, ct);
-        var requests = await store.RequestsAsync(actor.CompanyId, employees.Select(x => x.Id).ToArray(), from, to, state, offset, ct);
+        var requests = await store.RequestsAsync(actor.CompanyId, employees.Where(x => employee == null || x.Id == employee)
+            .Select(x => x.Id).ToArray(), from, to, state, offset, ct);
         return requests.Select(x =>
         {
             var plan = x.Plan();

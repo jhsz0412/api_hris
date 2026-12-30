@@ -14,8 +14,8 @@ public sealed class OvertimeRequestsController(OvertimeRequestService service) :
     private const string Review = "permission:" + OvertimePermissions.RequestsReview;
 
     [HttpGet, Authorize(Policy = Read)]
-    public Task<OvertimeRequestRow[]> List(DateOnly? from, DateOnly? to, OvertimeRequestState? state, int offset, CancellationToken ct) =>
-        service.ListAsync(from, to, state, offset, ct);
+    public Task<OvertimeRequestRow[]> List(DateOnly? from, DateOnly? to, OvertimeRequestState? state, Guid? employee, int offset, CancellationToken ct) =>
+        service.ListAsync(from, to, state, offset, ct, employee: employee);
 
     [HttpGet("options"), Authorize(Policy = Manage)]
     public Task<OvertimeEmployeeChoice[]> Options(CancellationToken ct) => service.OptionsAsync(ct);

@@ -46,6 +46,9 @@ internal sealed class OvertimeRequestDirectory(IOrganizationRepository organizat
 
     public Task<string> TimeZoneAsync(Guid company, CancellationToken ct) => companyDirectory.TimeZoneAsync(company, ct);
 
+    public async Task<Dictionary<Guid, string>> DepartmentNamesAsync(Guid company, Guid[] ids, CancellationToken ct) =>
+        (await companyDirectory.DepartmentsAsync(company, ids, ct)).ToDictionary(x => x.Id, x => x.Name);
+
     public async Task<OvertimeScheduleDay[]> ScheduleAsync(Guid company, Guid employee, DateOnly from, DateOnly to, CancellationToken ct)
     {
         var days = await schedule.ReadPublishedAsync(company, employee, from, to, ct);

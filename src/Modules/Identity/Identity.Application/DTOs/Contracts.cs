@@ -20,7 +20,7 @@ public sealed record PasswordRequest(
     [Required, MaxLength(128)] string NewPassword);
 
 public sealed record NameRequest([Required, MaxLength(64)] string Name, [MaxLength(500)] string? Description = null);
-public sealed record AssignmentRequest([Required, MaxLength(200)] Guid[] Ids, byte[]? RowVersion = null);
+public sealed record AssignmentRequest([Required, MaxLength(500)] Guid[] Ids, byte[]? RowVersion = null);
 public sealed record StatusRequest([Required] bool? IsActive, [MaxLength(500)] string? Reason = null, byte[]? RowVersion = null);
 public sealed record EditRoleRequest([Required, MaxLength(64)] string Name, [MaxLength(500)] string? Description,
     [Required] bool? IsActive, [Required] byte[] RowVersion);

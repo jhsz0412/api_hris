@@ -41,7 +41,7 @@ public sealed class MyOvertimeActivity(IOvertimeAccess access, IOvertimeStore st
         return latest is null ? null : Project(latest, await store.CompensationHistoryAsync(company, id, ct));
     }
 
-    private static MyOvertimeActivityRow Project(OvertimeVerificationRevision row, IEnumerable<OvertimeCompensationRevision> history)
+    internal static MyOvertimeActivityRow Project(OvertimeVerificationRevision row, IEnumerable<OvertimeCompensationRevision> history)
     {
         var snapshot = row.Snapshot();
         return new(row.RecordId, row.RequestId, row.WorkDate, snapshot.Authorization?.Minutes ?? 0, snapshot.ActualMinutes,

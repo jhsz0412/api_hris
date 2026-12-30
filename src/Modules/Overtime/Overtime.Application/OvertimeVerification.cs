@@ -40,7 +40,7 @@ public partial interface IOvertimeStore
 {
     Task<OvertimeVerificationRevision[]> VerificationHistoryAsync(Guid company, Guid id, CancellationToken ct);
     Task<OvertimeVerificationRevision[]> LatestVerificationsAsync(Guid company, Guid[] employees, DateOnly? from, DateOnly? to,
-        int take, CancellationToken ct);
+        int take, CancellationToken ct, OvertimeVerificationOutcome? outcome = null, OvertimeCompensationStatus? disposition = null);
     Task<OvertimeRequest[]> AwaitingVerificationAsync(Guid company, Guid[] employees, DateOnly? from, DateOnly? to, int take, CancellationToken ct);
     Task<bool> HasVerifiedOverlapAsync(Guid company, Guid employee, Guid ignore, OvertimeWindow window, CancellationToken ct);
     void Add(OvertimeVerificationRevision revision);
@@ -49,13 +49,22 @@ public partial interface IOvertimeStore
 public sealed class OvertimeVerificationService(IOvertimeAccess access, IOvertimeStore store, IOvertimeRequestDirectory directory,
     IOvertimeAttendanceEvidence attendance, OvertimeFilingValidator evidence, TimeProvider clock)
 {
-    public async Task<OvertimeVerificationRow[]> QueueAsync(DateOnly? from, DateOnly? to, int offset, CancellationToken ct)
+    public async Task<OvertimeVerificationRow[]> QueueAsync(DateOnly? from, DateOnly? to, int offset, CancellationToken ct,
+        Guid? employee = null, string? view = null)
     {
         if (offset < 0 || offset > 10000 || from > to) throw new ArgumentException("Select a valid page and date range.");
+        view = string.IsNullOrWhiteSpace(view) ? null : view.Trim().ToLowerInvariant();
+        if (view is not (null or "pending" or "review" or "payroll" or "reconciliation"))
+            throw new ArgumentException("Select a valid verification queue status.");
         var actor = access.Require(OvertimePermissions.VerificationRead, false);
-        var visible = (await directory.VisibleAsync(actor, OvertimePermissions.VerificationRead, ct)).Select(x => x.Id).ToArray();
-        var pending = await store.AwaitingVerificationAsync(actor.CompanyId, visible, from, to, offset + 50, ct);
-        var recorded = await store.LatestVerificationsAsync(actor.CompanyId, visible, from, to, offset + 50, ct);
+        var visible = (await directory.VisibleAsync(actor, OvertimePermissions.VerificationRead, ct))
+            .Where(x => employee == null || x.Id == employee).Select(x => x.Id).ToArray();
+        var pending = view is null or "pending" ? await store.AwaitingVerificationAsync(actor.CompanyId, visible, from, to, offset + 50, ct) : [];
+        var recorded = view == "pending" ? [] : await store.LatestVerificationsAsync(actor.CompanyId, visible, from, to, offset + 50, ct,
+            view == "review" ? OvertimeVerificationOutcome.RequiresReview : null, view switch
+            {
+                "payroll" => OvertimeCompensationStatus.Pending, "reconciliation" => OvertimeCompensationStatus.RequiresReconciliation, _ => null
+            });
         return pending.Select(Row).Concat(recorded.Select(Row)).OrderByDescending(x => x.WorkDate).ThenBy(x => x.Id)
             .Skip(offset).Take(50).ToArray();
     }

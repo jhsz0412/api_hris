@@ -270,6 +270,9 @@ public sealed class NavigationSeeder(NavigationDbContext db)
         var overtimeGroup = EnsureItem(new Guid("9f1a0a10-0350-4a01-8a01-000000000350"), "overtime",
             "Overtime Management", "Manage overtime policies and records.", workspace.Id, null, "CalendarDays",
             null, null, MenuType.Group, 32, true, true, false, false, false, []);
+        EnsureItem(new Guid("9f1a0a10-0355-4a01-8a01-000000000355"), "overtime.overview", "Overview",
+            "Review overtime activity, verification, and compensation.", workspace.Id, overtimeGroup.Id, "ChartColumn",
+            "/overtime/overview", null, MenuType.InternalLink, 10, true, true, true, false, false, ["overtime.overview.read"]);
         EnsureItem(new Guid("9f1a0a10-0351-4a01-8a01-000000000351"), "overtime.policies", "Overtime Policies",
             "Configure published overtime policy revisions.", workspace.Id, overtimeGroup.Id, "Settings",
             "/overtime/policies", null, MenuType.InternalLink, 40, true, true, true, false, false, ["overtime.policies.read"]);

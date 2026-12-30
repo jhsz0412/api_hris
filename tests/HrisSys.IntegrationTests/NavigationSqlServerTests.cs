@@ -25,7 +25,7 @@ public sealed class NavigationSqlServerTests
             await new NavigationSeeder(db).SeedAsync();
             await new NavigationSeeder(db).SeedAsync();
             Assert.Equal(2, await db.MenuSections.CountAsync());
-            Assert.Equal(99, await db.MenuItems.CountAsync());
+            Assert.Equal(100, await db.MenuItems.CountAsync());
             Assert.Contains(await db.MenuItems.ToArrayAsync(), item => item.Code == "offboarding.overview");
             Assert.Contains(await db.MenuItems.ToArrayAsync(), item => item.Id == NavigationSeeder.RecruitmentInterviewsId);
             Assert.Contains(await db.MenuItems.ToArrayAsync(), item => item.Id == NavigationSeeder.RecruitmentMyInterviewsId);

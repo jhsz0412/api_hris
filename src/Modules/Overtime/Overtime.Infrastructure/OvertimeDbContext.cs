@@ -117,8 +117,12 @@ public sealed class OvertimeStore(OvertimeDbContext db) : IOvertimeStore
             other.Version > x.Version));
 
     public Task<OvertimeVerificationRevision[]> LatestVerificationsAsync(Guid company, Guid[] employees, DateOnly? from, DateOnly? to,
-        int take, CancellationToken ct) => LatestVerifications(company).Where(x => employees.Contains(x.EmployeeId) &&
-        (from == null || x.WorkDate >= from) && (to == null || x.WorkDate <= to))
+        int take, CancellationToken ct, OvertimeVerificationOutcome? outcome = null, OvertimeCompensationStatus? disposition = null) =>
+        LatestVerifications(company).Where(x => employees.Contains(x.EmployeeId) &&
+        (from == null || x.WorkDate >= from) && (to == null || x.WorkDate <= to) && (outcome == null || x.Outcome == outcome) &&
+        (disposition == null || db.Compensation.Any(item => item.CompanyId == company && item.VerificationId == x.RecordId &&
+            item.Status == disposition && (disposition != OvertimeCompensationStatus.Pending || item.Kind == OvertimeCompensationKind.Payroll) &&
+            !db.Compensation.Any(next => next.CompanyId == company && next.Id == item.Id && next.Version > item.Version))))
         .OrderByDescending(x => x.WorkDate).ThenBy(x => x.RecordId).Take(take).ToArrayAsync(ct);
 
     public Task<OvertimeRequest[]> AwaitingVerificationAsync(Guid company, Guid[] employees, DateOnly? from, DateOnly? to, int take,
@@ -144,6 +148,18 @@ public sealed class OvertimeStore(OvertimeDbContext db) : IOvertimeStore
             .OrderBy(x => x.WorkDate).ThenBy(x => x.Id).Skip(offset).Take(100).ToArrayAsync(ct);
 
     public void Add(OvertimeCompensationRevision revision) => db.Compensation.Add(revision);
+
+    public async Task<OvertimeReportRecords> ReportRecordsAsync(Guid company, Guid[] employees, DateOnly? from, DateOnly? to, CancellationToken ct)
+    {
+        var requests = await db.Requests.AsNoTracking().Where(x => x.CompanyId == company && employees.Contains(x.EmployeeId) &&
+            (from == null || x.WorkDate >= from) && (to == null || x.WorkDate <= to)).ToArrayAsync(ct);
+        var actual = await LatestVerifications(company).Where(x => employees.Contains(x.EmployeeId) &&
+            (from == null || x.WorkDate >= from) && (to == null || x.WorkDate <= to)).ToArrayAsync(ct);
+        var compensation = await db.Compensation.AsNoTracking().Where(x => x.CompanyId == company && employees.Contains(x.EmployeeId) &&
+            (from == null || x.WorkDate >= from) && (to == null || x.WorkDate <= to) &&
+            !db.Compensation.Any(next => next.CompanyId == company && next.Id == x.Id && next.Version > x.Version)).ToArrayAsync(ct);
+        return new(requests, actual, compensation);
+    }
 
     public Task<OvertimeCompensationRevision[]> CompensationForVerificationsAsync(Guid company, Guid[] verifications, CancellationToken ct) =>
         db.Compensation.AsNoTracking().Where(x => x.CompanyId == company && verifications.Contains(x.VerificationId)).ToArrayAsync(ct);
@@ -209,6 +225,7 @@ public static class OvertimeRegistration
         services.AddScoped<OvertimeVerificationService>();
         services.AddScoped<OvertimeCompensationService>();
         services.AddScoped<MyOvertimeActivity>();
+        services.AddScoped<OvertimeReportingService>();
         services.AddScoped<OvertimeCtoProcessor>();
         services.AddScoped<IApprovalSubmissionSource, OvertimeApprovalSource>();
         services.AddScoped<IApprovalOutcomeHandler, OvertimeApprovalOutcomeHandler>();
