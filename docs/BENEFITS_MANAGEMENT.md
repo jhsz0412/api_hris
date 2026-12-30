@@ -1,0 +1,57 @@
+# Benefits Management
+
+## Ownership and boundaries
+
+The existing four-project `Benefits` scaffold is the module boundary. Benefits owns company-scoped
+benefit categories, benefit types, providers, plan drafts and published revisions, eligibility rules
+and exemptions, statutory membership verification metadata, benefit enrollments and dependent
+coverage, entitlement grants and the append-only utilization ledger, benefit requests and claims,
+settlement references, renewal review queues, and payroll handoff records.
+
+Organization remains the single source of truth for employees, employments, employment types,
+employment statuses, regularization dates, movement effective dates, dependents and family
+relationships (`EmployeeFamilyMember`), and government identification records
+(`EmployeeGovernmentIdentification`). Benefits references those records by ID and snapshots only the
+values needed for historical coverage and dependent records. It never creates a second employee,
+dependent, government ID, or document store.
+
+Identity provides the selected company, employment-scoped grants, and the signed-in employment ID.
+Approvals owns approval workflows, requests, and decisions. Employee Files owns private document
+storage, versions, checksums, verification, and authorized document access. Performance owns
+evaluations and released recommendations. Onboarding and Offboarding own their checklists and
+separation records. Personnel Management owns contracts, movements, and effective-dated employment
+history. Notifications remains a scaffold without a delivery service; Benefits exposes in-app
+assignments, approvals, deadlines, renewal and expiration indicators in its own workspaces.
+
+Leave Management keeps all leave policies, balances, and statutory leave entitlements. Payroll,
+Timekeeping, Loans, Expenses, Statutory, and Accounting remain separate future integrations. This
+module does not calculate SSS, PhilHealth, or Pag-IBIG contributions, taxes, statutory deductions,
+13th month pay, retirement pay, or loan amortization, and it does not process payroll or actual
+financial payments.
+
+## Authoritative records and rules
+
+- **Eligibility** is evaluated deterministically from the selected company, current Organization
+  employment snapshot, plan effective dates, configurable criteria, waiting periods, and authorized
+  individual exceptions. Every result includes explanation codes and text.
+- **Enrollment** always links to an employee employment and a published plan revision. The published
+  revision is frozen; enrollment snapshots preserve employment context, plan revision identifiers,
+  and contribution arrangements. Active overlapping coverage for the same plan is rejected. Overlap
+  in the same category is rejected unless the plan allows concurrent coverage.
+- **Dependents** are selected from the employee's existing Organization family members. Coverage
+  snapshots the dependent's name, relationship, and birth date and validates plan-specific
+  relationship, count, and coverage rules.
+- **Entitlements** are company-administered balances with currency or quantity units and explicit
+  period, proration, carryover, and expiration configuration. Balances are calculated on the backend
+  from append-only ledger entries. External HMO/provider coverage limits are never represented as
+  authoritative utilization without verified provider data.
+- **Requests and claims** separate approval status, utilization status, and settlement status.
+  Approval never marks a claim as paid. Centralized Approvals is used for plans that require approval.
+- **Payroll handoff** records are immutable, versioned, and idempotent. If Payroll is unavailable,
+  authorized pending handoff records and a simple CSV export are exposed. Nothing is auto-settled.
+
+## Phase ledger
+
+| Phase | Changes |
+| --- | --- |
+| 0 | Inspected the existing Benefits scaffold (empty four-project scaffold with no entities, DbContext, or controllers), Organization employee/profile/dependent/government ID records, Identity scoped grants, Approvals consumer contracts, Personnel management, Employee 201/Files document storage, Recruitment offer benefits summary, Onboarding/Offboarding contracts, Performance conventions, and Notifications scaffold. Verified clean `dev` checkouts at backend `d074d1b` and frontend `85a6c1c`. Baseline backend Release build succeeded; frontend baseline ran 173 tests (157 passed, 16 pre-existing failures). |
