@@ -1,3 +1,4 @@
+using System.Globalization;
 using Benefits.Domain;
 
 namespace Benefits.Application;
@@ -307,7 +308,7 @@ public sealed class BenefitEnrollmentService(IBenefitCatalog catalog, IBenefitEl
         created.SetCoverage(enrollment, input.CoverageStartDate, input.CoverageEndDate, input.CoverageLimit);
         store.Add(created);
         AddHistory(enrollment, "DependentAdded", enrollment.Status, enrollment.Status, null,
-            $"Dependent {dependent.FullName} added to coverage.", actor.UserId);
+            $"Dependent {dependent.FullName} added to coverage ({CoverageSummary(created, enrollment)}).", actor.UserId);
         await store.SaveAsync(ct);
         return BenefitEnrollmentDependentView.From(created, enrollment);
     }
@@ -336,7 +337,7 @@ public sealed class BenefitEnrollmentService(IBenefitCatalog catalog, IBenefitEl
         dependent.UpdateVerification(input.AdditionalPremiumAmount, input.DocumentReference,
             input.VerificationStatus, input.Notes, actor.UserId, clock.GetUtcNow());
         AddHistory(enrollment, "DependentUpdated", enrollment.Status, enrollment.Status, null,
-            $"Dependent {dependent.FullName} verification set to {dependent.VerificationStatus}.", actor.UserId);
+            $"Dependent {dependent.FullName} verification set to {dependent.VerificationStatus} ({CoverageSummary(dependent, enrollment)}).", actor.UserId);
         await store.SaveAsync(ct);
         return BenefitEnrollmentDependentView.From(dependent, enrollment);
     }
@@ -470,5 +471,16 @@ public sealed class BenefitEnrollmentService(IBenefitCatalog catalog, IBenefitEl
     private static void RequireDependentAccess(BenefitsActor actor)
     {
         if (!actor.Sensitive) throw new UnauthorizedAccessException();
+    }
+
+    private static string CoverageSummary(BenefitEnrollmentDependent dependent, BenefitEnrollment enrollment)
+    {
+        var view = BenefitEnrollmentDependentView.From(dependent, enrollment);
+        var start = view.CoverageStartDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "open";
+        var end = view.CoverageEndDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) ?? "open";
+        var limit = view.CoverageLimit is decimal value
+            ? value.ToString("0.##", CultureInfo.InvariantCulture)
+            : "plan limit";
+        return $"coverage {start} to {end}, limit {limit}";
     }
 }

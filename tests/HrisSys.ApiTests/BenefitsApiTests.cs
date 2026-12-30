@@ -791,12 +791,31 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
                 dependentId = dependentIds[0], additionalPremiumAmount = 0m, documentReference = (string?)null
             });
         Assert.Equal(HttpStatusCode.Conflict, duplicateDependent.StatusCode);
+        var invalidCoverage = await admin.PostAsJsonAsync(
+            $"/api/benefits/enrollments/{enrollment.Id}/dependents", new
+            {
+                dependentId = dependentIds[2], additionalPremiumAmount = 0m, documentReference = (string?)null,
+                coverageLimit = 100001m
+            });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidCoverage.StatusCode);
         var secondDependentResponse = await admin.PostAsJsonAsync(
             $"/api/benefits/enrollments/{enrollment.Id}/dependents", new
             {
-                dependentId = dependentIds[1], additionalPremiumAmount = 100m, documentReference = "DOC-DEP-2"
+                dependentId = dependentIds[1], additionalPremiumAmount = 100m, documentReference = "DOC-DEP-2",
+                coverageStartDate = "2026-06-15", coverageEndDate = "2026-12-31", coverageLimit = 5000m
             });
         Assert.Equal(HttpStatusCode.OK, secondDependentResponse.StatusCode);
+        var secondDependent = (await secondDependentResponse.Content
+            .ReadFromJsonAsync<BenefitEnrollmentDependentView>())!;
+        Assert.Equal(new DateOnly(2026, 6, 15), secondDependent.CoverageStartDate);
+        Assert.Equal(new DateOnly(2026, 12, 31), secondDependent.CoverageEndDate);
+        Assert.Equal(5000m, secondDependent.CoverageLimit);
+        var dependentHistory = (await admin.GetFromJsonAsync<BenefitEnrollmentHistoryView[]>(
+            $"/api/benefits/enrollments/{enrollment.Id}/history"))!;
+        var addedHistory = Assert.Single(dependentHistory, x => x.Action == "DependentAdded");
+        Assert.Contains("2026-06-15", addedHistory.Details);
+        Assert.Contains("2026-12-31", addedHistory.Details);
+        Assert.Contains("5000", addedHistory.Details);
         var limitDependent = await admin.PostAsJsonAsync(
             $"/api/benefits/enrollments/{enrollment.Id}/dependents", new
             {
@@ -815,13 +834,24 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
             $"/api/benefits/enrollments/{enrollment.Id}/dependents/{dependent.Id}", new
             {
                 additionalPremiumAmount = 300m, documentReference = "DOC-DEP-1",
-                verificationStatus = (int)BenefitVerificationStatus.Verified, notes = "Checked", rowVersion = dependent.RowVersion
+                verificationStatus = (int)BenefitVerificationStatus.Verified, notes = "Checked",
+                rowVersion = dependent.RowVersion, updateCoverage = true,
+                coverageStartDate = "2026-06-15", coverageEndDate = "2026-12-31", coverageLimit = 4000m
             });
         Assert.Equal(HttpStatusCode.OK, verified.StatusCode);
         var verifiedDependent = (await verified.Content.ReadFromJsonAsync<BenefitEnrollmentDependentView>())!;
         Assert.Equal(300m, verifiedDependent.AdditionalPremiumAmount);
         Assert.Equal(BenefitVerificationStatus.Verified, verifiedDependent.VerificationStatus);
         Assert.NotNull(verifiedDependent.VerifiedAtUtc);
+        Assert.Equal(new DateOnly(2026, 6, 15), verifiedDependent.CoverageStartDate);
+        Assert.Equal(new DateOnly(2026, 12, 31), verifiedDependent.CoverageEndDate);
+        Assert.Equal(4000m, verifiedDependent.CoverageLimit);
+        var updatedDependentHistory = (await admin.GetFromJsonAsync<BenefitEnrollmentHistoryView[]>(
+            $"/api/benefits/enrollments/{enrollment.Id}/history"))!;
+        var updatedHistory = Assert.Single(updatedDependentHistory, x => x.Action == "DependentUpdated");
+        Assert.Contains("2026-06-15", updatedHistory.Details);
+        Assert.Contains("2026-12-31", updatedHistory.Details);
+        Assert.Contains("4000", updatedHistory.Details);
 
         // Enrollment update with version checks and cancellation of pending enrollment.
         var current = (await admin.GetFromJsonAsync<BenefitEnrollmentView>(
