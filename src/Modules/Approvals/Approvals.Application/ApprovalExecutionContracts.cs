@@ -6,7 +6,8 @@ public sealed record ApprovalSubmission(Guid CompanyId, string ApplicationTypeCo
     Guid ApplicantEmployeeId, Guid SubmissionKey, Guid? CorrelationId = null);
 
 public sealed record ApprovalSourceRecord(Guid CompanyId, Guid SourceRecordId, Guid ApplicantEmployeeId,
-    bool CanSubmit, Guid? ActorUserId = null, Guid? ActorEmployeeId = null, bool CanCancel = false);
+    bool CanSubmit, Guid? ActorUserId = null, Guid? ActorEmployeeId = null, bool CanCancel = false,
+    bool RequireIndependentApproval = false);
 
 /// <summary>The owning module authorizes the caller and verifies its source record. This lookup must be read-only.</summary>
 public interface IApprovalSubmissionSource

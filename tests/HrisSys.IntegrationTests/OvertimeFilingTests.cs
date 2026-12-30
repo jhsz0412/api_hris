@@ -1,3 +1,5 @@
+using Approvals.Application;
+using Approvals.Domain;
 using Microsoft.EntityFrameworkCore;
 using Overtime.Application;
 using Overtime.Domain;
@@ -31,7 +33,8 @@ public sealed class OvertimeFilingTests
             await leftStore.WriteAsync(company, () =>
             {
                 leftStore.Add(OvertimePolicyRevision.Publish(company, Guid.NewGuid(), "Night operations", workDate,
-                    new OvertimeRules { AllowAfterShift = true, Rounding = OvertimeRounding.Down, RoundingIncrementMinutes = 5 }));
+                    new OvertimeRules { AllowAfterShift = true, AllowPartialApproval = true,
+                        Rounding = OvertimeRounding.Down, RoundingIncrementMinutes = 5 }));
                 return Task.FromResult(true);
             }, default);
             var first = new OvertimeRequestService(access, directory, leftStore,
@@ -57,6 +60,29 @@ public sealed class OvertimeFilingTests
             var replay = await winnerService.SubmitAsync(winner.Id, winnerAction, default);
             Assert.Equal(OvertimeRequestState.Submitted, replay.State);
             Assert.Equal(2, replay.History.Length);
+
+            var approvals = new ApprovalGateway();
+            var processor = new OvertimeApprovalProcessor(leftStore, approvals, new OvertimeApprovalAttempt(), TimeProvider.System);
+            await processor.ProcessAsync(company, winner.Id, default);
+            await processor.ProcessAsync(company, winner.Id, default);
+            Assert.Equal(1, approvals.Submissions);
+            var routed = await first.GetAsync(winner.Id, default);
+            Assert.Equal(OvertimeRequestState.UnderApproval, routed.State);
+            var partial = new OvertimePartialApproval(Guid.NewGuid(), routed.Version, draft.Start, draft.End.AddMinutes(-45), 5, "Shortened window");
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() => first.ProposePartialAsync(winner.Id, partial, default));
+            access.Actor = actor with { EmployeeId = Guid.NewGuid(), UserId = Guid.NewGuid() };
+            await first.ProposePartialAsync(winner.Id, partial, default);
+            var cycle = await leftStore.RequestAsync(company, winner.Id, false, default);
+            var outcome = new ApprovalOutcomeV1(Guid.NewGuid(), company, ApprovalApplicationType.Overtime, winner.Id,
+                employee, approvals.Receipt.RequestId, cycle!.SubmissionKey!.Value, ApprovalOutcome.Approved, DateTime.UtcNow);
+            var handler = new OvertimeApprovalOutcomeHandler(leftStore, new RecoveryScope(), TimeProvider.System);
+            await handler.ApplyAsync(outcome, default);
+            await handler.ApplyAsync(outcome, default);
+            var authorized = await first.GetAsync(winner.Id, default);
+            Assert.Equal(OvertimeRequestState.Approved, authorized.State);
+            Assert.Equal(105, authorized.Plan.RequestedMinutes);
+            Assert.Equal(70, authorized.Authorization?.Minutes);
+            Assert.Single(authorized.History, x => x.Action == "Approved");
 
             var workOverlap = draft with { Start = workDate.ToDateTime(new(21, 30)) };
             Assert.Contains((await first.PreviewAsync(null, workOverlap, default)).Issues, x => x.Message.Contains("regular shift"));
@@ -86,7 +112,7 @@ public sealed class OvertimeFilingTests
         public Task<OvertimeEmployeeChoice[]> VisibleAsync(OvertimeActor actor, string permission, CancellationToken ct) =>
             Task.FromResult<OvertimeEmployeeChoice[]>([new(employee, "E-01", "Employee")]);
         public Task<OvertimeEmployment> EmploymentAsync(Guid company, Guid id, DateOnly date, CancellationToken ct) =>
-            Task.FromResult(new OvertimeEmployment(id, "E-01", "Employee", Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, true));
+            Task.FromResult(new OvertimeEmployment(id, "E-01", "Employee", Guid.Empty, Guid.Empty, Guid.Empty, Guid.Empty, true, id));
         public Task<string> TimeZoneAsync(Guid company, CancellationToken ct) => Task.FromResult("Asia/Manila");
         public Task<OvertimeScheduleDay[]> ScheduleAsync(Guid company, Guid id, DateOnly from, DateOnly to, CancellationToken ct) =>
             Task.FromResult(Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(from.AddDays).Select(date =>
@@ -95,5 +121,28 @@ public sealed class OvertimeFilingTests
         public Task<bool> LeaveConflictAsync(Guid company, Guid id, DateOnly date, OvertimeWindow window, TimeZoneInfo zone, CancellationToken ct) =>
             Task.FromResult(OnLeave);
         public Task<OvertimeEvidenceChoice[]> EvidenceAsync(OvertimeActor actor, Guid id, CancellationToken ct) => Task.FromResult<OvertimeEvidenceChoice[]>([]);
+    }
+
+    private sealed class ApprovalGateway : IApprovalConsumerService
+    {
+        public ApprovalRequestReceipt Receipt { get; } = new(Guid.NewGuid(), Guid.NewGuid(), 1, ApprovalRequestStatus.Pending);
+        public int Submissions { get; private set; }
+
+        public Task<ApprovalSubmissionResult> SubmitAsync(ApprovalSubmission submission, CancellationToken ct)
+        {
+            Submissions++;
+            return Task.FromResult(new ApprovalSubmissionResult(Receipt, false));
+        }
+
+        public Task<ApprovalConsumerStatus?> GetStatusAsync(ApprovalSourceCycle cycle, CancellationToken ct) =>
+            Task.FromResult<ApprovalConsumerStatus?>(Submissions == 0 ? null : new(Receipt, DateTime.UtcNow, null, ApprovalDeliveryStatus.NotReady, null));
+
+        public Task<ApprovalConsumerStatus> CancelAsync(ApprovalSourceCycle cycle, CancellationToken ct) => throw new NotSupportedException();
+    }
+
+    private sealed class RecoveryScope : IOvertimeRecoveryCompany, IDisposable
+    {
+        public IDisposable Enter(Guid company) => this;
+        public void Dispose() { }
     }
 }

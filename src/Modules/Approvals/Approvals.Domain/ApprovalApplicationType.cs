@@ -4,6 +4,7 @@ public sealed class ApprovalApplicationType
 {
     public const string PerformanceEvaluation = "PERFORMANCE_EVALUATION";
     public const string BenefitRequest = "BENEFIT_REQUEST";
+    public const string Overtime = "OVERTIME";
     private ApprovalApplicationType() { }
 
     public Guid Id { get; private init; }
@@ -17,7 +18,7 @@ public sealed class ApprovalApplicationType
 
     public static IReadOnlyList<ApprovalApplicationType> Registered { get; } = Array.AsReadOnly(new[]
     {
-        Register("a6300077-3285-49aa-a524-1d7c34273201", "OVERTIME", "Overtime", "Overtime"),
+        Register("a6300077-3285-49aa-a524-1d7c34273201", Overtime, "Overtime", "Overtime"),
         Register("a6300077-3285-49aa-a524-1d7c34273202", "LEAVE", "Leave", "Leave"),
         Register("a6300077-3285-49aa-a524-1d7c34273203", "OFFICIAL_BUSINESS", "Official Business", "OfficialBusiness"),
         Register("a6300077-3285-49aa-a524-1d7c34273204", "CHANGE_SCHEDULE", "Change Schedule", "Scheduling"),

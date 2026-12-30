@@ -25,13 +25,16 @@ public sealed class ApprovalRequest : ICompanyApprovalRecord
     // Submission supplies the selected workflow and current company employment facts.
     public static ApprovalRequest SnapshotSubmission(ApprovalApplicationType applicationType,
         IEnumerable<ApprovalWorkflow> workflows, Guid sourceRecordId, Guid submissionKey, ApprovalEmployment applicant,
-        IReadOnlyDictionary<Guid, ApprovalEmployment> employments, DateTime submittedAtUtc, TimeZoneInfo companyTimeZone)
+        IReadOnlyDictionary<Guid, ApprovalEmployment> employments, DateTime submittedAtUtc, TimeZoneInfo companyTimeZone,
+        bool requireIndependentApproval = false)
     {
         var workflow = ApprovalWorkflowSelection.Resolve(workflows, applicationType, applicant, submittedAtUtc, companyTimeZone);
         ApprovalRules.Id(applicant.PersonId, nameof(applicant.PersonId));
         workflow.EnsureComplete();
         if (applicationType.Code == ApprovalApplicationType.PerformanceEvaluation && workflow.Levels.Any(x => x.AllowSelfApproval))
             throw new InvalidOperationException("Performance evaluation workflows must disable self-approval at every level.");
+        if (requireIndependentApproval && workflow.Levels.Any(x => x.AllowSelfApproval))
+            throw new InvalidOperationException("The source requires every workflow level to disable self-approval.");
         var request = new ApprovalRequest
         {
             CompanyId = workflow.CompanyId, ApplicationTypeId = workflow.ApplicationTypeId,

@@ -108,7 +108,7 @@ public sealed class ApprovalWorkflowApiTests : WebApplicationFactory<Program>
         Assert.Equal(Today, options.BusinessDate);
         Assert.Contains(options.Employees, x => x.Id == ApplicantId);
         Assert.Equal(new[] { "BENEFIT_REQUEST", "CHANGE_SCHEDULE", "EMPLOYEE_MOVEMENT", "EMPLOYMENT_CONTRACT", "EMPLOYMENT_SEPARATION", "FINAL_CANDIDATE_SELECTION",
-                "LEAVE", "MANPOWER_REQUEST", "NOTICE_OF_DECISION", "NOTICE_TO_EXPLAIN", "PERFORMANCE_EVALUATION", "RECRUITMENT_JOB_OFFER" },
+                "LEAVE", "MANPOWER_REQUEST", "NOTICE_OF_DECISION", "NOTICE_TO_EXPLAIN", "OVERTIME", "PERFORMANCE_EVALUATION", "RECRUITMENT_JOB_OFFER" },
             options.ApplicationTypes.Where(x => x.IsConsumerAvailable).Select(x => x.Code).Order().ToArray());
 
         var all = await CreateAsync(client, Input("ALL", ApprovalCoverageMode.AllEmployees, [], Today));

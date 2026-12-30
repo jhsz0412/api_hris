@@ -22,7 +22,8 @@ Use integer minutes and offset-aware interval timestamps. Preserve the local tar
 | --- | --- |
 | 0 · Architecture and baseline | API inspection `e039a9bca8e352675b1f53209fd4121c3d0eb891`. Frontend test stabilization `cc9f5e61504ea78445733ffd4b25141552be453f`. Backend baseline passed all 274 tests. Frontend baseline passed all 185 tests after preloading the affected route modules in tests. |
 | 1 · Policies | API `d1c81236950338eeb43afb1a4f3829d8d9873dcc`, frontend `3fbe3e0479cb89e2cbecc2baaf804909ae5cb023`. Release build and 24 targeted backend tests passed. Frontend build, lint, and three targeted tests passed. EF reports no pending changes after `AddOvertimePolicies`. Two isolated DatabaseSetup runs kept one starter template. |
-| 2 · Filing | Frontend `d5c4043c0ea50868615994ccfc4bc62163fab779`. Release build, 24 targeted backend tests, and the focused Overtime SQL rerun passed. Frontend build, lint, and four targeted tests passed. EF reports no pending changes after `AddOvertimeRequests`. |
+| 2 · Filing | API `a36dfa1d37649af5cba39d62630def62c72230ea`, frontend `d5c4043c0ea50868615994ccfc4bc62163fab779`. Release build, 24 targeted backend tests, and the focused Overtime SQL rerun passed. Frontend build, lint, and four targeted tests passed. EF reports no pending changes after `AddOvertimeRequests`. |
+| 3 · Approvals | Frontend `a47d4a779e863691ba69f33e540aea8f0977b86b`. Thirty targeted backend tests and seven targeted frontend tests passed. Frontend build and lint passed. EF reports no pending changes after `AddOvertimeApprovals`. |
 
 ## Policy revisions
 
@@ -34,7 +35,13 @@ Policy publication requires company-level `overtime.policies.manage`. Reading an
 
 Overtime Requests supports scoped filing, schedule previews, editable drafts, submission, and withdrawal. The backend uses the target work-date policy, effective employment assignment and status, published shift revisions, and the Scheduling holiday calendar. Leave supplies pending and approved covered intervals. For legacy Leave records without intervals, use covered dates conservatively. Employee Files owns attachments and authorizes document version selection.
 
-The application accepts up to 24 hours across at most two local calendar dates. An after-midnight interval can use the previous work date when an overnight shift ends on the start date. Net requested minutes are rounded once and apportioned by elapsed time across calendar segments so segment totals match the request. Weekly limits use Monday through Sunday. Missing schedules, filing windows, work classifications, and allowed policy limits can be overridden only with the scoped exception permission and a recorded reason. Employment ownership, regular shift conflicts, active overtime overlaps, leave conflicts, and evidence authorization remain mandatory validations. Phase 2 persists submissions for Phase 3 approval processing.
+The application accepts up to 24 hours across at most two local calendar dates. An after-midnight interval can use the previous work date when an overnight shift ends on the start date. Net requested minutes are rounded once and apportioned by elapsed time across calendar segments so segment totals match the request. Weekly limits use Monday through Sunday. Missing schedules, filing windows, work classifications, and allowed policy limits can be overridden only with the scoped exception permission and a recorded reason. Employment ownership, regular shift conflicts, active overtime overlaps, leave conflicts, and evidence authorization remain mandatory validations.
+
+## Approvals
+
+Publish an `OVERTIME` workflow in Centralized Approvals for policies that require approval. Disable self-approval at every workflow level. The Overtime submission is persisted before routing, and background recovery retries using a stable approval cycle key. The Centralized Approvals inbox handles decisions. The Overtime workspace tracks the result and supports an independently authorized reviewer returning or cancelling a request with a reason and proposing a smaller approval interval under an eligible policy.
+
+The source completes a return, cancellation, or withdrawal after the pending centralized cycle closes. Retried outcomes are applied once. Published policies that allow authorization without centralized approval are evaluated by the same processor. Approved intervals and minutes are stored independently of requested values. Compensation still requires verified actual overtime.
 
 ## Baseline
 

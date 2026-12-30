@@ -99,7 +99,8 @@ internal sealed partial class SeparationDirectory(ICompanyContext context, IOrga
 }
 
 internal sealed class EmploymentApprovalRecoveryCompany(CurrentAccess current, IHttpContextAccessor http)
-    : IOffboardingRecoveryCompany, Performance.Application.IPerformanceRecoveryCompany, Benefits.Application.IBenefitRecoveryCompany
+    : IOffboardingRecoveryCompany, Performance.Application.IPerformanceRecoveryCompany, Benefits.Application.IBenefitRecoveryCompany,
+        Overtime.Application.IOvertimeRecoveryCompany
 {
     public IDisposable Enter(Guid company)
     {

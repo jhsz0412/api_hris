@@ -230,7 +230,7 @@ See [Leave management](docs/LEAVE_MANAGEMENT.md) for policies, calendars, manual
 
 See [Scheduling](docs/SCHEDULING.md) for company shifts, rotating patterns, assignments, publication, holiday ownership, Change Schedule approvals, Leave integration, and database setup.
 
-**Overtime Management** provides company-scoped, effective-dated policies and overtime filing with server-calculated minutes, published schedule context, leave conflict validation, and Employee Files references. DatabaseSetup applies the `overtime` schema and seeds one unpublished starter template per company. CTO starts disabled. See [Overtime Management](docs/OVERTIME_MANAGEMENT.md) for configuration and the phase ledger.
+**Overtime Management** provides company-scoped, effective-dated policies and overtime filing with server-calculated minutes, published schedule context, leave conflict validation, and Employee Files references. Configured requests route through Centralized Approvals and preserve requested and approved minutes separately. DatabaseSetup applies the `overtime` schema and seeds one unpublished starter template per company. CTO starts disabled. See [Overtime Management](docs/OVERTIME_MANAGEMENT.md) for configuration and the phase ledger.
 
 See [Biometric employee mapping and raw attendance](docs/BIOMETRIC_ATTENDANCE.md) for employee Biometrics IDs, immutable raw attendance storage, simulation seeding, access rules and future ZKBioTime integration points.
 

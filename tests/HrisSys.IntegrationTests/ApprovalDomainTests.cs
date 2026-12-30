@@ -112,6 +112,9 @@ public sealed class ApprovalDomainTests
         var request = Submit(Assigned(false, samePerson.EmployeeId, differentPerson.EmployeeId), applicant, samePerson, differentPerson);
         Assert.Equal(differentPerson.EmployeeId, Assert.Single(Assert.Single(request.Levels).Tasks).ApproverEmployeeId);
         Assert.Equal(2, Submit(Assigned(true, applicant.EmployeeId, samePerson.EmployeeId), applicant, applicant, samePerson).Levels[0].Tasks.Count);
+        Assert.Throws<InvalidOperationException>(() => ApprovalRequest.SnapshotSubmission(Type, [Assigned(true, differentPerson.EmployeeId)],
+            sourceId, Guid.NewGuid(), applicant, new Dictionary<Guid, ApprovalEmployment> { [differentPerson.EmployeeId] = differentPerson },
+            Now, CompanyZone, requireIndependentApproval: true));
 
         Assert.Throws<InvalidOperationException>(() => Submit(Assigned(true, differentPerson.EmployeeId), applicant));
         Assert.Throws<InvalidOperationException>(() => Submit(Assigned(true, differentPerson.EmployeeId), applicant,

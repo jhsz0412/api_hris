@@ -1,4 +1,5 @@
 using BuildingBlocks.Infrastructure;
+using Approvals.Application;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
@@ -39,6 +40,7 @@ public sealed class OvertimeDbContext(DbContextOptions<OvertimeDbContext> option
             entity.Property(x => x.Version).IsConcurrencyToken();
             entity.Property(x => x.Reason).HasMaxLength(2000);
             entity.Property(x => x.ExceptionReason).HasMaxLength(1000);
+            entity.Property(x => x.ReviewReason).HasMaxLength(1000);
         });
         model.Entity<OvertimeRequestEvent>(entity =>
         {
@@ -138,6 +140,12 @@ public static class OvertimeRegistration
         services.AddScoped<OvertimePolicyService>();
         services.AddScoped<OvertimeFilingValidator>();
         services.AddScoped<OvertimeRequestService>();
+        services.AddScoped<OvertimeApprovalAttempt>();
+        services.AddScoped<OvertimeApprovalProcessor>();
+        services.AddScoped<IApprovalSubmissionSource, OvertimeApprovalSource>();
+        services.AddScoped<IApprovalOutcomeHandler, OvertimeApprovalOutcomeHandler>();
+        services.AddSingleton<IApprovalConsumerRegistration, OvertimeApprovalRegistration>();
+        services.AddHostedService<OvertimeApprovalRecovery>();
         return services;
     }
 }

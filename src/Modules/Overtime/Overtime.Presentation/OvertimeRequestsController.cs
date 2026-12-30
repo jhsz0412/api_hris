@@ -11,6 +11,7 @@ public sealed class OvertimeRequestsController(OvertimeRequestService service) :
 {
     private const string Read = "permission:" + OvertimePermissions.RequestsRead;
     private const string Manage = "permission:" + OvertimePermissions.RequestsManage;
+    private const string Review = "permission:" + OvertimePermissions.RequestsReview;
 
     [HttpGet, Authorize(Policy = Read)]
     public Task<OvertimeRequestRow[]> List(DateOnly? from, DateOnly? to, OvertimeRequestState? state, int offset, CancellationToken ct) =>
@@ -36,4 +37,16 @@ public sealed class OvertimeRequestsController(OvertimeRequestService service) :
 
     [HttpPost("{id:guid}/withdraw"), Authorize(Policy = Manage)]
     public Task<OvertimeRequestView> Withdraw(Guid id, OvertimeAction input, CancellationToken ct) => service.WithdrawAsync(id, input, ct);
+
+    [HttpPost("{id:guid}/return"), Authorize(Policy = Review)]
+    public Task<OvertimeRequestView> Return(Guid id, OvertimeReviewAction input, CancellationToken ct) =>
+        service.ReviewAsync(id, input, OvertimeRequestState.Returned, ct);
+
+    [HttpPost("{id:guid}/cancel"), Authorize(Policy = Review)]
+    public Task<OvertimeRequestView> Cancel(Guid id, OvertimeReviewAction input, CancellationToken ct) =>
+        service.ReviewAsync(id, input, OvertimeRequestState.Cancelled, ct);
+
+    [HttpPost("{id:guid}/partial"), Authorize(Policy = Review)]
+    public Task<OvertimeRequestView> Partial(Guid id, OvertimePartialApproval input, CancellationToken ct) =>
+        service.ProposePartialAsync(id, input, ct);
 }

@@ -50,7 +50,7 @@ public sealed class ApprovalSubmissionService(IApprovalExecutionRepository reque
             try
             {
                 request = ApprovalRequest.SnapshotSubmission(type, candidates, source.SourceRecordId, submission.SubmissionKey,
-                    applicant, facts, now, zone);
+                    applicant, facts, now, zone, source.RequireIndependentApproval);
             }
             catch (InvalidOperationException error)
             {

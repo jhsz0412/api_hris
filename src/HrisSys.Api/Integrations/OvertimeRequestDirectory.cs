@@ -35,7 +35,7 @@ internal sealed class OvertimeRequestDirectory(IOrganizationRepository organizat
             (employment.SeparationDate is null || date <= employment.SeparationDate) && status?.AllowsAccess == true;
         return new(employee, employment.EmployeeNumber, $"{employment.FirstName} {employment.LastName}",
             assignment?.DepartmentId ?? employment.DepartmentId, assignment?.PositionId ?? employment.PositionId,
-            assignment?.EmploymentTypeId ?? employment.EmploymentTypeId, statusId, eligible);
+            assignment?.EmploymentTypeId ?? employment.EmploymentTypeId, statusId, eligible, employment.PersonId);
     }
 
     public Task<string> TimeZoneAsync(Guid company, CancellationToken ct) => companyDirectory.TimeZoneAsync(company, ct);
