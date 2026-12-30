@@ -230,6 +230,8 @@ See [Leave management](docs/LEAVE_MANAGEMENT.md) for policies, calendars, manual
 
 See [Scheduling](docs/SCHEDULING.md) for company shifts, rotating patterns, assignments, publication, holiday ownership, Change Schedule approvals, Leave integration, and database setup.
 
+See [Overtime Management](docs/OVERTIME_MANAGEMENT.md) for the module's phase ledger and integration contracts.
+
 See [Biometric employee mapping and raw attendance](docs/BIOMETRIC_ATTENDANCE.md) for employee Biometrics IDs, immutable raw attendance storage, simulation seeding, access rules and future ZKBioTime integration points.
 
 See [Personnel management](docs/PERSONNEL_MANAGEMENT.md) for Phase 1 company-scoped contract types and employee movement types and Phase 2 employment contract drafts, primary-period validation, private attachments, immutable revisions and cancellation, including endpoints, permissions, validation, seeding and setup.
