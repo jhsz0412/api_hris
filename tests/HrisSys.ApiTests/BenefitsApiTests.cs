@@ -108,7 +108,7 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
         Assert.Single(seededPlans);
         var options = (await admin.GetFromJsonAsync<BenefitPlanOptions>("/api/benefits/plans/options"))!;
         Assert.Equal(BenefitsSeeder.DefaultCategoryCount, options.Categories.Length);
-        Assert.Equal(6, options.Types.Length);
+        Assert.Equal(BenefitsSeeder.DefaultTypeCount, options.Types.Length);
         Assert.Single(options.Providers);
         Assert.Equal(11, (await admin.GetFromJsonAsync<BenefitCategoryView[]>("/api/benefits/categories"))!.Length);
         Assert.Single((await admin.GetFromJsonAsync<BenefitProviderView[]>("/api/benefits/providers"))!);
@@ -447,8 +447,8 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
             $"/api/benefits/plans/{plan.Id}/preview?asOf=2026-06-01"))!;
         var allowedAdmin = allowedPreview.Items.Single(x => x.Employment.EmployeeId == OrganizationSeeder.DefaultEmployeeId);
         Assert.True(allowedAdmin.Result.Eligible);
-        Assert.Equal(new DateOnly(2026, 6, 1), allowedAdmin.Result.EligibleDate);
-        Assert.Equal(new DateOnly(2026, 7, 1), allowedAdmin.Result.EarliestCoverageDate);
+        Assert.Equal(new DateOnly(2026, 1, 1), allowedAdmin.Result.EligibleDate);
+        Assert.Equal(new DateOnly(2026, 1, 31), allowedAdmin.Result.EarliestCoverageDate);
         var staleException = await admin.PutAsJsonAsync($"/api/benefits/plans/{plan.Id}/exceptions/{exception.Id}", new
         {
             employeeId = OrganizationSeeder.DefaultEmployeeId, exceptionType = (int)BenefitExceptionType.Allow,
@@ -499,7 +499,7 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
         Assert.Equal(HttpStatusCode.OK, createResponse.StatusCode);
         var membershipView = (await createResponse.Content.ReadFromJsonAsync<BenefitStatutoryMembershipView>())!;
         Assert.Equal(BenefitStatutoryProgram.Sss, membershipView.Program);
-        Assert.NotNull(membershipView.GovernmentIdentificationId);
+        Assert.Null(membershipView.GovernmentIdentificationId);
         Assert.Null(membershipView.GovernmentIdNumber);
         Assert.Contains("7890", membershipView.GovernmentIdMasked);
         Assert.DoesNotContain("1234567890", membershipView.GovernmentIdMasked);
@@ -511,7 +511,6 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
         {
             verificationStatus = (int)BenefitVerificationStatus.Verified,
             registrationReference = "SSS-REG-001", registrationDate = "2025-02-01",
-            employerCoverageContext = "Company coverage", documentReference = "EMP-DOC-1", notes = "Verified",
             rowVersion = membershipView.RowVersion
         });
         Assert.Equal(HttpStatusCode.OK, updatedResponse.StatusCode);
@@ -549,7 +548,20 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
         var sensitiveList = (await sensitiveReader.GetFromJsonAsync<BenefitStatutoryMembershipView[]>(
             "/api/benefits/memberships"))!;
         var sensitiveAdmin = sensitiveList.Single(x => x.EmployeeId == OrganizationSeeder.DefaultEmployeeId);
-        Assert.Equal("1234567890", sensitiveAdmin.GovernmentIdNumber);
+        Assert.Null(sensitiveAdmin.GovernmentIdNumber);
+        var revealUrl = $"/api/benefits/memberships/{membershipView.Id}/reveal";
+        Assert.Equal(HttpStatusCode.Forbidden, (await membershipManager.PostAsJsonAsync(revealUrl, new { })).StatusCode);
+        var revealed = await sensitiveReader.PostAsJsonAsync(revealUrl, new { });
+        revealed.EnsureSuccessStatusCode();
+        Assert.Equal("1234567890", (await revealed.Content.ReadFromJsonAsync<BenefitMembershipReveal>())!.Number);
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await sensitiveReader.PostAsJsonAsync($"/api/benefits/memberships/{foreignMembershipId}/reveal", new { })).StatusCode);
+        await using (var auditScope = Services.CreateAsyncScope())
+        {
+            var log = auditScope.ServiceProvider.GetRequiredService<BenefitsDbContext>().AuditLogs;
+            Assert.True(await log.AnyAsync(entry => entry.Action == "GovernmentIdentificationRevealed" &&
+                entry.CompanyId == Company.DefaultId && entry.RecordKey == membershipView.Id.ToString() && entry.Fields == null));
+        }
         Assert.Equal(HttpStatusCode.OK, (await membershipManager.GetAsync(
             $"/api/benefits/memberships?employeeId={OrganizationSeeder.DefaultEmployeeId}")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await membershipManager.GetAsync(

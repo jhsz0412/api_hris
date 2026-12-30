@@ -234,6 +234,9 @@ public sealed class BenefitEnrollmentDependent
     public DateOnly? DateOfBirth { get; private set; }
     public string? SexCode { get; private set; }
     public decimal AdditionalPremiumAmount { get; private set; }
+    public DateOnly? CoverageStartDate { get; private set; }
+    public DateOnly? CoverageEndDate { get; private set; }
+    public decimal? CoverageLimit { get; private set; }
     public BenefitVerificationStatus VerificationStatus { get; private set; }
     public string? DocumentReference { get; private set; }
     public string? Notes { get; private set; }
@@ -244,6 +247,27 @@ public sealed class BenefitEnrollmentDependent
     public DateTime? UpdatedAtUtc { get; private set; }
     public Guid? UpdatedByUserId { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
+
+    public void SetCoverage(BenefitEnrollment parent, DateOnly? from, DateOnly? to, decimal? limit)
+    {
+        if (parent.Id != EnrollmentId || parent.CompanyId != CompanyId)
+            throw new ArgumentException("The coverage must belong to the enrollment.");
+        var plan = parent.Definition();
+        if (plan.AllowedDependentRelationships is { Length: > 0 } relationships &&
+            !relationships.Any(value => string.Equals(value.Trim(), Relationship, StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("This relationship is ineligible for dependent coverage.");
+        var start = from ?? parent.CoverageStartDate;
+        var end = to ?? parent.CoverageEndDate;
+        if (start < parent.CoverageStartDate || start > parent.CoverageEndDate || end < start ||
+            parent.CoverageEndDate is DateOnly parentEnd && end > parentEnd)
+            throw new ArgumentException("Dependent dates must fall within the enrollment coverage.");
+        if (limit is decimal value && (!BenefitValidation.MoneyPositive(value) ||
+            plan.CoverageAmount > 0 && value > plan.CoverageAmount))
+            throw new ArgumentException("The dependent coverage limit must be positive and within the plan limit.");
+        CoverageStartDate = start;
+        CoverageEndDate = to;
+        CoverageLimit = limit;
+    }
 
     public void UpdateVerification(decimal additionalPremiumAmount, string? documentReference,
         BenefitVerificationStatus verificationStatus, string? notes, Guid actorUserId, DateTimeOffset now)

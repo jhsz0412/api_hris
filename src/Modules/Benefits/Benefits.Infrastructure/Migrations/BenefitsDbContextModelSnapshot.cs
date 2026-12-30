@@ -246,6 +246,16 @@ namespace Benefits.Infrastructure.Migrations
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateOnly?>("CoverageEndDate")
+                        .HasColumnType("date");
+
+                    b.Property<decimal?>("CoverageLimit")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<DateOnly?>("CoverageStartDate")
+                        .HasColumnType("date");
+
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
@@ -529,11 +539,11 @@ namespace Benefits.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
 
-                    b.Property<int>("Kind")
-                        .HasColumnType("int");
-
                     b.Property<Guid>("CreatedByUserId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
 
                     b.Property<int>("SchemaVersion")
                         .HasColumnType("int");
@@ -1078,7 +1088,7 @@ namespace Benefits.Infrastructure.Migrations
 
                     b.ToTable("Types", "benefits", t =>
                         {
-                            t.HasCheckConstraint("CK_Benefits_Type_AdministrationMethod", "[AdministrationMethod] BETWEEN 1 AND 5");
+                            t.HasCheckConstraint("CK_Benefits_Type_AdministrationMethod", "[AdministrationMethod] BETWEEN 1 AND 7");
                         });
                 });
 

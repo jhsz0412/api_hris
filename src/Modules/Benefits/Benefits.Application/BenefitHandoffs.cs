@@ -129,7 +129,8 @@ public sealed class BenefitHandoffService(IBenefitsAccess access, IBenefitHandof
             throw new InvalidOperationException("Statutory memberships are outside the payroll handoff.");
         var premium = PremiumTerms(coverage, kind);
         if (kind == BenefitHandoffKind.EmployeeDeduction && premium.EmployeePremium <= 0 &&
-                premium.EmployeeContribution?.Type != BenefitContributionType.PercentageOfBasicSalary ||
+                premium.EmployeeContribution?.Type is not (BenefitContributionType.PercentageOfBasicSalary
+                    or BenefitContributionType.PercentageOfPremium) ||
             kind == BenefitHandoffKind.PremiumArrangement && premium.EmployeePremium <= 0 && premium.EmployerPremium <= 0 &&
                 premium.EmployeeContribution?.Type == BenefitContributionType.None &&
                 premium.EmployerContribution?.Type == BenefitContributionType.None)

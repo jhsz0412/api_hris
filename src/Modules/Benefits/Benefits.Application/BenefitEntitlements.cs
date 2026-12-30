@@ -502,7 +502,8 @@ public sealed class BenefitEntitlementService(IBenefitEntitlementStore store, IB
             if (expiry > cutoff) continue;
             var availableBeforeExpiry = entries.Where(x => x.EffectiveDate < expiry)
                 .Sum(BenefitLedgerMath.AvailableEffect);
-            var amount = Math.Min(carryover.Amount, Math.Max(0m, availableBeforeExpiry));
+            var totalAvailable = entries.Sum(BenefitLedgerMath.AvailableEffect);
+            var amount = Math.Min(carryover.Amount, Math.Max(0m, Math.Min(availableBeforeExpiry, totalAvailable)));
             if (amount <= 0) continue;
             var expiration = new BenefitLedgerEntry(entitlement, period, BenefitLedgerEntryType.Expiration, amount,
                 $"expire:{carryover.Id:N}", null, "Carryover expired.", carryover.Id, expiry, null, actorUserId,

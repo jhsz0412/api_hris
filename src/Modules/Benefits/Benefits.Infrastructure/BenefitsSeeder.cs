@@ -6,20 +6,21 @@ namespace Benefits.Infrastructure;
 public sealed class BenefitsSeeder(BenefitsDbContext db)
 {
     public const int DefaultCategoryCount = 11;
+    public const int DefaultTypeCount = 8;
 
     private static readonly (string Code, string Name, int SortOrder, string Description)[] DefaultCategories =
     [
-        ("HEALTH-MEDICAL", "Health & Medical", 10, "HMO, medical insurance, and health coverage."),
-        ("LIFE-INSURANCE", "Life Insurance", 20, "Group or individual life insurance coverage."),
-        ("RETIREMENT", "Retirement", 30, "Retirement savings and pension benefits."),
-        ("STATUTORY", "Statutory Benefits", 40, "SSS, PhilHealth, Pag-IBIG, and ECC membership context."),
-        ("DISABILITY", "Disability Benefits", 50, "Short- or long-term disability support."),
-        ("ACCIDENT", "Personal Accident", 60, "Accident insurance and emergency assistance."),
-        ("FINANCIAL-ASSISTANCE", "Financial Assistance", 70, "Hardship, calamity, and other financial aid."),
-        ("EDUCATION", "Education Assistance", 80, "Tuition and professional development support."),
-        ("WELLNESS", "Wellness & Recreation", 90, "Preventive care, wellness, and recreation programs."),
-        ("FAMILY-DEPENDENT", "Family & Dependent Care", 100, "Benefits that extend coverage to dependents."),
-        ("ALLOWANCES", "Allowances & Other Benefits", 110, "Meal, transportation, and other allowances.")
+        ("STATUTORY", "Statutory Benefits", 10, "SSS, PhilHealth, Pag-IBIG, and ECC membership context."),
+        ("HEALTH-MEDICAL", "Healthcare and HMO", 20, "HMO, medical insurance, and health coverage."),
+        ("LIFE-INSURANCE", "Insurance", 30, "Group or individual insurance coverage."),
+        ("ALLOWANCES", "Allowances", 40, "Meal, transportation, and other allowances."),
+        ("MEDICAL-ASSISTANCE", "Medical Assistance", 50, "Company-funded support for eligible medical expenses."),
+        ("FINANCIAL-ASSISTANCE", "Financial Assistance", 60, "Hardship, calamity, and other financial aid."),
+        ("WELLNESS", "Wellness", 70, "Preventive care, wellness, and recreation programs."),
+        ("FAMILY-DEPENDENT", "Family Benefits", 80, "Benefits that extend coverage to dependents."),
+        ("RETIREMENT", "Retirement Benefits", 90, "Retirement savings and pension benefits."),
+        ("RECOGNITION", "Employee Recognition", 100, "Awards and recognition programs."),
+        ("OTHER", "Other Benefits", 110, "Other benefits configured by the company.")
     ];
 
     private static readonly (string Code, string Name, BenefitAdministrationMethod Method, string Description)[] DefaultTypes =
@@ -35,7 +36,11 @@ public sealed class BenefitsSeeder(BenefitsDbContext db)
         ("REIMBURSEMENT", "Reimbursement Benefit", BenefitAdministrationMethod.Reimbursement,
             "Employee expense reimbursement benefit."),
         ("ALLOWANCE", "Benefit Allowance", BenefitAdministrationMethod.CashAllowance,
-            "Periodic cash allowance benefit.")
+            "Periodic cash allowance benefit."),
+        ("NON-MONETARY", "Non-monetary Benefit", BenefitAdministrationMethod.NonMonetary,
+            "Benefits provided as goods, services, or recognition."),
+        ("MEMBERSHIP", "Membership Tracking", BenefitAdministrationMethod.MembershipTracking,
+            "Track membership in a benefit program.")
     ];
 
     public async Task SeedAsync(IEnumerable<Guid> companyIds, CancellationToken ct = default)

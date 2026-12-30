@@ -12,6 +12,7 @@ public sealed record BenefitStatutoryMembershipView(Guid Id, Guid EmployeeId, st
     BenefitVerificationStatus VerificationStatus, string? RegistrationReference, DateOnly? RegistrationDate,
     string? EmployerCoverageContext, string? DocumentReference, string? Notes, DateTime? VerifiedAtUtc,
     Guid? VerifiedByUserId, byte[] RowVersion);
+public sealed record BenefitMembershipReveal(string Number);
 
 public sealed class BenefitStatutoryMembershipService(IBenefitEligibilityStore store, IBenefitsAccess access,
     IBenefitsDirectory directory, TimeProvider clock)
@@ -36,6 +37,17 @@ public sealed class BenefitStatutoryMembershipService(IBenefitEligibilityStore s
         }).ToArray();
     }
 
+    public async Task<BenefitMembershipReveal> RevealAsync(Guid id, CancellationToken ct)
+    {
+        var actor = access.Require(BenefitsPermissions.MembershipsRead, false);
+        if (!actor.Sensitive) throw new UnauthorizedAccessException();
+        var membership = await store.MembershipAsync(actor.CompanyId, id, ct) ?? throw new KeyNotFoundException();
+        var governmentId = await ResolveGovernmentIdAsync(actor.CompanyId, membership.EmployeeId, membership.Program,
+            membership.GovernmentIdentificationId, ct) ?? throw new KeyNotFoundException();
+        await store.RecordMembershipRevealAsync(actor.CompanyId, membership.Id, actor.UserId, ct);
+        return new(governmentId.Number);
+    }
+
     public async Task<BenefitStatutoryMembershipView> CreateAsync(BenefitStatutoryMembershipInput input, CancellationToken ct)
     {
         var actor = access.Require(BenefitsPermissions.MembershipsManage, true);
@@ -58,8 +70,13 @@ public sealed class BenefitStatutoryMembershipService(IBenefitEligibilityStore s
         var membership = await store.MembershipAsync(actor.CompanyId, id, ct) ?? throw new KeyNotFoundException();
         if (input.RowVersion is null || !membership.RowVersion.SequenceEqual(input.RowVersion))
             throw new InvalidOperationException("Record changed. Reload and try again.");
+        if (!actor.Sensitive && (input.EmployerCoverageContext is not null || input.DocumentReference is not null ||
+            input.Notes is not null))
+            throw new UnauthorizedAccessException();
         membership.UpdateMetadata(input.VerificationStatus, input.RegistrationReference, input.RegistrationDate,
-            input.EmployerCoverageContext, input.DocumentReference, input.Notes, actor.UserId, clock.GetUtcNow());
+            actor.Sensitive ? input.EmployerCoverageContext : membership.EmployerCoverageContext,
+            actor.Sensitive ? input.DocumentReference : membership.DocumentReference,
+            actor.Sensitive ? input.Notes : membership.Notes, actor.UserId, clock.GetUtcNow());
         if (membership.GovernmentIdentificationId is null)
         {
             var governmentId = await ResolveGovernmentIdAsync(actor.CompanyId, membership.EmployeeId,
@@ -93,11 +110,12 @@ public sealed class BenefitStatutoryMembershipService(IBenefitEligibilityStore s
         var governmentId = ids.FirstOrDefault(x => x.Id == membership.GovernmentIdentificationId)
             ?? ResolveGovernmentId(ids, membership.Program);
         return new(membership.Id, membership.EmployeeId, employment.FullName, employment.EmployeeNumber,
-            membership.Program, governmentId?.Id, actor.Sensitive ? governmentId?.Number : null,
+            membership.Program, actor.Sensitive ? governmentId?.Id : null, null,
             governmentId is null ? null : Mask(governmentId.Number),
             governmentId?.ExpiryDate, membership.VerificationStatus, membership.RegistrationReference,
-            membership.RegistrationDate, membership.EmployerCoverageContext, membership.DocumentReference,
-            membership.Notes, membership.VerifiedAtUtc, membership.VerifiedByUserId, membership.RowVersion);
+            membership.RegistrationDate, actor.Sensitive ? membership.EmployerCoverageContext : null,
+            actor.Sensitive ? membership.DocumentReference : null, actor.Sensitive ? membership.Notes : null,
+            membership.VerifiedAtUtc, membership.VerifiedByUserId, membership.RowVersion);
     }
 
     private async Task<BenefitGovernmentId?> ResolveGovernmentIdAsync(Guid company, Guid employeeId,

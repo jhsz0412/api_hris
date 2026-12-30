@@ -5,10 +5,11 @@ namespace Benefits.Domain;
 public enum BenefitPlanStatus { Draft = 1, Published, Inactive }
 public enum BenefitAdministrationMethod
 {
-    EmployerAdministered = 1, ProviderAdministered, GovernmentStatutory, Reimbursement, CashAllowance
+    EmployerAdministered = 1, ProviderAdministered, GovernmentStatutory, Reimbursement, CashAllowance,
+    NonMonetary, MembershipTracking
 }
 public enum BenefitProviderKind { Hmo = 1, Insurance, Government, ThirdParty, Other }
-public enum BenefitContributionType { None = 0, FixedAmount = 1, PercentageOfBasicSalary = 2 }
+public enum BenefitContributionType { None = 0, FixedAmount = 1, PercentageOfBasicSalary = 2, PercentageOfPremium = 3 }
 public enum BenefitRenewalFrequency { None = 0, Monthly, Quarterly, Semiannual, Annual }
 
 /// <summary>
@@ -62,9 +63,11 @@ public sealed record BenefitPlanDefinition(
     string Currency = "PHP",
     BenefitRenewalFrequency RenewalFrequency = BenefitRenewalFrequency.None,
     bool AllowsContinuation = false,
-    bool AllowsPerformanceReference = false)
+    bool AllowsPerformanceReference = false,
+    bool AllowsConcurrentCoverage = false,
+    string[]? AllowedDependentRelationships = null)
 {
-    public void Validate(bool publishing)
+    public void Validate(bool publishing, bool requiresCoverageAmount = true)
     {
         if (!BenefitValidation.Required(Name, 150))
             throw new ArgumentException("Provide a benefit plan name of up to 150 characters.");
@@ -80,12 +83,16 @@ public sealed record BenefitPlanDefinition(
             throw new ArgumentException("Coverage amount must be zero or a positive amount with up to two decimal places.");
         if (CoveragePercentage.HasValue && !BenefitValidation.Percentage(CoveragePercentage.Value))
             throw new ArgumentException("Coverage percentage must be greater than zero and at most 100 with up to two decimal places.");
-        if (CoverageAmount == 0 && !CoveragePercentage.HasValue)
+        if (requiresCoverageAmount && CoverageAmount == 0 && !CoveragePercentage.HasValue)
             throw new ArgumentException("Provide a coverage amount or coverage percentage.");
         (EmployeeContribution ?? throw new ArgumentException("Employee contribution configuration is required.")).Validate("Employee");
         (EmployerContribution ?? throw new ArgumentException("Employer contribution configuration is required.")).Validate("Employer");
         if (!AllowsDependents && MaxDependents.HasValue)
             throw new ArgumentException("Remove the dependent limit when dependent coverage is not allowed.");
+        if (AllowedDependentRelationships is { Length: > 0 } relationships &&
+            (!AllowsDependents || relationships.Any(value => !BenefitValidation.Required(value, 100)) ||
+                relationships.Select(value => value.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).Count() != relationships.Length))
+            throw new ArgumentException("Provide unique dependent relationships only when dependent coverage is allowed.");
         if (MaxDependents is < 1 or > 20)
             throw new ArgumentException("Dependent limit must be between 1 and 20 when provided.");
         if (PolicyReference?.Length > 150)
@@ -182,6 +189,8 @@ public sealed class BenefitType
     public string Code { get; private set; } = "";
     public string Name { get; private set; } = "";
     public BenefitAdministrationMethod AdministrationMethod { get; private set; }
+    public bool RequiresCoverageAmount => AdministrationMethod is not (BenefitAdministrationMethod.GovernmentStatutory
+        or BenefitAdministrationMethod.NonMonetary or BenefitAdministrationMethod.MembershipTracking);
     public string? Description { get; private set; }
     public bool IsActive { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
@@ -264,7 +273,7 @@ public sealed class BenefitPlan
     public void SaveDraft(BenefitPlanDefinition definition)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        definition.Validate(false);
+        definition.Validate(false, requiresCoverageAmount: false);
         DefinitionJson = JsonSerializer.Serialize(definition);
         Status = BenefitPlanStatus.Draft;
     }
@@ -273,7 +282,7 @@ public sealed class BenefitPlan
     {
         if (Status != BenefitPlanStatus.Draft) throw new InvalidOperationException("Only a draft benefit plan can be published.");
         var definition = Definition();
-        definition.Validate(true);
+        definition.Validate(true, type.RequiresCoverageAmount);
         if (category.CompanyId != CompanyId || type.CompanyId != CompanyId ||
             category.Id != definition.CategoryId || type.Id != definition.BenefitTypeId)
             throw new ArgumentException("Select a benefit category and benefit type from this company.");

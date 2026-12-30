@@ -222,6 +222,12 @@ public sealed class BenefitRequestService(IBenefitRequestStore requests, IBenefi
         var revision = revisions.SingleOrDefault(x => x.Id == row.PlanRevisionId) ?? throw new KeyNotFoundException();
         var definition = revision.Definition();
         var rules = definition.RequestRules ?? new BenefitRequestRules();
+        if (row.EnrollmentId is null)
+        {
+            var plan = await catalog.PlanAsync(company, row.PlanId, ct) ?? throw new KeyNotFoundException();
+            if (plan.Status != BenefitPlanStatus.Published || plan.PublishedRevision != revision.Number)
+                throw new InvalidOperationException("Update the draft to use the current published plan revision.");
+        }
         if (row.OccurrenceDate < definition.EffectiveFrom ||
             definition.EffectiveTo is DateOnly end && row.OccurrenceDate > end)
             throw new ArgumentException("Benefit occurrence must be within the plan revision's effective dates.");
@@ -233,8 +239,12 @@ public sealed class BenefitRequestService(IBenefitRequestStore requests, IBenefi
             or BenefitEnrollmentStatus.Terminated) && coverage.CoverageStartDate <= row.OccurrenceDate &&
             (coverage.CoverageEndDate >= row.OccurrenceDate ||
                 coverage.Status == BenefitEnrollmentStatus.Active && coverage.CoverageEndDate is null);
-        if (!covered && !BenefitEligibilityService.Evaluate(definition, employment, row.OccurrenceDate, exceptions).Eligible)
-            throw new InvalidOperationException("The employment is ineligible for this request.");
+        if (!covered)
+        {
+            var result = BenefitEligibilityService.Evaluate(definition, employment, row.OccurrenceDate, exceptions);
+            if (!result.Eligible || result.EarliestCoverageDate > row.OccurrenceDate)
+                throw new InvalidOperationException("The employment is ineligible for this request on the occurrence date.");
+        }
         if (row.Kind == BenefitRequestKind.Enrollment && (coverage is not null || row.DependentId.HasValue))
             throw new ArgumentException("An enrollment request must select a plan without existing coverage.");
         if (row.Kind == BenefitRequestKind.DependentCoverage)

@@ -11,16 +11,18 @@ public sealed class BenefitEnrollmentTests
     private static readonly Guid Revision = Guid.NewGuid();
 
     private static string DefinitionJson(DateOnly? effectiveTo = null, bool allowsDependents = true,
-        int? maxDependents = 2) => JsonSerializer.Serialize(new BenefitPlanDefinition(
+        int? maxDependents = 2, string[]? allowedRelationships = null) => JsonSerializer.Serialize(new BenefitPlanDefinition(
         "Health Plan", null, Guid.NewGuid(), Guid.NewGuid(), null, new DateOnly(2026, 1, 1), effectiveTo,
         100_000m, null, new(BenefitContributionType.None, 0), new(BenefitContributionType.None, 0),
-        allowsDependents, maxDependents, false, null, null));
+        allowsDependents, maxDependents, false, null, null, AllowedDependentRelationships: allowedRelationships));
 
     private static BenefitEnrollment Enrollment(DateOnly? start = null, DateOnly? end = null,
         BenefitPremiumArrangement arrangement = BenefitPremiumArrangement.EmployerPaid,
         decimal employeePremium = 0m, decimal employerPremium = 1000m,
-        DateOnly? effectiveTo = null, bool allowsDependents = true, int? maxDependents = 2) =>
-        new(Company, Employee, Plan, Revision, 1, "HMO-1", DefinitionJson(effectiveTo, allowsDependents, maxDependents),
+        DateOnly? effectiveTo = null, bool allowsDependents = true, int? maxDependents = 2,
+        string[]? allowedRelationships = null) =>
+        new(Company, Employee, Plan, Revision, 1, "HMO-1",
+            DefinitionJson(effectiveTo, allowsDependents, maxDependents, allowedRelationships),
             "Health & Medical", "HMO", BenefitAdministrationMethod.ProviderAdministered, "Provider",
             start ?? new DateOnly(2026, 6, 1), end, "PROV-1", arrangement, employeePremium, employerPremium);
 
@@ -87,6 +89,24 @@ public sealed class BenefitEnrollmentTests
             Guid.NewGuid(), "", "Spouse", null, null, 0m, null));
         Assert.Throws<ArgumentException>(() => new BenefitEnrollmentDependent(Company, enrollment.Id,
             Guid.NewGuid(), "Jane Doe", "Spouse", null, null, -1m, null));
+
+        var bounded = Enrollment(end: new DateOnly(2026, 12, 31));
+        var boundedDependent = new BenefitEnrollmentDependent(Company, bounded.Id, Guid.NewGuid(), "Jane Doe",
+            "Spouse", new DateOnly(1990, 1, 1), "F", 0m, null);
+        boundedDependent.SetCoverage(bounded, new DateOnly(2026, 7, 1), new DateOnly(2026, 10, 31), 5000m);
+        Assert.Equal(new DateOnly(2026, 7, 1), boundedDependent.CoverageStartDate);
+        Assert.Equal(new DateOnly(2026, 10, 31), boundedDependent.CoverageEndDate);
+        Assert.Equal(5000m, boundedDependent.CoverageLimit);
+        Assert.Throws<ArgumentException>(() => boundedDependent.SetCoverage(bounded,
+            new DateOnly(2026, 5, 31), null, null));
+        Assert.Throws<ArgumentException>(() => boundedDependent.SetCoverage(bounded,
+            new DateOnly(2026, 7, 1), new DateOnly(2027, 1, 1), null));
+        Assert.Throws<ArgumentException>(() => boundedDependent.SetCoverage(bounded, null, null, 100_001m));
+        Assert.Throws<ArgumentException>(() => boundedDependent.SetCoverage(bounded, null, null, -1m));
+        var restricted = Enrollment(allowedRelationships: ["Child"]);
+        var ineligibleRelationship = new BenefitEnrollmentDependent(Company, restricted.Id, Guid.NewGuid(),
+            "Jane Doe", "Spouse", null, null, 0m, null);
+        Assert.Throws<ArgumentException>(() => ineligibleRelationship.SetCoverage(restricted, null, null, null));
 
         var actor = Guid.NewGuid();
         var now = new DateTimeOffset(2026, 6, 15, 0, 0, 0, TimeSpan.Zero);

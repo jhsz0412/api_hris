@@ -51,7 +51,7 @@ public sealed class BenefitsDbContext(DbContextOptions<BenefitsDbContext> option
 
         model.Entity<BenefitType>(entity =>
         {
-            entity.ToTable("Types", table => table.HasCheckConstraint("CK_Benefits_Type_AdministrationMethod", "[AdministrationMethod] BETWEEN 1 AND 5"));
+            entity.ToTable("Types", table => table.HasCheckConstraint("CK_Benefits_Type_AdministrationMethod", "[AdministrationMethod] BETWEEN 1 AND 7"));
             entity.Property(x => x.Code).HasMaxLength(40);
             entity.Property(x => x.Name).HasMaxLength(100);
             entity.Property(x => x.Description).HasMaxLength(500);
@@ -145,6 +145,7 @@ public sealed class BenefitsDbContext(DbContextOptions<BenefitsDbContext> option
 
         model.Entity<BenefitEnrollmentDependent>(entity =>
         {
+            entity.Property(x => x.CoverageLimit).HasPrecision(18, 2);
             entity.ToTable("EnrollmentDependents", table => table
                 .HasCheckConstraint("CK_Benefits_EnrollmentDependent_Verification", "[VerificationStatus] BETWEEN 1 AND 4"));
             entity.Property(x => x.FullName).HasMaxLength(200);
@@ -362,6 +363,16 @@ internal sealed class BenefitCatalogRepository(BenefitsDbContext db) : IBenefitC
             x.Program == program && (!exceptId.HasValue || x.Id != exceptId.Value), ct);
 
     public void Add(BenefitStatutoryMembership value) => db.StatutoryMemberships.Add(value);
+
+    public Task RecordMembershipRevealAsync(Guid companyId, Guid membershipId, Guid actorUserId, CancellationToken ct)
+    {
+        db.AuditLogs.Add(new AuditEntry
+        {
+            CompanyId = companyId, ActorUserId = actorUserId, Entity = nameof(BenefitStatutoryMembership),
+            RecordKey = membershipId.ToString(), Action = "GovernmentIdentificationRevealed"
+        });
+        return db.SaveChangesAsync(ct);
+    }
 
     public Task<BenefitEnrollment[]> EnrollmentsAsync(Guid companyId, Guid? employeeId, Guid? planId,
         CancellationToken ct) =>

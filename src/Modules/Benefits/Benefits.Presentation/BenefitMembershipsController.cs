@@ -19,6 +19,10 @@ public sealed class BenefitMembershipsController(BenefitStatutoryMembershipServi
     [HttpGet("me"), Authorize(Policy = Own)]
     public Task<BenefitStatutoryMembershipView[]> ListOwn(CancellationToken ct) => service.ListOwnAsync(ct);
 
+    [HttpPost("{id:guid}/reveal"), Authorize(Policy = "permission:" + BenefitsPermissions.SensitiveRead)]
+    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
+    public Task<BenefitMembershipReveal> Reveal(Guid id, CancellationToken ct) => service.RevealAsync(id, ct);
+
     [HttpPost, Authorize(Policy = Manage)]
     public Task<BenefitStatutoryMembershipView> Create(BenefitStatutoryMembershipInput input, CancellationToken ct) =>
         service.CreateAsync(input, ct);

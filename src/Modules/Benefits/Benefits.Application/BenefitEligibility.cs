@@ -12,6 +12,7 @@ public interface IBenefitEligibilityStore
     Task<bool> MembershipExistsAsync(Guid companyId, Guid employeeId, BenefitStatutoryProgram program, Guid? exceptId,
         CancellationToken ct);
     void Add(BenefitStatutoryMembership value);
+    Task RecordMembershipRevealAsync(Guid companyId, Guid membershipId, Guid actorUserId, CancellationToken ct);
     Task SaveAsync(CancellationToken ct);
 }
 
@@ -77,10 +78,13 @@ public sealed class BenefitEligibilityService(IBenefitCatalog catalog, IBenefitE
             return new(false, blockers.ToArray(), null, null, rules.WaitingPeriodDays,
                 $"Deny: {exception.Reason}");
         }
-        if (exception?.ExceptionType == BenefitExceptionType.Allow && active)
+        if (exception?.ExceptionType == BenefitExceptionType.Allow && active && employment.StatusAllowsAccess &&
+            employment.CurrentEmploymentStartDate <= asOf && definition.EffectiveFrom <= asOf &&
+            (definition.EffectiveTo is null || definition.EffectiveTo >= asOf))
         {
-            var earliestAllow = asOf.AddDays(rules.WaitingPeriodDays);
-            return new(true, [$"Eligibility granted by individual exception: {exception.Reason}"], asOf,
+            var allowedFrom = new[] { exception.EffectiveFrom, employment.CurrentEmploymentStartDate, definition.EffectiveFrom }.Max();
+            var earliestAllow = allowedFrom.AddDays(rules.WaitingPeriodDays);
+            return new(true, [$"Eligibility granted by individual exception: {exception.Reason}"], allowedFrom,
                 earliestAllow, rules.WaitingPeriodDays, $"Allow: {exception.Reason}");
         }
 

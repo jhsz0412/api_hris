@@ -22,6 +22,14 @@ public sealed class BenefitCatalogTests
         Assert.Throws<ArgumentException>(() => (ValidDefinition() with { CoverageAmount = 12.345m }).Validate(false));
         Assert.Throws<ArgumentException>(() => (ValidDefinition() with { CoveragePercentage = 100.01m }).Validate(false));
         Assert.Throws<ArgumentException>(() => (ValidDefinition() with { CoverageAmount = 0m, CoveragePercentage = null }).Validate(false));
+        (ValidDefinition() with { CoverageAmount = 0m, CoveragePercentage = null }).Validate(false, requiresCoverageAmount: false);
+        Assert.Throws<ArgumentException>(() => (ValidDefinition() with { AllowedDependentRelationships = ["Spouse", " spouse "] }).Validate(false));
+        Assert.Throws<ArgumentException>(() => (ValidDefinition() with { AllowsDependents = false, MaxDependents = null, AllowedDependentRelationships = ["Spouse"] }).Validate(false));
+        (ValidDefinition() with
+        {
+            AllowsConcurrentCoverage = true, AllowedDependentRelationships = ["Spouse", "Child"],
+            EmployerContribution = new(BenefitContributionType.PercentageOfPremium, 5m)
+        }).Validate(false);
         Assert.Throws<ArgumentException>(() => (ValidDefinition() with { EmployeeContribution = new(BenefitContributionType.None, 10m) }).Validate(false));
         Assert.Throws<ArgumentException>(() => (ValidDefinition() with { EmployeeContribution = new(BenefitContributionType.FixedAmount, 0m) }).Validate(false));
         Assert.Throws<ArgumentException>(() => (ValidDefinition() with { EmployeeContribution = new(BenefitContributionType.PercentageOfBasicSalary, 101m) }).Validate(false));
@@ -58,7 +66,7 @@ public sealed class BenefitCatalogTests
             await seeder.SeedAsync([company, other]);
 
             Assert.Equal(BenefitsSeeder.DefaultCategoryCount, (await catalog.CategoriesAsync(default)).Length);
-            Assert.Equal(6, (await catalog.TypesAsync(default)).Length);
+            Assert.Equal(BenefitsSeeder.DefaultTypeCount, (await catalog.TypesAsync(default)).Length);
             Assert.Single(await catalog.ProvidersAsync(default));
             var starter = Assert.Single(await plans.ListAsync(default));
             Assert.Equal(BenefitPlanStatus.Draft, starter.Status);
@@ -95,13 +103,13 @@ public sealed class BenefitCatalogTests
             Assert.Equal(BenefitPlanStatus.Draft, draft.Status);
 
             var revision = Assert.Single(await plans.RevisionsAsync(starter.Id, default));
-            Assert.Equal("Health & Medical", revision.CategoryName);
+            Assert.Equal(health.Name, revision.CategoryName);
             Assert.Equal("Sample HMO Provider", revision.ProviderName);
             Assert.Equal("Customized HMO", revision.Definition.Name);
 
             await seeder.SeedAsync([company, other]);
             Assert.Equal(11, await db.Categories.CountAsync(x => x.CompanyId == company));
-            Assert.Equal(6, await db.Types.CountAsync(x => x.CompanyId == company));
+            Assert.Equal(BenefitsSeeder.DefaultTypeCount, await db.Types.CountAsync(x => x.CompanyId == company));
             Assert.Equal("Draft update", Assert.Single(await plans.ListAsync(default)).Definition.Name);
             Assert.True(await db.AuditLogs.AnyAsync(x => x.CompanyId == company &&
                 x.Entity == nameof(BenefitPlanRevision)));

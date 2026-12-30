@@ -217,7 +217,9 @@ public sealed class BenefitPlanService(IBenefitCatalog store, IBenefitsAccess ac
         Guid company, BenefitPlanDefinition definition, CancellationToken ct)
     {
         ArgumentNullException.ThrowIfNull(definition);
-        definition.Validate(false);
+        var type = await store.TypeAsync(company, definition.BenefitTypeId, ct)
+            ?? throw new ArgumentException("Select a benefit type from this company.");
+        definition.Validate(false, type.RequiresCoverageAmount);
         if (definition.Eligibility is { } rules && directory is not null)
         {
             var options = await directory.OptionsAsync(company, ct);
@@ -228,8 +230,6 @@ public sealed class BenefitPlanService(IBenefitCatalog store, IBenefitsAccess ac
         }
         var category = await store.CategoryAsync(company, definition.CategoryId, ct)
             ?? throw new ArgumentException("Select a benefit category from this company.");
-        var type = await store.TypeAsync(company, definition.BenefitTypeId, ct)
-            ?? throw new ArgumentException("Select a benefit type from this company.");
         BenefitProvider? provider = null;
         if (definition.ProviderId is Guid providerId)
             provider = await store.ProviderAsync(company, providerId, ct)

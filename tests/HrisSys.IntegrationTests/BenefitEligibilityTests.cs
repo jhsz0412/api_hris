@@ -83,8 +83,9 @@ public sealed class BenefitEligibilityTests
             new DateOnly(2026, 1, 1), new DateOnly(2026, 12, 31), "Approved by committee", true);
         var allowed = BenefitEligibilityService.Evaluate(definition, employment, asOf, [allow]);
         Assert.True(allowed.Eligible);
-        Assert.Equal(asOf, allowed.EligibleDate);
-        Assert.Equal(asOf.AddDays(rules.WaitingPeriodDays), allowed.EarliestCoverageDate);
+        var expectedAllowFrom = new DateOnly(2026, 2, 1);
+        Assert.Equal(expectedAllowFrom, allowed.EligibleDate);
+        Assert.Equal(expectedAllowFrom.AddDays(rules.WaitingPeriodDays), allowed.EarliestCoverageDate);
         Assert.StartsWith("Allow:", allowed.ExceptionApplied);
 
         var allowExpired = new BenefitEligibilityException(Company, Guid.NewGuid(), Employee, BenefitExceptionType.Allow,
