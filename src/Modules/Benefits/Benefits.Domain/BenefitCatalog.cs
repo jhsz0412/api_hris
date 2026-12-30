@@ -52,7 +52,8 @@ public sealed record BenefitPlanDefinition(
     int? MaxDependents,
     bool RequiresApproval,
     string? PolicyReference,
-    string? Notes)
+    string? Notes,
+    BenefitEligibilityRules? Eligibility = null)
 {
     public void Validate(bool publishing)
     {
@@ -82,6 +83,7 @@ public sealed record BenefitPlanDefinition(
             throw new ArgumentException("Policy reference must be at most 150 characters.");
         if (Notes?.Length > 2000)
             throw new ArgumentException("Notes must be at most 2000 characters.");
+        Eligibility?.Validate();
         if (publishing && string.IsNullOrWhiteSpace(Name))
             throw new ArgumentException("Provide a benefit plan name before publishing.");
     }

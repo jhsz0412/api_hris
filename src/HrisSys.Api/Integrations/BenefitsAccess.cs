@@ -19,8 +19,24 @@ internal sealed class BenefitsAccess(CurrentAccess current, CompanyAccess scope)
         var grants = current.Grants.Where(x => x.CompanyId == company && x.Permission == permission).ToArray();
         if (!grants.Any(x => x.ScopeType == ScopeType.Organization))
             throw new UnauthorizedAccessException();
-        return new(company, current.Id, employee, true);
+        return new(company, current.Id, employee, true, IsSensitive(company));
     }
+
+    public BenefitsActor RequireOwn(string permission)
+    {
+        if (current.SessionId is null || current.MustChangePassword || scope.CompanyId is not Guid company ||
+            scope.ReadCompanyIds.Count != 1 || !scope.CanReadCompany(company))
+            throw new UnauthorizedAccessException();
+        if (!current.EmployeeByCompany.TryGetValue(company, out var employee) || employee == Guid.Empty)
+            throw new UnauthorizedAccessException();
+        var grants = current.Grants.Where(x => x.CompanyId == company && x.Permission == permission).ToArray();
+        if (!grants.Any(x => x.ScopeType is ScopeType.Organization or ScopeType.Own))
+            throw new UnauthorizedAccessException();
+        return new(company, current.Id, employee, false, IsSensitive(company));
+    }
+
+    private bool IsSensitive(Guid company) => current.Grants.Any(x => x.CompanyId == company &&
+        x.Permission == BenefitsPermissions.SensitiveRead && x.ScopeType == ScopeType.Organization);
 }
 
 internal sealed class BenefitsDesignTimeFactory : IDesignTimeDbContextFactory<BenefitsDbContext>

@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Approvals.Application;
+using Benefits.Application;
 using Identity.Application.Interfaces;
 using Identity.Application.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -75,7 +76,12 @@ internal static class TokenAccess
                              ApprovalPermissions.InboxRead or ApprovalPermissions.Decide or
                              TimekeepingPermissions.AttendanceRead or
                              PerformancePermissions.Own or PerformancePermissions.EvaluationsRead or
-                             PerformancePermissions.PlansRead or PerformancePermissions.PlansManage
+                             PerformancePermissions.PlansRead or PerformancePermissions.PlansManage or
+                             BenefitsPermissions.PlansRead or BenefitsPermissions.PlansManage or
+                             BenefitsPermissions.ProvidersRead or BenefitsPermissions.ProvidersManage or
+                             BenefitsPermissions.EmployeesRead or BenefitsPermissions.EmployeesManage or
+                             BenefitsPermissions.MembershipsRead or BenefitsPermissions.MembershipsManage or
+                             BenefitsPermissions.SensitiveRead or BenefitsPermissions.SelfOwn
                              ? access.HasPermissionForEverySelectedCompany(g.Permission)
                              : access.HasGlobal(g.Permission))
                      .Select(g => g.Permission).Distinct())

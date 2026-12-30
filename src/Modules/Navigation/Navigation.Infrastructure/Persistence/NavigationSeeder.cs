@@ -278,6 +278,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Maintain company benefit providers and contact records.", workspace.Id, benefitsGroup.Id,
             "Building2", "/benefits/providers", null, MenuType.InternalLink, 30, true, true, true, false, false,
             ["benefits.providers.read"]);
+        EnsureItem(new Guid("9f1a0a10-0343-4a01-8a01-000000000343"), "benefits.employees", "Employee Benefits",
+            "Review employee benefit eligibility and statutory membership records.", workspace.Id,
+            benefitsGroup.Id, "Users", "/benefits/employees", null, MenuType.InternalLink, 40, true, true, true,
+            false, false, ["benefits.employees.read"]);
         var selfService = EnsureItem(new Guid("9f1a0a10-0313-4a01-8a01-000000000313"), "employee-self-service", "Employee Self-Service",
             "Employee self-service workspaces.", workspace.Id, null, "ContactRound", null, null,
             MenuType.Group, 55, true, true, false, false, false, []);

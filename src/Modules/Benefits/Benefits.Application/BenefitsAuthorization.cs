@@ -6,11 +6,19 @@ public static class BenefitsPermissions
     public const string PlansManage = "benefits.plans.manage";
     public const string ProvidersRead = "benefits.providers.read";
     public const string ProvidersManage = "benefits.providers.manage";
+    public const string EmployeesRead = "benefits.employees.read";
+    public const string EmployeesManage = "benefits.employees.manage";
+    public const string MembershipsRead = "benefits.memberships.read";
+    public const string MembershipsManage = "benefits.memberships.manage";
+    public const string SensitiveRead = "benefits.sensitive.read";
+    public const string SelfOwn = "benefits.self.own";
 }
 
-public sealed record BenefitsActor(Guid CompanyId, Guid UserId, Guid? EmployeeId, bool CompanyWide = true);
+public sealed record BenefitsActor(Guid CompanyId, Guid UserId, Guid? EmployeeId, bool CompanyWide = true,
+    bool Sensitive = false);
 
 public interface IBenefitsAccess
 {
     BenefitsActor Require(string permission, bool write);
+    BenefitsActor RequireOwn(string permission);
 }

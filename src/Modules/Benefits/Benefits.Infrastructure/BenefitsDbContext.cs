@@ -16,6 +16,8 @@ public sealed class BenefitsDbContext(DbContextOptions<BenefitsDbContext> option
     public DbSet<BenefitProvider> Providers => Set<BenefitProvider>();
     public DbSet<BenefitPlan> Plans => Set<BenefitPlan>();
     public DbSet<BenefitPlanRevision> PlanRevisions => Set<BenefitPlanRevision>();
+    public DbSet<BenefitEligibilityException> EligibilityExceptions => Set<BenefitEligibilityException>();
+    public DbSet<BenefitStatutoryMembership> StatutoryMemberships => Set<BenefitStatutoryMembership>();
 
     public static void Configure(DbContextOptionsBuilder options, string? connection = null) =>
         options.UseSqlServer(connection, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "benefits"));
@@ -82,6 +84,33 @@ public sealed class BenefitsDbContext(DbContextOptions<BenefitsDbContext> option
             entity.HasOne<BenefitPlan>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PlanId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
+
+        model.Entity<BenefitEligibilityException>(entity =>
+        {
+            entity.ToTable("EligibilityExceptions",
+                table => table.HasCheckConstraint("CK_Benefits_EligibilityException_Type", "[ExceptionType] BETWEEN 1 AND 2"));
+            entity.Property(x => x.Reason).HasMaxLength(1000);
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
+            entity.HasIndex(x => new { x.CompanyId, x.PlanId, x.EmployeeId });
+            entity.HasOne<BenefitPlan>().WithMany().HasForeignKey(x => new { x.CompanyId, x.PlanId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        model.Entity<BenefitStatutoryMembership>(entity =>
+        {
+            entity.ToTable("StatutoryMemberships", table => table
+                .HasCheckConstraint("CK_Benefits_Membership_Domain",
+                    "[Program] BETWEEN 1 AND 4 AND [VerificationStatus] BETWEEN 1 AND 4"));
+            entity.Property(x => x.RegistrationReference).HasMaxLength(100);
+            entity.Property(x => x.EmployerCoverageContext).HasMaxLength(500);
+            entity.Property(x => x.DocumentReference).HasMaxLength(300);
+            entity.Property(x => x.Notes).HasMaxLength(1000);
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
+            entity.HasIndex(x => new { x.CompanyId, x.EmployeeId, x.Program }).IsUnique();
+            entity.HasIndex(x => new { x.CompanyId, x.EmployeeId });
+        });
     }
 }
 
@@ -91,14 +120,18 @@ public static class BenefitsRegistration
     {
         services.AddDbContext<BenefitsDbContext>(options =>
             BenefitsDbContext.Configure(options, configuration.GetConnectionString("HrisSys")));
-        services.AddScoped<IBenefitCatalog, BenefitCatalogRepository>();
+        services.AddScoped<BenefitCatalogRepository>();
+        services.AddScoped<IBenefitCatalog>(sp => sp.GetRequiredService<BenefitCatalogRepository>());
+        services.AddScoped<IBenefitEligibilityStore>(sp => sp.GetRequiredService<BenefitCatalogRepository>());
         services.AddScoped<BenefitCatalogService>();
         services.AddScoped<BenefitPlanService>();
+        services.AddScoped<BenefitEligibilityService>();
+        services.AddScoped<BenefitStatutoryMembershipService>();
         return services;
     }
 }
 
-internal sealed class BenefitCatalogRepository(BenefitsDbContext db) : IBenefitCatalog
+internal sealed class BenefitCatalogRepository(BenefitsDbContext db) : IBenefitCatalog, IBenefitEligibilityStore
 {
     public Task<BenefitCategory[]> CategoriesAsync(Guid companyId, CancellationToken ct) =>
         db.Categories.AsNoTracking().Where(x => x.CompanyId == companyId)
@@ -134,5 +167,30 @@ internal sealed class BenefitCatalogRepository(BenefitsDbContext db) : IBenefitC
     public void Add(BenefitProvider value) => db.Providers.Add(value);
     public void Add(BenefitPlan value) => db.Plans.Add(value);
     public void Add(BenefitPlanRevision value) => db.PlanRevisions.Add(value);
+
+    public Task<BenefitEligibilityException[]> EligibilityExceptionsAsync(Guid companyId, Guid planId,
+        CancellationToken ct) =>
+        db.EligibilityExceptions.AsNoTracking().Where(x => x.CompanyId == companyId && x.PlanId == planId)
+            .OrderByDescending(x => x.UpdatedAtUtc ?? x.CreatedAtUtc).ToArrayAsync(ct);
+
+    public Task<BenefitEligibilityException?> EligibilityExceptionAsync(Guid companyId, Guid planId, Guid id,
+        CancellationToken ct) =>
+        db.EligibilityExceptions.SingleOrDefaultAsync(x => x.CompanyId == companyId && x.PlanId == planId && x.Id == id, ct);
+
+    public void Add(BenefitEligibilityException value) => db.EligibilityExceptions.Add(value);
+
+    public Task<BenefitStatutoryMembership[]> MembershipsAsync(Guid companyId, Guid? employeeId, CancellationToken ct) =>
+        db.StatutoryMemberships.AsNoTracking().Where(x => x.CompanyId == companyId &&
+            (!employeeId.HasValue || x.EmployeeId == employeeId.Value)).ToArrayAsync(ct);
+
+    public Task<BenefitStatutoryMembership?> MembershipAsync(Guid companyId, Guid id, CancellationToken ct) =>
+        db.StatutoryMemberships.SingleOrDefaultAsync(x => x.CompanyId == companyId && x.Id == id, ct);
+
+    public Task<bool> MembershipExistsAsync(Guid companyId, Guid employeeId, BenefitStatutoryProgram program,
+        Guid? exceptId, CancellationToken ct) =>
+        db.StatutoryMemberships.AnyAsync(x => x.CompanyId == companyId && x.EmployeeId == employeeId &&
+            x.Program == program && (!exceptId.HasValue || x.Id != exceptId.Value), ct);
+
+    public void Add(BenefitStatutoryMembership value) => db.StatutoryMemberships.Add(value);
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 }

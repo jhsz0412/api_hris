@@ -82,6 +82,7 @@ if (organizationEnabled)
     services.AddPerformance(config);
     services.AddBenefits(config);
     services.AddScoped<IBenefitsAccess, BenefitsAccess>();
+    services.AddScoped<IBenefitsDirectory, BenefitsDirectory>();
     services.AddScoped<IPerformanceAccess, PerformanceAccess>();
     services.AddScoped<IPerformanceDirectory, PerformanceDirectory>();
     services.AddScoped<IPerformanceEvidence, EmployeeFilePerformanceEvidence>();

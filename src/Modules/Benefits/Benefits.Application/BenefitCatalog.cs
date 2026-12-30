@@ -148,7 +148,8 @@ public sealed record BenefitPlanRevisionView(int Number, BenefitPlanDefinition D
 public sealed record BenefitPlanOptions(BenefitCategoryView[] Categories, BenefitTypeView[] Types,
     BenefitProviderView[] Providers);
 
-public sealed class BenefitPlanService(IBenefitCatalog store, IBenefitsAccess access, TimeProvider clock)
+public sealed class BenefitPlanService(IBenefitCatalog store, IBenefitsAccess access, TimeProvider clock,
+    IBenefitsDirectory? directory = null)
 {
     public async Task<BenefitPlanView[]> ListAsync(CancellationToken ct) =>
         (await store.PlansAsync(ReadCompany(), ct)).Select(BenefitPlanView.From).ToArray();
@@ -217,6 +218,14 @@ public sealed class BenefitPlanService(IBenefitCatalog store, IBenefitsAccess ac
     {
         ArgumentNullException.ThrowIfNull(definition);
         definition.Validate(false);
+        if (definition.Eligibility is { } rules && directory is not null)
+        {
+            var options = await directory.OptionsAsync(company, ct);
+            CheckReferences(rules.Departments(), options.Departments, "department");
+            CheckReferences(rules.Positions(), options.Positions, "position");
+            CheckReferences(rules.EmploymentTypes(), options.EmploymentTypes, "employment type");
+            CheckReferences(rules.EmploymentStatuses(), options.EmploymentStatuses, "employment status");
+        }
         var category = await store.CategoryAsync(company, definition.CategoryId, ct)
             ?? throw new ArgumentException("Select a benefit category from this company.");
         var type = await store.TypeAsync(company, definition.BenefitTypeId, ct)
@@ -226,6 +235,14 @@ public sealed class BenefitPlanService(IBenefitCatalog store, IBenefitsAccess ac
             provider = await store.ProviderAsync(company, providerId, ct)
                 ?? throw new ArgumentException("Select a benefit provider from this company.");
         return (category, type, provider);
+    }
+
+    private static void CheckReferences(Guid[] values, BenefitChoice[] choices, string label)
+    {
+        if (values.Length == 0) return;
+        var allowed = choices.Select(x => x.Id).ToHashSet();
+        if (values.Any(x => !allowed.Contains(x)))
+            throw new ArgumentException($"Select eligibility {label}s from this company.");
     }
 
     private async Task<BenefitPlan> FindAsync(Guid company, Guid id, CancellationToken ct) =>

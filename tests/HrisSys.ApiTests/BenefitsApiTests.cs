@@ -257,5 +257,312 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
         });
         Assert.Equal(HttpStatusCode.BadRequest, foreignResponse.StatusCode);
     }
+
+    [Fact]
+    public async Task BenefitsEligibilityAndStatutoryMembershipEndpointsEnforceRulesSecurityAndMasking()
+    {
+        using var anonymous = BrowserClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/benefits/memberships")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/benefits/eligibility/me")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(
+            $"/api/benefits/eligibility/employees/{OrganizationSeeder.DefaultEmployeeId}")).StatusCode);
+
+        using var admin = await StartAdminAsync();
+        var employeeTwoId = Guid.NewGuid();
+        var otherCompany = Guid.NewGuid();
+        var foreignEmployeeId = Guid.NewGuid();
+        var foreignMembershipId = Guid.NewGuid();
+        await using (var scope = Services.CreateAsyncScope())
+        {
+            var org = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
+            using var setup = org.BeginSetupScope();
+            var company = new Company
+            {
+                Id = otherCompany, Code = "OTHER", LegalName = "Other Company", DisplayName = "Other Company",
+                TimeZone = "Asia/Manila", IsActive = true
+            };
+            company.Validate();
+            org.Companies.Add(company);
+            var foreignDepartment = new Department
+            {
+                Id = Guid.NewGuid(), CompanyId = otherCompany, Code = "FOREIGN", Name = "Foreign Department",
+                IsActive = true
+            };
+            foreignDepartment.Validate();
+            org.Departments.Add(foreignDepartment);
+            var foreignPosition = new Position
+            {
+                Id = Guid.NewGuid(), CompanyId = otherCompany, Code = "FOREIGN", Title = "Foreign Position",
+                IsActive = true
+            };
+            foreignPosition.Validate();
+            org.Positions.Add(foreignPosition);
+            var foreignType = new EmploymentType
+            {
+                Id = Guid.NewGuid(), CompanyId = otherCompany, Code = "FOREIGN", Name = "Foreign Type",
+                IsActive = true
+            };
+            foreignType.Validate();
+            org.EmploymentTypes.Add(foreignType);
+            var foreignStatus = new EmploymentStatus
+            {
+                Id = Guid.NewGuid(), CompanyId = otherCompany, Code = "ACTIVE", Name = "Active", AllowsAccess = true,
+                IsActive = true
+            };
+            foreignStatus.Validate();
+            org.EmploymentStatuses.Add(foreignStatus);
+            var second = new Employee
+            {
+                Id = employeeTwoId, CompanyId = Company.DefaultId, EmployeeNumber = "EMP-002", FirstName = "Second",
+                LastName = "Employee", DepartmentId = OrganizationSeeder.AdminDepartmentId,
+                PositionId = OrganizationSeeder.ManagerPositionId, EmploymentTypeId = OrganizationSeeder.PermanentTypeId,
+                EmploymentStatusId = OrganizationSeeder.ActiveStatusId, OriginalHireDate = new DateOnly(2024, 1, 1),
+                CurrentEmploymentStartDate = new DateOnly(2024, 1, 1), RegularizationDate = new DateOnly(2024, 7, 1)
+            };
+            second.Validate();
+            org.Employees.Add(second);
+            var foreign = new Employee
+            {
+                Id = foreignEmployeeId, CompanyId = otherCompany, EmployeeNumber = "FRN-001", FirstName = "Foreign",
+                LastName = "Employee", DepartmentId = foreignDepartment.Id,
+                PositionId = foreignPosition.Id, EmploymentTypeId = foreignType.Id,
+                EmploymentStatusId = foreignStatus.Id, OriginalHireDate = new DateOnly(2024, 1, 1),
+                CurrentEmploymentStartDate = new DateOnly(2024, 1, 1)
+            };
+            foreign.Validate();
+            org.Employees.Add(foreign);
+            var sss = new EmployeeGovernmentIdentification
+            {
+                EmployeeId = OrganizationSeeder.DefaultEmployeeId, IdType = "SSS", Number = "1234567890"
+            };
+            sss.Validate();
+            org.EmployeeGovernmentIdentifications.Add(sss);
+            var secondSss = new EmployeeGovernmentIdentification
+            {
+                EmployeeId = employeeTwoId, IdType = "SSS", Number = "0987654321"
+            };
+            secondSss.Validate();
+            org.EmployeeGovernmentIdentifications.Add(secondSss);
+            var foreignSss = new EmployeeGovernmentIdentification
+            {
+                CompanyId = otherCompany, EmployeeId = foreignEmployeeId, IdType = "SSS", Number = "1111222333"
+            };
+            foreignSss.Validate();
+            org.EmployeeGovernmentIdentifications.Add(foreignSss);
+            await org.SaveChangesAsync();
+            var benefits = scope.ServiceProvider.GetRequiredService<BenefitsDbContext>();
+            var membership = new BenefitStatutoryMembership(otherCompany, foreignEmployeeId,
+                BenefitStatutoryProgram.Sss, foreignSss.Id);
+            benefits.StatutoryMemberships.Add(membership);
+            await benefits.SaveChangesAsync();
+            foreignMembershipId = membership.Id;
+        }
+
+        // Configure and publish a plan with eligibility criteria and waiting period.
+        var options = (await admin.GetFromJsonAsync<BenefitPlanOptions>("/api/benefits/plans/options"))!;
+        var type = (await admin.GetFromJsonAsync<BenefitTypeView[]>("/api/benefits/types"))!.Single(x => x.Code == "HMO");
+        var category = options.Categories.Single(x => x.Code == "HEALTH-MEDICAL");
+        var definition = new
+        {
+            name = "Eligible HMO", categoryId = category.Id, benefitTypeId = type.Id,
+            effectiveFrom = "2026-01-01", coverageAmount = 100000m,
+            employeeContribution = new { type = 0, value = 0m },
+            employerContribution = new { type = 0, value = 0m },
+            allowsDependents = true, maxDependents = 2, requiresApproval = true,
+            eligibility = new
+            {
+                departmentIds = new[] { OrganizationSeeder.AdminDepartmentId },
+                positionIds = Array.Empty<Guid>(),
+                employmentTypeIds = new[] { OrganizationSeeder.PermanentTypeId },
+                employmentStatusIds = new[] { OrganizationSeeder.ActiveStatusId },
+                minimumTenureDays = 0, requiresRegularization = false, waitingPeriodDays = 30
+            }
+        };
+        var invalidRules = await admin.PostAsJsonAsync("/api/benefits/plans", new
+        {
+            code = "BAD-ELIGIBILITY",
+            definition = new
+            {
+                name = "Bad eligibility", categoryId = category.Id, benefitTypeId = type.Id,
+                effectiveFrom = "2026-01-01", coverageAmount = 1000m,
+                employeeContribution = new { type = 0, value = 0m },
+                employerContribution = new { type = 0, value = 0m },
+                eligibility = new { departmentIds = new[] { Guid.NewGuid() }, minimumTenureDays = 10,
+                    requiresRegularization = false, waitingPeriodDays = 5 }
+            }
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidRules.StatusCode);
+        var planResponse = await admin.PostAsJsonAsync("/api/benefits/plans", new { code = "ELIG-HMO", definition });
+        Assert.Equal(HttpStatusCode.OK, planResponse.StatusCode);
+        var plan = (await planResponse.Content.ReadFromJsonAsync<BenefitPlanView>())!;
+        Assert.Equal(30, plan.Definition.Eligibility?.WaitingPeriodDays);
+        var publishResponse = await admin.PostAsJsonAsync($"/api/benefits/plans/{plan.Id}/publish",
+            new { rowVersion = plan.RowVersion });
+        Assert.Equal(HttpStatusCode.OK, publishResponse.StatusCode);
+        plan = (await publishResponse.Content.ReadFromJsonAsync<BenefitPlanView>())!;
+
+        // Deterministic preview applies criteria, tenure, waiting period, and exceptions.
+        var preview = (await admin.GetFromJsonAsync<BenefitEligibilityPreview>(
+            $"/api/benefits/plans/{plan.Id}/preview?asOf=2026-06-01"))!;
+        Assert.Equal(30, preview.WaitingPeriodDays);
+        var previewAdmin = preview.Items.Single(x => x.Employment.EmployeeId == OrganizationSeeder.DefaultEmployeeId);
+        Assert.True(previewAdmin.Result.Eligible);
+        Assert.Equal(new DateOnly(2026, 1, 1), previewAdmin.Result.EligibleDate);
+        Assert.Equal(new DateOnly(2026, 1, 31), previewAdmin.Result.EarliestCoverageDate);
+        var earlyPreview = (await admin.GetFromJsonAsync<BenefitEligibilityPreview>(
+            $"/api/benefits/plans/{plan.Id}/preview?asOf=2025-12-01"))!;
+        Assert.False(earlyPreview.Items.Single(x => x.Employment.EmployeeId == OrganizationSeeder.DefaultEmployeeId)
+            .Result.Eligible);
+
+        var denyResponse = await admin.PostAsJsonAsync($"/api/benefits/plans/{plan.Id}/exceptions", new
+        {
+            employeeId = OrganizationSeeder.DefaultEmployeeId, exceptionType = (int)BenefitExceptionType.Deny,
+            effectiveFrom = "2026-01-01", effectiveTo = (string?)null, reason = "Temporary exclusion", isActive = true
+        });
+        Assert.Equal(HttpStatusCode.OK, denyResponse.StatusCode);
+        var exception = (await denyResponse.Content.ReadFromJsonAsync<BenefitEligibilityExceptionView>())!;
+        Assert.Equal("System Administrator", exception.EmployeeName);
+        var deniedPreview = (await admin.GetFromJsonAsync<BenefitEligibilityPreview>(
+            $"/api/benefits/plans/{plan.Id}/preview?asOf=2026-06-01"))!;
+        Assert.False(deniedPreview.Items.Single(x => x.Employment.EmployeeId == OrganizationSeeder.DefaultEmployeeId)
+            .Result.Eligible);
+        Assert.StartsWith("Deny:", deniedPreview.Items.Single(x =>
+            x.Employment.EmployeeId == OrganizationSeeder.DefaultEmployeeId).Result.ExceptionApplied);
+
+        var allowResponse = await admin.PutAsJsonAsync($"/api/benefits/plans/{plan.Id}/exceptions/{exception.Id}", new
+        {
+            employeeId = OrganizationSeeder.DefaultEmployeeId, exceptionType = (int)BenefitExceptionType.Allow,
+            effectiveFrom = "2026-01-01", effectiveTo = (string?)null, reason = "Approved exception", isActive = true,
+            rowVersion = exception.RowVersion
+        });
+        Assert.Equal(HttpStatusCode.OK, allowResponse.StatusCode);
+        var allowedPreview = (await admin.GetFromJsonAsync<BenefitEligibilityPreview>(
+            $"/api/benefits/plans/{plan.Id}/preview?asOf=2026-06-01"))!;
+        var allowedAdmin = allowedPreview.Items.Single(x => x.Employment.EmployeeId == OrganizationSeeder.DefaultEmployeeId);
+        Assert.True(allowedAdmin.Result.Eligible);
+        Assert.Equal(new DateOnly(2026, 6, 1), allowedAdmin.Result.EligibleDate);
+        Assert.Equal(new DateOnly(2026, 7, 1), allowedAdmin.Result.EarliestCoverageDate);
+        var staleException = await admin.PutAsJsonAsync($"/api/benefits/plans/{plan.Id}/exceptions/{exception.Id}", new
+        {
+            employeeId = OrganizationSeeder.DefaultEmployeeId, exceptionType = (int)BenefitExceptionType.Allow,
+            effectiveFrom = "2026-01-01", effectiveTo = (string?)null, reason = "Stale", isActive = true,
+            rowVersion = Convert.ToBase64String([9, 9, 9])
+        });
+        Assert.Equal(HttpStatusCode.Conflict, staleException.StatusCode);
+        var foreignException = await admin.PostAsJsonAsync($"/api/benefits/plans/{plan.Id}/exceptions", new
+        {
+            employeeId = foreignEmployeeId, exceptionType = (int)BenefitExceptionType.Allow,
+            effectiveFrom = "2026-01-01", effectiveTo = (string?)null, reason = "Foreign", isActive = true
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, foreignException.StatusCode);
+        var exceptions = (await admin.GetFromJsonAsync<BenefitEligibilityExceptionView[]>(
+            $"/api/benefits/plans/{plan.Id}/exceptions"))!;
+        Assert.Single(exceptions);
+
+        // Discovery for HR and self-service, with own endpoint restricted to own scope.
+        var discovered = (await admin.GetFromJsonAsync<BenefitEligiblePlanView[]>(
+            $"/api/benefits/eligibility/employees/{OrganizationSeeder.DefaultEmployeeId}"))!;
+        Assert.Contains(discovered, x => x.Plan.Id == plan.Id && x.Eligibility.ExceptionApplied is not null);
+        using var own = await CreateScopedUserAsync(admin, "benefits.self",
+            OrganizationSeeder.DefaultEmployeeId, ScopeType.Own, BenefitsPermissions.SelfOwn);
+        var ownPlans = (await own.GetFromJsonAsync<BenefitEligiblePlanView[]>("/api/benefits/eligibility/me"))!;
+        Assert.Contains(ownPlans, x => x.Plan.Id == plan.Id);
+        Assert.Equal(HttpStatusCode.Forbidden, (await own.GetAsync(
+            $"/api/benefits/eligibility/employees/{OrganizationSeeder.DefaultEmployeeId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await own.GetAsync($"/api/benefits/plans/{plan.Id}/preview")).StatusCode);
+        using var employeeReader = await CreateScopedUserAsync(admin, "benefits.employee-reader",
+            OrganizationSeeder.DefaultEmployeeId, ScopeType.Organization, BenefitsPermissions.EmployeesRead);
+        Assert.Equal(HttpStatusCode.OK, (await employeeReader.GetAsync(
+            $"/api/benefits/eligibility/employees/{OrganizationSeeder.DefaultEmployeeId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await employeeReader.PostAsJsonAsync(
+            $"/api/benefits/plans/{plan.Id}/exceptions", new
+            {
+                employeeId = employeeTwoId, exceptionType = 1, effectiveFrom = "2026-01-01",
+                reason = "No manage permission", isActive = true
+            })).StatusCode);
+
+        // Statutory memberships: mask by default, reveal with sensitive permission, metadata verification, duplicates.
+        using var membershipManager = await CreateScopedUserAsync(admin, "benefits.membership-manager",
+            OrganizationSeeder.DefaultEmployeeId, ScopeType.Organization, BenefitsPermissions.MembershipsRead,
+            BenefitsPermissions.MembershipsManage, BenefitsPermissions.EmployeesRead);
+        var createResponse = await membershipManager.PostAsJsonAsync("/api/benefits/memberships", new
+        {
+            employeeId = OrganizationSeeder.DefaultEmployeeId, program = (int)BenefitStatutoryProgram.Sss
+        });
+        Assert.Equal(HttpStatusCode.OK, createResponse.StatusCode);
+        var membershipView = (await createResponse.Content.ReadFromJsonAsync<BenefitStatutoryMembershipView>())!;
+        Assert.Equal(BenefitStatutoryProgram.Sss, membershipView.Program);
+        Assert.NotNull(membershipView.GovernmentIdentificationId);
+        Assert.Null(membershipView.GovernmentIdNumber);
+        Assert.Contains("7890", membershipView.GovernmentIdMasked);
+        Assert.DoesNotContain("1234567890", membershipView.GovernmentIdMasked);
+        Assert.Equal(HttpStatusCode.Conflict, (await membershipManager.PostAsJsonAsync("/api/benefits/memberships", new
+        {
+            employeeId = OrganizationSeeder.DefaultEmployeeId, program = (int)BenefitStatutoryProgram.Sss
+        })).StatusCode);
+        var updatedResponse = await membershipManager.PutAsJsonAsync($"/api/benefits/memberships/{membershipView.Id}", new
+        {
+            verificationStatus = (int)BenefitVerificationStatus.Verified,
+            registrationReference = "SSS-REG-001", registrationDate = "2025-02-01",
+            employerCoverageContext = "Company coverage", documentReference = "EMP-DOC-1", notes = "Verified",
+            rowVersion = membershipView.RowVersion
+        });
+        Assert.Equal(HttpStatusCode.OK, updatedResponse.StatusCode);
+        var updated = (await updatedResponse.Content.ReadFromJsonAsync<BenefitStatutoryMembershipView>())!;
+        Assert.Equal(BenefitVerificationStatus.Verified, updated.VerificationStatus);
+        Assert.NotNull(updated.VerifiedAtUtc);
+        Assert.Null(updated.GovernmentIdNumber);
+        var staleMembership = await membershipManager.PutAsJsonAsync(
+            $"/api/benefits/memberships/{membershipView.Id}", new
+            {
+                verificationStatus = (int)BenefitVerificationStatus.Pending,
+                rowVersion = Convert.ToBase64String([9, 9, 9])
+            });
+        Assert.Equal(HttpStatusCode.Conflict, staleMembership.StatusCode);
+        var eccResponse = await membershipManager.PostAsJsonAsync("/api/benefits/memberships", new
+        {
+            employeeId = employeeTwoId, program = (int)BenefitStatutoryProgram.Ecc
+        });
+        Assert.Equal(HttpStatusCode.OK, eccResponse.StatusCode);
+        var ecc = (await eccResponse.Content.ReadFromJsonAsync<BenefitStatutoryMembershipView>())!;
+        Assert.Null(ecc.GovernmentIdNumber);
+        Assert.Null(ecc.GovernmentIdMasked);
+        Assert.Equal(HttpStatusCode.BadRequest, (await membershipManager.PostAsJsonAsync("/api/benefits/memberships", new
+        {
+            employeeId = foreignEmployeeId, program = (int)BenefitStatutoryProgram.Sss
+        })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await membershipManager.PostAsJsonAsync("/api/benefits/memberships", new
+        {
+            employeeId = employeeTwoId, program = 99
+        })).StatusCode);
+
+        using var sensitiveReader = await CreateScopedUserAsync(admin, "benefits.sensitive",
+            OrganizationSeeder.DefaultEmployeeId, ScopeType.Organization, BenefitsPermissions.MembershipsRead,
+            BenefitsPermissions.SensitiveRead);
+        var sensitiveList = (await sensitiveReader.GetFromJsonAsync<BenefitStatutoryMembershipView[]>(
+            "/api/benefits/memberships"))!;
+        var sensitiveAdmin = sensitiveList.Single(x => x.EmployeeId == OrganizationSeeder.DefaultEmployeeId);
+        Assert.Equal("1234567890", sensitiveAdmin.GovernmentIdNumber);
+        Assert.Equal(HttpStatusCode.OK, (await membershipManager.GetAsync(
+            $"/api/benefits/memberships?employeeId={OrganizationSeeder.DefaultEmployeeId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await membershipManager.GetAsync(
+            $"/api/benefits/memberships?employeeId={foreignEmployeeId}")).StatusCode);
+        Assert.DoesNotContain((await membershipManager.GetFromJsonAsync<BenefitStatutoryMembershipView[]>(
+            "/api/benefits/memberships"))!, x => x.Id == foreignMembershipId);
+        Assert.Equal(HttpStatusCode.OK, (await membershipManager.PostAsJsonAsync("/api/benefits/memberships", new
+        {
+            employeeId = employeeTwoId, program = (int)BenefitStatutoryProgram.PhilHealth
+        })).StatusCode);
+        var ownMemberships = (await own.GetFromJsonAsync<BenefitStatutoryMembershipView[]>(
+            "/api/benefits/memberships/me"))!;
+        var ownSss = ownMemberships.Single(x => x.Program == BenefitStatutoryProgram.Sss);
+        Assert.Null(ownSss.GovernmentIdNumber);
+        Assert.Contains("7890", ownSss.GovernmentIdMasked);
+        Assert.Equal(HttpStatusCode.Forbidden, (await own.GetAsync("/api/benefits/memberships")).StatusCode);
+
+        membershipManager.DefaultRequestHeaders.Remove("X-Company-Id");
+        membershipManager.DefaultRequestHeaders.Add("X-Company-Id", otherCompany.ToString());
+        Assert.Equal(HttpStatusCode.Forbidden, (await membershipManager.GetAsync("/api/benefits/memberships")).StatusCode);
+    }
 }
 
