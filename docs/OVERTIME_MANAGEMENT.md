@@ -23,7 +23,8 @@ Use integer minutes and offset-aware interval timestamps. Preserve the local tar
 | 0 · Architecture and baseline | API inspection `e039a9bca8e352675b1f53209fd4121c3d0eb891`. Frontend test stabilization `cc9f5e61504ea78445733ffd4b25141552be453f`. Backend baseline passed all 274 tests. Frontend baseline passed all 185 tests after preloading the affected route modules in tests. |
 | 1 · Policies | API `d1c81236950338eeb43afb1a4f3829d8d9873dcc`, frontend `3fbe3e0479cb89e2cbecc2baaf804909ae5cb023`. Release build and 24 targeted backend tests passed. Frontend build, lint, and three targeted tests passed. EF reports no pending changes after `AddOvertimePolicies`. Two isolated DatabaseSetup runs kept one starter template. |
 | 2 · Filing | API `a36dfa1d37649af5cba39d62630def62c72230ea`, frontend `d5c4043c0ea50868615994ccfc4bc62163fab779`. Release build, 24 targeted backend tests, and the focused Overtime SQL rerun passed. Frontend build, lint, and four targeted tests passed. EF reports no pending changes after `AddOvertimeRequests`. |
-| 3 · Approvals | Frontend `a47d4a779e863691ba69f33e540aea8f0977b86b`. Thirty targeted backend tests and seven targeted frontend tests passed. Frontend build and lint passed. EF reports no pending changes after `AddOvertimeApprovals`. |
+| 3 · Approvals | API `a5fa73ccc6536285a9c2d0acf204f3c09da544ba`, frontend `a47d4a779e863691ba69f33e540aea8f0977b86b`. Thirty targeted backend tests and seven targeted frontend tests passed. Frontend build and lint passed. EF reports no pending changes after `AddOvertimeApprovals`. |
+| 4 · Verification | Frontend `3b606fd979ca94953c20b7325601bad8b85a8f5c`. Twenty-six targeted backend tests and four targeted frontend tests passed. Frontend build and lint passed. EF reports no pending changes after `AddOvertimeVerification`. |
 
 ## Policy revisions
 
@@ -42,6 +43,12 @@ The application accepts up to 24 hours across at most two local calendar dates. 
 Publish an `OVERTIME` workflow in Centralized Approvals for policies that require approval. Disable self-approval at every workflow level. The Overtime submission is persisted before routing, and background recovery retries using a stable approval cycle key. The Centralized Approvals inbox handles decisions. The Overtime workspace tracks the result and supports an independently authorized reviewer returning or cancelling a request with a reason and proposing a smaller approval interval under an eligible policy.
 
 The source completes a return, cancellation, or withdrawal after the pending centralized cycle closes. Retried outcomes are applied once. Published policies that allow authorization without centralized approval are evaluated by the same processor. Approved intervals and minutes are stored independently of requested values. Compensation still requires verified actual overtime.
+
+## Actual verification
+
+The Overtime Verification queue compares authorized intervals with manually recorded actual work. Actual elapsed minutes deduct the recorded unpaid break. Optional raw attendance evidence uses existing Timekeeping access, source references, and employee mappings. Use Employee Files for document evidence. Neither source is used to infer or pair punches.
+
+Excess or unapproved work is preserved as Requires review with its full interval and minutes. An independent reviewer can verify that work after reviewing the applicable policy, evidence, schedule, and conflicts. Reopening appends a correction revision and preserves the original measurement, remarks, and verification history. The Timekeeping application boundary accepts source and correction identifiers for future producers.
 
 ## Baseline
 

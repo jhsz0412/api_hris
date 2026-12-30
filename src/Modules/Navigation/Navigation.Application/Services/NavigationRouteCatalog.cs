@@ -27,6 +27,7 @@ public static class NavigationRouteCatalog
         "/benefits/mine",
         "/overtime/policies",
         "/overtime/requests",
+        "/overtime/verification",
         "/leave/policies",
         "/leave/calendar",
         "/leave/balances",

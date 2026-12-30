@@ -16,6 +16,7 @@ public sealed class OvertimeDbContext(DbContextOptions<OvertimeDbContext> option
     public DbSet<OvertimePolicyRevision> Policies => Set<OvertimePolicyRevision>();
     public DbSet<OvertimeRequest> Requests => Set<OvertimeRequest>();
     public DbSet<OvertimeRequestEvent> RequestEvents => Set<OvertimeRequestEvent>();
+    public DbSet<OvertimeVerificationRevision> Verifications => Set<OvertimeVerificationRevision>();
 
     public static void Configure(DbContextOptionsBuilder options, string? connection = null) =>
         options.UseSqlServer(connection, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "overtime"));
@@ -51,6 +52,16 @@ public sealed class OvertimeDbContext(DbContextOptions<OvertimeDbContext> option
             entity.Property(x => x.Action).HasMaxLength(40);
             entity.Property(x => x.InputFingerprint).HasMaxLength(64);
         });
+        model.Entity<OvertimeVerificationRevision>(entity =>
+        {
+            entity.ToTable("VerificationRevisions", table => table.HasCheckConstraint("CK_Overtime_VerifiedMinutes", "[VerifiedMinutes] >= 0"));
+            entity.HasKey(x => new { x.CompanyId, x.RecordId, x.Version });
+            entity.HasIndex(x => new { x.CompanyId, x.RecordId, x.OperationId }).IsUnique();
+            entity.HasIndex(x => new { x.CompanyId, x.EmployeeId, x.WorkDate });
+            entity.Property(x => x.Remarks).HasMaxLength(1000);
+            entity.Property(x => x.OperationFingerprint).HasMaxLength(64);
+            entity.HasOne<OvertimeRequest>().WithMany().HasForeignKey(x => new { x.CompanyId, Id = x.RequestId }).OnDelete(DeleteBehavior.Restrict);
+        });
     }
 }
 
@@ -83,6 +94,30 @@ public sealed class OvertimeStore(OvertimeDbContext db) : IOvertimeStore
 
     public void Add(OvertimeRequest request) => db.Requests.Add(request);
     public void Add(OvertimeRequestEvent entry) => db.RequestEvents.Add(entry);
+
+    public Task<OvertimeVerificationRevision[]> VerificationHistoryAsync(Guid company, Guid id, CancellationToken ct) => db.Verifications.AsNoTracking()
+        .Where(x => x.CompanyId == company && x.RecordId == id).OrderBy(x => x.Version).ToArrayAsync(ct);
+
+    private IQueryable<OvertimeVerificationRevision> LatestVerifications(Guid company) => db.Verifications.AsNoTracking()
+        .Where(x => x.CompanyId == company && !db.Verifications.Any(other => other.CompanyId == company && other.RecordId == x.RecordId &&
+            other.Version > x.Version));
+
+    public Task<OvertimeVerificationRevision[]> LatestVerificationsAsync(Guid company, Guid[] employees, DateOnly? from, DateOnly? to,
+        int take, CancellationToken ct) => LatestVerifications(company).Where(x => employees.Contains(x.EmployeeId) &&
+        (from == null || x.WorkDate >= from) && (to == null || x.WorkDate <= to))
+        .OrderByDescending(x => x.WorkDate).ThenBy(x => x.RecordId).Take(take).ToArrayAsync(ct);
+
+    public Task<OvertimeRequest[]> AwaitingVerificationAsync(Guid company, Guid[] employees, DateOnly? from, DateOnly? to, int take,
+        CancellationToken ct) => db.Requests.AsNoTracking().Where(x => x.CompanyId == company && employees.Contains(x.EmployeeId) &&
+        x.State == OvertimeRequestState.Approved && (from == null || x.WorkDate >= from) && (to == null || x.WorkDate <= to) &&
+        !db.Verifications.Any(v => v.CompanyId == company && v.RequestId == x.Id))
+        .OrderByDescending(x => x.WorkDate).ThenBy(x => x.Id).Take(take).ToArrayAsync(ct);
+
+    public Task<bool> HasVerifiedOverlapAsync(Guid company, Guid employee, Guid ignore, OvertimeWindow window, CancellationToken ct) =>
+        LatestVerifications(company).AnyAsync(x => x.EmployeeId == employee && x.RecordId != ignore && x.VerifiedMinutes > 0 &&
+            x.StartsAt < window.End && window.Start < x.EndsAt, ct);
+
+    public void Add(OvertimeVerificationRevision revision) => db.Verifications.Add(revision);
 
     public async Task<T> WriteAsync<T>(Guid company, Func<Task<T>> action, CancellationToken ct)
     {
@@ -142,6 +177,7 @@ public static class OvertimeRegistration
         services.AddScoped<OvertimeRequestService>();
         services.AddScoped<OvertimeApprovalAttempt>();
         services.AddScoped<OvertimeApprovalProcessor>();
+        services.AddScoped<OvertimeVerificationService>();
         services.AddScoped<IApprovalSubmissionSource, OvertimeApprovalSource>();
         services.AddScoped<IApprovalOutcomeHandler, OvertimeApprovalOutcomeHandler>();
         services.AddSingleton<IApprovalConsumerRegistration, OvertimeApprovalRegistration>();

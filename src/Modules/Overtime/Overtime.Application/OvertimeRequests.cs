@@ -161,6 +161,8 @@ public sealed class OvertimeRequestService(IOvertimeAccess access, IOvertimeRequ
             async (record, actor) =>
             {
                 await EnsureIndependentReviewerAsync(record, actor, ct);
+                if (target == OvertimeRequestState.Cancelled && (await store.VerificationHistoryAsync(actor.CompanyId, id, ct)).Length > 0)
+                    throw new InvalidOperationException("Review the existing actual verification before cancelling this authorization.");
                 record.RequestReviewOutcome(target, RequiredReviewReason(input.Reason), actor.UserId);
             }, ct, OvertimePermissions.RequestsReview, Fingerprint(input));
 

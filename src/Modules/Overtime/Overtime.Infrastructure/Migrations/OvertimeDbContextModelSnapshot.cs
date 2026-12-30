@@ -237,6 +237,76 @@ namespace Overtime.Infrastructure.Migrations
                     b.ToTable("RequestEvents", "overtime");
                 });
 
+            modelBuilder.Entity("Overtime.Domain.OvertimeVerificationRevision", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("RecordId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset?>("EndsAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("OperationFingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Outcome")
+                        .HasColumnType("int");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Remarks")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<Guid?>("RequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateTimeOffset?>("StartsAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<int>("VerifiedMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("CompanyId", "RecordId", "Version");
+
+                    b.HasIndex("CompanyId", "RequestId");
+
+                    b.HasIndex("CompanyId", "EmployeeId", "WorkDate");
+
+                    b.HasIndex("CompanyId", "RecordId", "OperationId")
+                        .IsUnique();
+
+                    b.ToTable("VerificationRevisions", "overtime", t =>
+                        {
+                            t.HasCheckConstraint("CK_Overtime_VerifiedMinutes", "[VerifiedMinutes] >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Overtime.Domain.OvertimeRequestEvent", b =>
                 {
                     b.HasOne("Overtime.Domain.OvertimeRequest", null)
@@ -244,6 +314,14 @@ namespace Overtime.Infrastructure.Migrations
                         .HasForeignKey("CompanyId", "RequestId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("Overtime.Domain.OvertimeVerificationRevision", b =>
+                {
+                    b.HasOne("Overtime.Domain.OvertimeRequest", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "RequestId")
+                        .OnDelete(DeleteBehavior.Restrict);
                 });
 #pragma warning restore 612, 618
         }

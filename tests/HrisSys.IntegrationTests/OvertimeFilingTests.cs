@@ -84,6 +84,31 @@ public sealed class OvertimeFilingTests
             Assert.Equal(70, authorized.Authorization?.Minutes);
             Assert.Single(authorized.History, x => x.Action == "Approved");
 
+            var verificationClock = new FixedClock(new DateTimeOffset(2027, 4, 2, 0, 0, 0, TimeSpan.Zero));
+            var verification = new OvertimeVerificationService(access, leftStore, directory, new AttendanceEvidence(),
+                new OvertimeFilingValidator(leftStore, directory, verificationClock), verificationClock);
+            var actual = new OvertimeVerificationInput(Guid.NewGuid(), 0, employee, workDate, draft.Start, draft.End,
+                draft.UnpaidBreakMinutes, false, false, false, "Verified work evidence from the shift supervisor", [], []);
+            var held = await verification.RecordAsync(winner.Id, actual, default);
+            Assert.Equal(OvertimeVerificationOutcome.RequiresReview, held.Record.Outcome);
+            Assert.Equal(107, held.Snapshot.ActualMinutes);
+            Assert.Equal(0, held.Record.VerifiedMinutes);
+            Assert.Equal(1, (await verification.RecordAsync(winner.Id, actual, default)).Version);
+            access.Actor = actor with { EmployeeId = Guid.NewGuid(), UserId = Guid.NewGuid() };
+            var verified = await verification.RecordAsync(winner.Id, actual with
+            {
+                Version = 1, OperationId = Guid.NewGuid(), ResolveReview = true, Remarks = "Confirmed full actual overtime after independent review"
+            }, default);
+            Assert.Equal(107, verified.Record.VerifiedMinutes);
+            Assert.Equal(OvertimeVerificationOutcome.Verified, verified.Record.Outcome);
+            var duplicate = await verification.RecordAsync(Guid.NewGuid(), actual with { OperationId = Guid.NewGuid() }, default);
+            Assert.Equal(0, duplicate.Record.VerifiedMinutes);
+            Assert.Contains(duplicate.Snapshot.ReviewIssues, x => x.Contains("already verified"));
+            var reopened = await verification.ReopenAsync(winner.Id, new(Guid.NewGuid(), 2, "Correcting a break entry"), default);
+            Assert.Equal(OvertimeVerificationOutcome.RequiresReview, reopened.Record.Outcome);
+            var detail = await verification.DetailAsync(winner.Id, default);
+            Assert.Equal(new[] { 0, 107, 0 }, detail.History.Select(x => x.Record.VerifiedMinutes));
+
             var workOverlap = draft with { Start = workDate.ToDateTime(new(21, 30)) };
             Assert.Contains((await first.PreviewAsync(null, workOverlap, default)).Issues, x => x.Message.Contains("regular shift"));
             directory.OnLeave = true;
@@ -144,5 +169,16 @@ public sealed class OvertimeFilingTests
     {
         public IDisposable Enter(Guid company) => this;
         public void Dispose() { }
+    }
+
+    private sealed class FixedClock(DateTimeOffset now) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private sealed class AttendanceEvidence : IOvertimeAttendanceEvidence
+    {
+        public Task<OvertimePunch[]> ReadAsync(Guid employee, DateOnly from, DateOnly to, CancellationToken ct) =>
+            Task.FromResult<OvertimePunch[]>([]);
     }
 }
