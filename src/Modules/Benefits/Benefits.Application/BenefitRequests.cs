@@ -70,17 +70,24 @@ public sealed class BenefitRequestService(IBenefitRequestStore requests, IBenefi
         return await evidence.ListAsync(employee, false, ct);
     }
 
-    public Task<BenefitRequestView> SaveDraftAsync(Guid id, BenefitRequestInput input, bool create, CancellationToken ct)
+    public Task<BenefitRequestView> SaveDraftAsync(Guid id, BenefitRequestInput input, bool create, CancellationToken ct,
+        bool self = false)
     {
-        var actor = access.Require(BenefitsPermissions.RequestsManage, true);
+        var actor = RequestActor(self);
+        if (self)
+        {
+            if (input.EmployeeId != Guid.Empty && input.EmployeeId != actor.EmployeeId) throw new KeyNotFoundException();
+            input = input with { EmployeeId = actor.EmployeeId!.Value };
+        }
         return ledgerStore.InTransactionAsync(actor.CompanyId, async () =>
         {
             var request = await requests.RequestAsync(actor.CompanyId, id, true, ct);
             if (request is not null)
             {
                 if (request.EmployeeId != input.EmployeeId) throw new KeyNotFoundException();
-                RequireDetails(actor, request.Kind, request.DocumentId);
-                if (create) return View(request, actor.Sensitive);
+                if (self && request.CreatedByUserId != actor.UserId) throw new UnauthorizedAccessException();
+                if (!self) RequireDetails(actor, request.Kind, request.DocumentId);
+                if (create) return ViewForActor(request, actor, self);
                 CheckVersion(request, input.RowVersion);
             }
             else
@@ -89,32 +96,38 @@ public sealed class BenefitRequestService(IBenefitRequestStore requests, IBenefi
                 request = new(id, actor.CompanyId, input.EmployeeId, actor.UserId, clock.GetUtcNow());
                 requests.Add(request);
             }
-            RequireDetails(actor, input.Kind, input.DocumentId);
+            if (!self) RequireDetails(actor, input.Kind, input.DocumentId);
             _ = await directory.EmploymentAsync(actor.CompanyId, input.EmployeeId, ct) ?? throw new KeyNotFoundException();
             var revision = await GetRevisionAsync(actor.CompanyId, input.EmployeeId, input.PlanId, input.EnrollmentId, ct);
-            await ValidateEvidenceAsync(input.EmployeeId, input.DocumentId, input.DocumentVersionId, ct);
+            await ValidateEvidenceAsync(input.EmployeeId, input.DocumentId, input.DocumentVersionId, self, ct);
             request.Edit(revision, input.Kind, input.OccurrenceDate, input.EnrollmentId, input.DependentId,
                 input.EntitlementId, input.Amount, input.Reason, input.Remarks, input.ReceiptReference,
                 input.DocumentId, input.DocumentVersionId);
             await TrackAsync(request, create ? "Draft created" : "Draft updated", actor.UserId, ct);
-            return View(request, actor.Sensitive);
+            return ViewForActor(request, actor, self);
         }, ct);
     }
 
-    public async Task<BenefitRequestView> SubmitAsync(Guid id, BenefitSubmitInput input, CancellationToken ct)
+    public async Task<BenefitRequestView> SubmitAsync(Guid id, BenefitSubmitInput input, CancellationToken ct,
+        bool self = false)
     {
-        var actor = access.Require(BenefitsPermissions.RequestsManage, true);
+        var actor = RequestActor(self);
         var request = await ledgerStore.InTransactionAsync(actor.CompanyId, async () =>
         {
             var row = await GetAsync(actor.CompanyId, id, true, ct);
-            RequireDetails(actor, row.Kind, row.DocumentId);
+            if (self)
+            {
+                RequireOwner(actor, row);
+                if (row.CreatedByUserId != actor.UserId) throw new UnauthorizedAccessException();
+            }
+            else RequireDetails(actor, row.Kind, row.DocumentId);
             if (row.SubmissionKey == input.SubmissionKey) return row;
             CheckVersion(row, input.RowVersion);
             if (!row.Editable || input.SubmissionKey == Guid.Empty)
                 throw new InvalidOperationException("Only an editable request with a submission key can be submitted.");
             if (await requests.EventExistsAsync(actor.CompanyId, input.SubmissionKey, null, ct))
                 throw new InvalidOperationException("This submission key already belongs to another request cycle.");
-            await ValidateSubmissionAsync(row, ct);
+            await ValidateSubmissionAsync(row, self, ct);
             if (await requests.DuplicateAsync(row, ct))
                 throw new InvalidOperationException("A submitted request already uses this receipt or benefit occurrence.");
             Guid? reservation = null;
@@ -130,16 +143,23 @@ public sealed class BenefitRequestService(IBenefitRequestStore requests, IBenefi
             return row;
         }, ct);
         if (request.AwaitingApproval) await approval.ProcessAsync(actor.CompanyId, request.Id, ct);
-        return View(await GetAsync(actor.CompanyId, id, false, ct), actor.Sensitive);
+        return ViewForActor(await GetAsync(actor.CompanyId, id, false, ct), actor, self);
     }
 
-    public async Task<BenefitRequestView> DecideAsync(Guid id, BenefitDecisionInput input, CancellationToken ct)
+    public Task<BenefitRequestView> DecideAsync(Guid id, BenefitDecisionInput input, CancellationToken ct)
+        => ChangeAsync(id, input, false, ct);
+
+    public Task<BenefitRequestView> WithdrawOwnAsync(Guid id, byte[] version, string reason, CancellationToken ct)
+        => ChangeAsync(id, new(BenefitRequestStatus.Withdrawn, null, reason, version), true, ct);
+
+    private async Task<BenefitRequestView> ChangeAsync(Guid id, BenefitDecisionInput input, bool self, CancellationToken ct)
     {
-        var actor = access.Require(BenefitsPermissions.RequestsManage, true);
+        var actor = RequestActor(self);
         var request = await ledgerStore.InTransactionAsync(actor.CompanyId, async () =>
         {
             var row = await GetAsync(actor.CompanyId, id, true, ct);
-            RequireDetails(actor, row.Kind, row.DocumentId);
+            if (self) RequireOwner(actor, row);
+            else RequireDetails(actor, row.Kind, row.DocumentId);
             CheckVersion(row, input.RowVersion);
             if (input.Status is BenefitRequestStatus.Approved or BenefitRequestStatus.Rejected)
             {
@@ -158,7 +178,7 @@ public sealed class BenefitRequestService(IBenefitRequestStore requests, IBenefi
             return row;
         }, ct);
         if (request.AwaitingApproval) await approval.ProcessAsync(actor.CompanyId, request.Id, ct);
-        return View(await GetAsync(actor.CompanyId, id, false, ct), actor.Sensitive);
+        return ViewForActor(await GetAsync(actor.CompanyId, id, false, ct), actor, self);
     }
 
     public Task<BenefitRequestView> ReverseAsync(Guid id, BenefitDecisionInput input, CancellationToken ct)
@@ -193,7 +213,7 @@ public sealed class BenefitRequestService(IBenefitRequestStore requests, IBenefi
         }, ct);
     }
 
-    private async Task ValidateSubmissionAsync(BenefitRequest row, CancellationToken ct)
+    private async Task ValidateSubmissionAsync(BenefitRequest row, bool self, CancellationToken ct)
     {
         var company = row.CompanyId;
         var today = await directory.TodayAsync(company, ct);
@@ -252,12 +272,12 @@ public sealed class BenefitRequestService(IBenefitRequestStore requests, IBenefi
                 row.OccurrenceDate > entitlement.EffectiveTo)
                 throw new InvalidOperationException("Select an entitlement covering the claim occurrence date.");
         }
-        await ValidateEvidenceAsync(row.EmployeeId, row.DocumentId, row.DocumentVersionId, ct);
+        await ValidateEvidenceAsync(row.EmployeeId, row.DocumentId, row.DocumentVersionId, self, ct);
     }
 
-    private async Task ValidateEvidenceAsync(Guid employee, Guid? document, Guid? version, CancellationToken ct)
+    private async Task ValidateEvidenceAsync(Guid employee, Guid? document, Guid? version, bool self, CancellationToken ct)
     {
-        if (document.HasValue && !(await evidence.ListAsync(employee, false, ct))
+        if (document.HasValue && !(await evidence.ListAsync(employee, self, ct))
             .Any(x => x.DocumentId == document && x.VersionId == version))
             throw new KeyNotFoundException("Supporting document version is unavailable.");
     }
@@ -290,6 +310,23 @@ public sealed class BenefitRequestService(IBenefitRequestStore requests, IBenefi
         if (!actor.Sensitive && (kind is BenefitRequestKind.Reimbursement or BenefitRequestKind.FinancialAssistance
             or BenefitRequestKind.DependentCoverage || document.HasValue))
             throw new UnauthorizedAccessException();
+    }
+
+    private BenefitsActor RequestActor(bool self) => self
+        ? access.RequireOwn(BenefitsPermissions.SelfOwn, write: true)
+        : access.Require(BenefitsPermissions.RequestsManage, true);
+
+    private static void RequireOwner(BenefitsActor actor, BenefitRequest row)
+    {
+        if (row.EmployeeId != actor.EmployeeId) throw new KeyNotFoundException();
+    }
+
+    internal static BenefitRequestView ViewForActor(BenefitRequest row, BenefitsActor actor, bool self)
+    {
+        var view = View(row, self || actor.Sensitive);
+        return self && row.CreatedByUserId != actor.UserId
+            ? view with { Remarks = null, Reason = null, DocumentId = null, DocumentVersionId = null }
+            : view;
     }
 
     private static void CheckVersion(BenefitRequest row, byte[]? version)

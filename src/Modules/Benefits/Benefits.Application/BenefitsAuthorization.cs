@@ -27,5 +27,5 @@ public sealed record BenefitsActor(Guid CompanyId, Guid UserId, Guid? EmployeeId
 public interface IBenefitsAccess
 {
     BenefitsActor Require(string permission, bool write);
-    BenefitsActor RequireOwn(string permission);
+    BenefitsActor RequireOwn(string permission, bool write = false);
 }

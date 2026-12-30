@@ -28,7 +28,12 @@ public sealed class BenefitStatutoryMembershipService(IBenefitEligibilityStore s
     {
         var actor = access.RequireOwn(BenefitsPermissions.SelfOwn);
         if (actor.EmployeeId is not Guid employeeId) throw new UnauthorizedAccessException();
-        return await ViewAsync(actor, employeeId, ct);
+        var rows = await ViewAsync(actor with { Sensitive = false }, employeeId, ct);
+        return rows.Select(row => row with
+        {
+            Notes = null, DocumentReference = null, VerifiedByUserId = null, GovernmentIdentificationId = null,
+            EmployerCoverageContext = null, RegistrationReference = null
+        }).ToArray();
     }
 
     public async Task<BenefitStatutoryMembershipView> CreateAsync(BenefitStatutoryMembershipInput input, CancellationToken ct)

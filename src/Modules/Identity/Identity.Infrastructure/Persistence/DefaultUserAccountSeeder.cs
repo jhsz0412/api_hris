@@ -33,6 +33,7 @@ public sealed class DefaultUserAccountSeeder(IdentityDbContext db)
         "offboarding.self.own",
         "onboarding.self.own",
         "performance.self.own",
+        "benefits.self.own",
         "recruitment.interviews.own",
         "recruitment.opportunities.own",
         "scheduling.mine.read",

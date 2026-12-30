@@ -55,6 +55,14 @@ public sealed record BenefitLedgerEntryView(Guid Id, Guid EntitlementId, Guid Pe
 public sealed class BenefitEntitlementService(IBenefitEntitlementStore store, IBenefitEnrollmentStore enrollments,
     IBenefitCatalog catalog, IBenefitsAccess access, IBenefitsDirectory directory, TimeProvider clock)
 {
+    internal async Task<BenefitEntitlementView[]> ListOwnAsync(BenefitsActor actor, DateOnly today, CancellationToken ct)
+    {
+        var rows = await store.EntitlementsAsync(actor.CompanyId, null, actor.EmployeeId!.Value, null, ct);
+        foreach (var row in rows) await MaterializePeriodsAsync(actor, row, today, ct);
+        var views = await ToViewsAsync(actor.CompanyId, rows, ct);
+        return views.Select(row => row with { Notes = null }).ToArray();
+    }
+
     public async Task<BenefitEntitlementView[]> ListAsync(Guid? enrollmentId, Guid? employeeId, Guid? planId,
         CancellationToken ct)
     {

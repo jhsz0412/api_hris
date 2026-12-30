@@ -66,6 +66,19 @@ public sealed record BenefitEnrollmentBulkResult(BenefitEnrollmentView[] Enrolle
 public sealed class BenefitEnrollmentService(IBenefitCatalog catalog, IBenefitEligibilityStore eligibility,
     IBenefitEnrollmentStore store, IBenefitsAccess access, IBenefitsDirectory directory, TimeProvider clock)
 {
+    internal async Task<BenefitEnrollmentView[]> ListOwnAsync(BenefitsActor actor, CancellationToken ct)
+    {
+        var rows = await store.EnrollmentsAsync(actor.CompanyId, actor.EmployeeId!.Value, null, ct);
+        var views = await ToViewsAsync(actor.CompanyId, rows, ct);
+        return views.Select(row => row with
+        {
+            Dependents = row.Dependents.Select(dependent => dependent with
+            {
+                DocumentReference = null, Notes = null, VerifiedByUserId = null
+            }).ToArray()
+        }).ToArray();
+    }
+
     public async Task<BenefitEnrollmentView[]> ListAsync(Guid? employeeId, Guid? planId, CancellationToken ct)
     {
         var actor = access.Require(BenefitsPermissions.EnrollmentsRead, false);

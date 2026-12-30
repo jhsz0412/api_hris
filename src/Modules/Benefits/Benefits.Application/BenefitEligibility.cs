@@ -157,8 +157,23 @@ public sealed class BenefitEligibilityService(IBenefitCatalog catalog, IBenefitE
     {
         var actor = access.RequireOwn(BenefitsPermissions.SelfOwn);
         if (actor.EmployeeId is not Guid employeeId) throw new UnauthorizedAccessException();
-        return await DiscoverCoreAsync(actor.CompanyId, employeeId, ct);
+        var results = await DiscoverCoreAsync(actor.CompanyId, employeeId, ct);
+        return results.Select(row => row with
+        {
+            Plan = row.Plan with { Definition = row.Plan.Definition with { Notes = null } },
+            Eligibility = RedactException(row.Eligibility)
+        }).ToArray();
     }
+
+    private static BenefitEligibilityResult RedactException(BenefitEligibilityResult result) =>
+        result.ExceptionApplied is null ? result : result with
+        {
+            Reasons = result.Reasons.Select(reason => reason.StartsWith("Eligibility denied by individual exception:")
+                ? "An individual eligibility exception applies."
+                : reason.StartsWith("Eligibility granted by individual exception:")
+                    ? "An individual eligibility exception applies." : reason).ToArray(),
+            ExceptionApplied = null
+        };
 
     private async Task<BenefitEligiblePlanView[]> DiscoverCoreAsync(Guid company, Guid employeeId, CancellationToken ct)
     {

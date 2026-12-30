@@ -911,6 +911,28 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
         var history = (await finance.GetFromJsonAsync<BenefitRequestEventView[]>(path + "/history"))!;
         Assert.Single(history, entry => entry.Action == "Submitted");
         Assert.Single(history, entry => entry.Action == "Settlement confirmed");
+
+        using var self = await CreateScopedUserAsync(admin, "benefits-self-service", OrganizationSeeder.DefaultEmployeeId,
+            ScopeType.Own, BenefitsPermissions.SelfOwn);
+        var mine = (await self.GetFromJsonAsync<MyBenefitsView>("/api/benefits/mine"))!;
+        Assert.Equal(OrganizationSeeder.DefaultEmployeeId, mine.EmployeeId);
+        Assert.Null(Assert.Single(mine.Requests).Reason);
+        Assert.Equal(HttpStatusCode.Forbidden, (await self.GetAsync("/api/benefits/requests")).StatusCode);
+        var selfId = Guid.NewGuid();
+        var selfPath = $"/api/benefits/mine/requests/{selfId}";
+        Assert.Equal(HttpStatusCode.NotFound,
+            (await self.PutAsJsonAsync(selfPath + "/draft", input with { EmployeeId = Guid.NewGuid() })).StatusCode);
+        var draft = await self.PutAsJsonAsync(selfPath + "/draft", input with { EmployeeId = Guid.Empty });
+        draft.EnsureSuccessStatusCode();
+        var selfRow = (await draft.Content.ReadFromJsonAsync<BenefitRequestView>())!;
+        Assert.Equal(OrganizationSeeder.DefaultEmployeeId, selfRow.EmployeeId);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await self.PostAsJsonAsync($"/api/benefits/requests/{selfId}/settle", settlement)).StatusCode);
+        var withdrawn = await self.PostAsJsonAsync(selfPath + "/withdraw",
+            new { rowVersion = selfRow.RowVersion, reason = "No longer needed" });
+        withdrawn.EnsureSuccessStatusCode();
+        Assert.Equal(BenefitRequestStatus.Withdrawn,
+            (await withdrawn.Content.ReadFromJsonAsync<BenefitRequestView>())!.Status);
     }
 
     [Fact]

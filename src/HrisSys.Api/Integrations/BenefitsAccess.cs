@@ -22,10 +22,10 @@ internal sealed class BenefitsAccess(CurrentAccess current, CompanyAccess scope)
         return new(company, current.Id, employee, true, IsSensitive(company));
     }
 
-    public BenefitsActor RequireOwn(string permission)
+    public BenefitsActor RequireOwn(string permission, bool write = false)
     {
         if (current.SessionId is null || current.MustChangePassword || scope.CompanyId is not Guid company ||
-            scope.ReadCompanyIds.Count != 1 || !scope.CanReadCompany(company))
+            scope.ReadCompanyIds.Count != 1 || !(write ? scope.CanWriteCompany(company) : scope.CanReadCompany(company)))
             throw new UnauthorizedAccessException();
         if (!current.EmployeeByCompany.TryGetValue(company, out var employee) || employee == Guid.Empty)
             throw new UnauthorizedAccessException();

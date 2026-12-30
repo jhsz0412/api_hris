@@ -115,7 +115,7 @@ public sealed class BenefitCatalogTests
     private sealed class Access(Guid company) : IBenefitsAccess
     {
         public BenefitsActor Require(string permission, bool write) => new(company, Guid.NewGuid(), null);
-        public BenefitsActor RequireOwn(string permission) => new(company, Guid.NewGuid(), null, false);
+        public BenefitsActor RequireOwn(string permission, bool write = false) => new(company, Guid.NewGuid(), null, false);
     }
 }
 
