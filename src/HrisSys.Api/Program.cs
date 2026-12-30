@@ -87,6 +87,7 @@ if (organizationEnabled)
     services.AddOvertime(config);
     services.AddScoped<IOvertimeAccess, OvertimeAccess>();
     services.AddScoped<IOvertimePolicyDirectory, OvertimePolicyDirectory>();
+    services.AddScoped<IOvertimeRequestDirectory, OvertimeRequestDirectory>();
     services.AddScoped<IBenefitsAccess, BenefitsAccess>();
     services.AddScoped<IBenefitsDirectory, BenefitsDirectory>();
     services.AddScoped<IBenefitEvidence, EmployeeFileBenefitEvidence>();

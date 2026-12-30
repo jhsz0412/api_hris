@@ -16,7 +16,8 @@ internal sealed class OvertimeAccess(CurrentAccess current, CompanyAccess compan
     {
         if (current.SessionId is null || current.MustChangePassword || companies.CompanyId is not Guid company ||
             companies.ReadCompanyIds.Count != 1 || !(write ? companies.CanWriteCompany(company) : companies.CanReadCompany(company)) ||
-            !current.Grants.Any(x => x.CompanyId == company && x.Permission == permission && x.ScopeType == ScopeType.Organization))
+            !current.Grants.Any(x => x.CompanyId == company && x.Permission == permission &&
+                (permission is not (OvertimePermissions.PoliciesRead or OvertimePermissions.PoliciesManage) || x.ScopeType == ScopeType.Organization)))
             throw new UnauthorizedAccessException();
         var employee = current.EmployeeByCompany.TryGetValue(company, out var id) ? (Guid?)id : null;
         return new(company, current.Id, employee);

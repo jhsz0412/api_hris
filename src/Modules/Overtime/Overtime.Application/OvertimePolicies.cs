@@ -2,7 +2,7 @@ using Overtime.Domain;
 
 namespace Overtime.Application;
 
-public static class OvertimePermissions
+public static partial class OvertimePermissions
 {
     public const string PoliciesRead = "overtime.policies.read";
     public const string PoliciesManage = "overtime.policies.manage";
@@ -15,7 +15,7 @@ public interface IOvertimeAccess
     OvertimeActor Require(string permission, bool write);
 }
 
-public interface IOvertimeStore
+public partial interface IOvertimeStore
 {
     Task<OvertimePolicyRevision[]> PoliciesAsync(Guid company, CancellationToken ct);
     Task<OvertimePolicyRevision?> PolicyAtAsync(Guid company, DateOnly date, CancellationToken ct);

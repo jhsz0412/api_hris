@@ -21,6 +21,7 @@ public static class DependencyInjection
         services.AddScoped<LeavePolicyService>();
         services.AddScoped<LeaveCalendarService>();
         services.AddScoped<IScheduleChangeLeaveCheck, ScheduleChangeLeaveCheck>();
+        services.AddScoped<ILeaveWorkConflictReader, ScheduleChangeLeaveCheck>();
         services.AddScoped<LeaveBalanceService>();
         services.AddScoped<LeaveApplicationService>();
         services.AddHostedService<LeaveDraftAttachmentCleanup>();

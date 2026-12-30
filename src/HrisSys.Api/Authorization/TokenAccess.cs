@@ -5,6 +5,7 @@ using Identity.Application.Interfaces;
 using Identity.Application.Services;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Performance.Application;
+using Overtime.Application;
 using Timekeeping.Application;
 
 namespace HrisSys.Api.Authorization;
@@ -87,7 +88,8 @@ internal static class TokenAccess
                              BenefitsPermissions.SettlementManage or
                              BenefitsPermissions.OverviewRead or BenefitsPermissions.HandoffRead or
                              BenefitsPermissions.HandoffManage or
-                             BenefitsPermissions.SensitiveRead or BenefitsPermissions.SelfOwn
+                             BenefitsPermissions.SensitiveRead or BenefitsPermissions.SelfOwn or
+                             OvertimePermissions.RequestsRead or OvertimePermissions.RequestsManage or OvertimePermissions.ExceptionsManage
                              ? access.HasPermissionForEverySelectedCompany(g.Permission)
                              : access.HasGlobal(g.Permission))
                      .Select(g => g.Permission).Distinct())
