@@ -89,23 +89,23 @@ public sealed record BenefitPlanDefinition(
     }
 }
 
-internal static class BenefitValidation
+public static class BenefitValidation
 {
-    internal static bool Required(string? value, int length) =>
+    public static bool Required(string? value, int length) =>
         !string.IsNullOrWhiteSpace(value) && value.Trim().Length <= length;
 
-    internal static bool Money(decimal value) => value is >= 0 and <= 999_999_999.99m && decimal.Round(value, 2) == value;
-    internal static bool MoneyPositive(decimal value) => value is > 0 and <= 999_999_999.99m && decimal.Round(value, 2) == value;
-    internal static bool Percentage(decimal value) => value is > 0 and <= 100 && decimal.Round(value, 2) == value;
+    public static bool Money(decimal value) => value is >= 0 and <= 999_999_999.99m && decimal.Round(value, 2) == value;
+    public static bool MoneyPositive(decimal value) => value is > 0 and <= 999_999_999.99m && decimal.Round(value, 2) == value;
+    public static bool Percentage(decimal value) => value is > 0 and <= 100 && decimal.Round(value, 2) == value;
 
-    internal static string Code(string? value, string label)
+    public static string Code(string? value, string label)
     {
         if (!Required(value, 40) || value!.Trim().Any(c => !char.IsAsciiLetterOrDigit(c) && c != '-'))
             throw new ArgumentException($"Provide a {label} code of up to 40 letters, digits, or hyphens.");
         return value.Trim().ToUpperInvariant();
     }
 
-    internal static string? Optional(string? value, int length, string label)
+    public static string? Optional(string? value, int length, string label)
     {
         if (string.IsNullOrWhiteSpace(value)) return null;
         var trimmed = value.Trim();
@@ -113,7 +113,7 @@ internal static class BenefitValidation
         return trimmed;
     }
 
-    internal static Guid Company(Guid companyId)
+    public static Guid Company(Guid companyId)
     {
         if (companyId == Guid.Empty) throw new ArgumentException("A company is required.");
         return companyId;

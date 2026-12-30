@@ -847,5 +847,309 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
         });
         Assert.Equal(HttpStatusCode.BadRequest, foreignEmployee.StatusCode);
     }
+
+    [Fact]
+    public async Task BenefitsEntitlementsEnforceLedgerBalancesIdempotencyAndIsolation()
+    {
+        using var anonymous = BrowserClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/benefits/entitlements")).StatusCode);
+
+        using var admin = await StartAdminAsync();
+        var options = (await admin.GetFromJsonAsync<BenefitPlanOptions>("/api/benefits/plans/options"))!;
+        var type = (await admin.GetFromJsonAsync<BenefitTypeView[]>("/api/benefits/types"))!
+            .Single(x => x.Code == "ALLOWANCE");
+        var category = options.Categories.Single(x => x.Code == "HEALTH-MEDICAL");
+        var planResponse = await admin.PostAsJsonAsync("/api/benefits/plans", new
+        {
+            code = "ENTITLE-ALLOWANCE",
+            definition = new
+            {
+                name = "Wellness Allowance", categoryId = category.Id, benefitTypeId = type.Id,
+                effectiveFrom = "2030-01-01", coverageAmount = 100000m,
+                employeeContribution = new { type = 0, value = 0m },
+                employerContribution = new { type = 0, value = 0m },
+                allowsDependents = false, requiresApproval = false,
+                eligibility = new
+                {
+                    departmentIds = Array.Empty<Guid>(), positionIds = Array.Empty<Guid>(),
+                    employmentTypeIds = Array.Empty<Guid>(), employmentStatusIds = Array.Empty<Guid>(),
+                    minimumTenureDays = 0, requiresRegularization = false, waitingPeriodDays = 0
+                }
+            }
+        });
+        Assert.Equal(HttpStatusCode.OK, planResponse.StatusCode);
+        var plan = (await planResponse.Content.ReadFromJsonAsync<BenefitPlanView>())!;
+        var publishResponse = await admin.PostAsJsonAsync($"/api/benefits/plans/{plan.Id}/publish",
+            new { rowVersion = plan.RowVersion });
+        Assert.Equal(HttpStatusCode.OK, publishResponse.StatusCode);
+        plan = (await publishResponse.Content.ReadFromJsonAsync<BenefitPlanView>())!;
+
+        var enrollmentResponse = await admin.PostAsJsonAsync("/api/benefits/enrollments", new
+        {
+            employeeId = OrganizationSeeder.DefaultEmployeeId, planId = plan.Id,
+            coverageStartDate = "2030-01-01", coverageEndDate = "2030-03-31", providerReference = "PROV-ENT",
+            premiumArrangement = (int)BenefitPremiumArrangement.EmployerPaid, employeePremiumAmount = 0m,
+            employerPremiumAmount = 1000m, dependents = Array.Empty<object>()
+        });
+        Assert.Equal(HttpStatusCode.OK, enrollmentResponse.StatusCode);
+        var enrollment = (await enrollmentResponse.Content.ReadFromJsonAsync<BenefitEnrollmentView>())!;
+
+        var input = new
+        {
+            enrollmentId = enrollment.Id, code = "wellness-2030", name = "Wellness Allowance",
+            unit = (int)BenefitEntitlementUnit.Currency, periodType = (int)BenefitEntitlementPeriodType.Monthly,
+            periodAmount = 300m, effectiveFrom = "2030-01-16", effectiveTo = "2030-03-31",
+            prorateByDays = true, allowsCarryover = true, maxCarryoverAmount = 200m,
+            carryoverExpiryDays = 20, notes = "Monthly allowance"
+        };
+        var badDates = await admin.PostAsJsonAsync("/api/benefits/entitlements", new
+        {
+            enrollmentId = enrollment.Id, code = "BAD-DATES", name = "Bad dates",
+            unit = (int)BenefitEntitlementUnit.Currency, periodType = (int)BenefitEntitlementPeriodType.Monthly,
+            periodAmount = 300m, effectiveFrom = "2029-12-01", effectiveTo = "2030-03-31",
+            prorateByDays = true, allowsCarryover = false, maxCarryoverAmount = 0m,
+            carryoverExpiryDays = (int?)null, notes = (string?)null
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, badDates.StatusCode);
+        var badCarryover = await admin.PostAsJsonAsync("/api/benefits/entitlements", new
+        {
+            enrollmentId = enrollment.Id, code = "BAD-CARRY", name = "Bad carryover",
+            unit = (int)BenefitEntitlementUnit.Currency, periodType = (int)BenefitEntitlementPeriodType.Monthly,
+            periodAmount = 300m, effectiveFrom = "2030-01-01", effectiveTo = "2030-03-31",
+            prorateByDays = true, allowsCarryover = true, maxCarryoverAmount = 0m,
+            carryoverExpiryDays = 20, notes = (string?)null
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, badCarryover.StatusCode);
+
+        var createResponse = await admin.PostAsJsonAsync("/api/benefits/entitlements", input);
+        Assert.Equal(HttpStatusCode.OK, createResponse.StatusCode);
+        var entitlement = (await createResponse.Content.ReadFromJsonAsync<BenefitEntitlementView>())!;
+        Assert.Equal("WELLNESS-2030", entitlement.Code);
+        Assert.Equal("Wellness Allowance", entitlement.Name);
+        Assert.Equal(enrollment.Id, entitlement.EnrollmentId);
+        Assert.Equal("System Administrator", entitlement.EmployeeName);
+        Assert.Equal("ENTITLE-ALLOWANCE", entitlement.PlanCode);
+        Assert.Equal(154.84m, Assert.Single(entitlement.Periods).GrantedAmount);
+        Assert.True(entitlement.Periods[0].PeriodStartDate == new DateOnly(2030, 1, 1));
+        Assert.Equal(new DateOnly(2030, 1, 31), entitlement.Periods[0].PeriodEndDate);
+
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync("/api/benefits/entitlements",
+            input)).StatusCode);
+        var foreignEnrollment = await admin.PostAsJsonAsync("/api/benefits/entitlements", new
+        {
+            enrollmentId = Guid.NewGuid(), code = "FOREIGN-ENR", name = "Foreign",
+            unit = 1, periodType = 1, periodAmount = 10m, effectiveFrom = "2030-01-01",
+            effectiveTo = "2030-01-31", prorateByDays = false, allowsCarryover = false,
+            maxCarryoverAmount = 0m, carryoverExpiryDays = (int?)null, notes = (string?)null
+        });
+        Assert.Equal(HttpStatusCode.NotFound, foreignEnrollment.StatusCode);
+
+        // Update with optimistic concurrency.
+        var staleUpdate = await admin.PutAsJsonAsync($"/api/benefits/entitlements/{entitlement.Id}", new
+        {
+            name = "Stale", notes = entitlement.Notes, isActive = true,
+            rowVersion = Convert.ToBase64String([9, 9, 9])
+        });
+        Assert.Equal(HttpStatusCode.Conflict, staleUpdate.StatusCode);
+        var updateResponse = await admin.PutAsJsonAsync($"/api/benefits/entitlements/{entitlement.Id}", new
+        {
+            name = "Wellness Allowance 2030", notes = "Updated notes", isActive = true,
+            rowVersion = entitlement.RowVersion
+        });
+        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
+        entitlement = (await updateResponse.Content.ReadFromJsonAsync<BenefitEntitlementView>())!;
+        Assert.Equal("Wellness Allowance 2030", entitlement.Name);
+        Assert.Equal("Updated notes", entitlement.Notes);
+
+        // Materialize February: January closes, prorated balance carries over with an expiry date.
+        var ensureFeb = await admin.PostAsJsonAsync($"/api/benefits/entitlements/{entitlement.Id}/periods/ensure",
+            new { asOfDate = "2030-02-10" });
+        Assert.Equal(HttpStatusCode.OK, ensureFeb.StatusCode);
+        entitlement = (await ensureFeb.Content.ReadFromJsonAsync<BenefitEntitlementView>())!;
+        Assert.Equal(2, entitlement.Periods.Length);
+        Assert.Equal(BenefitEntitlementPeriodStatus.Closed, entitlement.Periods[0].Status);
+        Assert.Equal(BenefitEntitlementPeriodStatus.Open, entitlement.Periods[1].Status);
+        var february = entitlement.Periods[1];
+        Assert.Equal(new DateOnly(2030, 2, 1), february.PeriodStartDate);
+        Assert.Equal(new DateOnly(2030, 2, 28), february.PeriodEndDate);
+        Assert.Equal(300m, february.GrantedAmount);
+        Assert.Equal(154.84m, february.CarryoverAmount);
+        Assert.Equal(new DateOnly(2030, 2, 21), february.CarryoverExpiresOn);
+        Assert.Equal(454.84m, february.AvailableAmount);
+        Assert.Equal(454.84m, entitlement.TotalAvailable);
+
+        // Adjustments require a reason and cannot drive available balance below zero.
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/adjustments",
+            new { amount = 100m, reason = "", idempotencyKey = "adj-bad" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/adjustments",
+            new { amount = -5000m, reason = "Too much", idempotencyKey = "adj-too-much" })).StatusCode);
+        var adjustResponse = await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/adjustments",
+            new { amount = 100m, reason = "Top-up", idempotencyKey = "adj-1" });
+        Assert.Equal(HttpStatusCode.OK, adjustResponse.StatusCode);
+        var adjustment = (await adjustResponse.Content.ReadFromJsonAsync<BenefitLedgerEntryView>())!;
+        Assert.Equal(BenefitLedgerEntryType.Adjustment, adjustment.EntryType);
+        Assert.Equal(100m, adjustment.Amount);
+        var adjustReplay = await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/adjustments",
+            new { amount = 100m, reason = "Top-up", idempotencyKey = "adj-1" });
+        Assert.Equal(HttpStatusCode.OK, adjustReplay.StatusCode);
+        Assert.Equal(adjustment.Id, (await adjustReplay.Content.ReadFromJsonAsync<BenefitLedgerEntryView>())!.Id);
+
+        // Reserve, idempotent utilization, release, and reversal.
+        var reserveResponse = await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/reservations",
+            new { amount = 120m, sourceReference = "CLAIM-1", reason = "Pending claim", idempotencyKey = "res-1" });
+        Assert.Equal(HttpStatusCode.OK, reserveResponse.StatusCode);
+        var reservation = (await reserveResponse.Content.ReadFromJsonAsync<BenefitLedgerEntryView>())!;
+        Assert.Equal(120m, reservation.Amount);
+        Assert.Equal(120m, reservation.RemainingAmount);
+        var reserveReplay = await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/reservations",
+            new { amount = 120m, sourceReference = "CLAIM-1", reason = "Pending claim", idempotencyKey = "res-1" });
+        Assert.Equal(HttpStatusCode.OK, reserveReplay.StatusCode);
+        Assert.Equal(reservation.Id, (await reserveReplay.Content.ReadFromJsonAsync<BenefitLedgerEntryView>())!.Id);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/reservations",
+            new { amount = 10000m, idempotencyKey = "res-too-much" })).StatusCode);
+
+        var utilizeResponse = await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/reservations/{reservation.Id}/utilize",
+            new { amount = 70m, sourceReference = "CLAIM-1", idempotencyKey = "util-1" });
+        Assert.Equal(HttpStatusCode.OK, utilizeResponse.StatusCode);
+        var utilization = (await utilizeResponse.Content.ReadFromJsonAsync<BenefitLedgerEntryView>())!;
+        Assert.Equal(70m, utilization.Amount);
+        Assert.Equal(70m, utilization.RemainingAmount);
+        Assert.Equal(reservation.Id, utilization.RelatedEntryId);
+        var utilizeReplay = await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/reservations/{reservation.Id}/utilize",
+            new { amount = 70m, sourceReference = "CLAIM-1", idempotencyKey = "util-1" });
+        Assert.Equal(HttpStatusCode.OK, utilizeReplay.StatusCode);
+        Assert.Equal(utilization.Id, (await utilizeReplay.Content.ReadFromJsonAsync<BenefitLedgerEntryView>())!.Id);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/reservations/{reservation.Id}/utilize",
+            new { amount = 100m, idempotencyKey = "util-over" })).StatusCode);
+
+        var releaseResponse = await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/reservations/{reservation.Id}/release",
+            new { amount = 50m, idempotencyKey = "rel-1" });
+        Assert.Equal(HttpStatusCode.OK, releaseResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/reservations/{reservation.Id}/release",
+            new { amount = 1m, idempotencyKey = "rel-over" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/utilizations/{utilization.Id}/reverse",
+            new { amount = 80m, reason = "Too much", idempotencyKey = "rev-over" })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/utilizations/{utilization.Id}/reverse",
+            new { amount = 20m, reason = "", idempotencyKey = "rev-bad" })).StatusCode);
+        var reverseResponse = await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/utilizations/{utilization.Id}/reverse",
+            new { amount = 20m, reason = "Billing correction", idempotencyKey = "rev-1" });
+        Assert.Equal(HttpStatusCode.OK, reverseResponse.StatusCode);
+        var reversal = (await reverseResponse.Content.ReadFromJsonAsync<BenefitLedgerEntryView>())!;
+        Assert.Equal(BenefitLedgerEntryType.Reversal, reversal.EntryType);
+        Assert.Equal(20m, reversal.Amount);
+        Assert.Equal(utilization.Id, reversal.RelatedEntryId);
+
+        // Second reservation left open; utilization remains allowed against closed-period reservations.
+        var secondReserve = await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/reservations",
+            new { amount = 30m, idempotencyKey = "res-2" });
+        Assert.Equal(HttpStatusCode.OK, secondReserve.StatusCode);
+        var secondReservation = (await secondReserve.Content.ReadFromJsonAsync<BenefitLedgerEntryView>())!;
+
+        var ledgerBefore = (await admin.GetFromJsonAsync<BenefitLedgerEntryView[]>(
+            $"/api/benefits/entitlements/{entitlement.Id}/ledger"))!;
+        var februaryId = february.Id;
+        Assert.Contains(ledgerBefore, x => x.Id == reservation.Id && x.EntryType == BenefitLedgerEntryType.Reservation);
+        Assert.Contains(ledgerBefore, x => x.Id == utilization.Id && x.EntryType == BenefitLedgerEntryType.Utilization);
+        Assert.Contains(ledgerBefore, x => x.RelatedEntryId == utilization.Id &&
+            x.EntryType == BenefitLedgerEntryType.Reversal && x.Amount == 20m);
+
+        var currentAfterOps = (await admin.GetFromJsonAsync<BenefitEntitlementView>(
+            $"/api/benefits/entitlements/{entitlement.Id}"))!;
+        Assert.Equal(504.84m - 30m, currentAfterOps.TotalAvailable);
+        Assert.Equal(30m, currentAfterOps.TotalReserved);
+        Assert.Equal(50m, currentAfterOps.TotalUtilized);
+
+        // Advance to March: February closes, carryover expires, and new carryforward is capped.
+        var ensureMar = await admin.PostAsJsonAsync($"/api/benefits/entitlements/{entitlement.Id}/periods/ensure",
+            new { asOfDate = "2030-03-31" });
+        Assert.Equal(HttpStatusCode.OK, ensureMar.StatusCode);
+        entitlement = (await ensureMar.Content.ReadFromJsonAsync<BenefitEntitlementView>())!;
+        Assert.Equal(3, entitlement.Periods.Length);
+        var closedFebruary = entitlement.Periods.Single(x => x.Id == februaryId);
+        Assert.Equal(BenefitEntitlementPeriodStatus.Closed, closedFebruary.Status);
+        Assert.Equal(154.84m, closedFebruary.ExpiredAmount);
+        var march = entitlement.Periods[2];
+        Assert.Equal(BenefitEntitlementPeriodStatus.Open, march.Status);
+        Assert.Equal(new DateOnly(2030, 3, 1), march.PeriodStartDate);
+        Assert.Equal(200m, march.CarryoverAmount);
+        Assert.Equal(new DateOnly(2030, 3, 21), march.CarryoverExpiresOn);
+        Assert.Equal(200m, march.ExpiredAmount);
+        Assert.Equal(300m, march.AvailableAmount);
+
+        // Closed-period adjustments are rejected; closed-period utilization is still permitted.
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/adjustments",
+            new { amount = 10m, reason = "Closed period", idempotencyKey = "adj-closed",
+                effectiveDate = "2030-02-15" })).StatusCode);
+        var closedUtilize = await admin.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/reservations/{secondReservation.Id}/utilize",
+            new { amount = 10m, idempotencyKey = "util-closed" });
+        Assert.Equal(HttpStatusCode.OK, closedUtilize.StatusCode);
+        var closedEntry = (await closedUtilize.Content.ReadFromJsonAsync<BenefitLedgerEntryView>())!;
+        Assert.Equal(februaryId, closedEntry.PeriodId);
+        Assert.Equal(new DateOnly(2030, 2, 1), closedEntry.PeriodStartDate);
+        Assert.Equal(10m, closedEntry.RemainingAmount);
+
+        // Foreign-company entitlement rows never appear in scoped queries or by id.
+        var foreignCompany = Guid.NewGuid();
+        Guid foreignId;
+        await using (var scope = Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<BenefitsDbContext>();
+            var foreign = new BenefitEntitlement(foreignCompany, Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+                "FOREIGN-ENT", "Foreign entitlement", BenefitEntitlementUnit.Currency,
+                BenefitEntitlementPeriodType.Monthly, 100m, new DateOnly(2030, 1, 1),
+                new DateOnly(2030, 1, 31), false, false, 0m, null, null);
+            db.Entitlements.Add(foreign);
+            await db.SaveChangesAsync();
+            foreignId = foreign.Id;
+        }
+        var listed = (await admin.GetFromJsonAsync<BenefitEntitlementView[]>("/api/benefits/entitlements"))!;
+        Assert.Single(listed);
+        Assert.Equal(entitlement.Id, listed[0].Id);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync(
+            $"/api/benefits/entitlements/{foreignId}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync(
+            $"/api/benefits/entitlements/{Guid.NewGuid()}")).StatusCode);
+
+        // RBAC: readers can inspect but cannot mutate; anonymous is rejected.
+        using var reader = await CreateScopedUserAsync(admin, "benefits.entitlement-reader",
+            OrganizationSeeder.DefaultEmployeeId, ScopeType.Organization, BenefitsPermissions.EntitlementsRead);
+        Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync("/api/benefits/entitlements")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/ledger")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/adjustments",
+            new { amount = 10m, reason = "No manage", idempotencyKey = "adj-forbidden" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(
+            $"/api/benefits/entitlements/{entitlement.Id}/ledger")).StatusCode);
+
+        for (var attempt = 0; attempt < 2; attempt++)
+        {
+            var ensure = await admin.PostAsJsonAsync($"/api/benefits/entitlements/{entitlement.Id}/periods/ensure",
+                new { asOfDate = "2030-04-01" });
+            Assert.Equal(HttpStatusCode.OK, ensure.StatusCode);
+            var closed = (await ensure.Content.ReadFromJsonAsync<BenefitEntitlementView>())!;
+            Assert.Equal(BenefitEntitlementPeriodStatus.Closed, closed.Periods[^1].Status);
+            Assert.Equal(0m, closed.TotalAvailable);
+            Assert.Equal(500m, closed.Periods[^1].ExpiredAmount);
+        }
+    }
 }
 

@@ -2,6 +2,7 @@ using Benefits.Application;
 using Benefits.Domain;
 using BuildingBlocks.Infrastructure;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,6 +22,9 @@ public sealed class BenefitsDbContext(DbContextOptions<BenefitsDbContext> option
     public DbSet<BenefitEnrollment> Enrollments => Set<BenefitEnrollment>();
     public DbSet<BenefitEnrollmentDependent> EnrollmentDependents => Set<BenefitEnrollmentDependent>();
     public DbSet<BenefitEnrollmentHistory> EnrollmentHistory => Set<BenefitEnrollmentHistory>();
+    public DbSet<BenefitEntitlement> Entitlements => Set<BenefitEntitlement>();
+    public DbSet<BenefitEntitlementPeriod> EntitlementPeriods => Set<BenefitEntitlementPeriod>();
+    public DbSet<BenefitLedgerEntry> LedgerEntries => Set<BenefitLedgerEntry>();
 
     public static void Configure(DbContextOptionsBuilder options, string? connection = null) =>
         options.UseSqlServer(connection, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "benefits"));
@@ -164,6 +168,62 @@ public sealed class BenefitsDbContext(DbContextOptions<BenefitsDbContext> option
                 .HasForeignKey(x => new { x.CompanyId, x.EnrollmentId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
+
+        model.Entity<BenefitEntitlement>(entity =>
+        {
+            entity.ToTable("Entitlements", table => table.HasCheckConstraint("CK_Benefits_Entitlement_Domain",
+                "[Unit] BETWEEN 1 AND 2 AND [PeriodType] BETWEEN 1 AND 5 AND [PeriodAmount] > 0 AND " +
+                "[MaxCarryoverAmount] >= 0 AND [EffectiveTo] >= [EffectiveFrom]"));
+            entity.Property(x => x.Code).HasMaxLength(40);
+            entity.Property(x => x.Name).HasMaxLength(150);
+            entity.Property(x => x.Notes).HasMaxLength(1000);
+            entity.Property(x => x.PeriodAmount).HasPrecision(18, 2);
+            entity.Property(x => x.MaxCarryoverAmount).HasPrecision(18, 2);
+            entity.Property(x => x.RowVersion).IsRowVersion();
+            entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
+            entity.HasIndex(x => new { x.CompanyId, x.Code }).IsUnique();
+            entity.HasIndex(x => new { x.CompanyId, x.EnrollmentId });
+            entity.HasIndex(x => new { x.CompanyId, x.EmployeeId });
+            entity.HasIndex(x => new { x.CompanyId, x.PlanId });
+            entity.HasOne<BenefitEnrollment>().WithMany()
+                .HasForeignKey(x => new { x.CompanyId, x.EnrollmentId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        model.Entity<BenefitEntitlementPeriod>(entity =>
+        {
+            entity.ToTable("EntitlementPeriods", table => table.HasCheckConstraint("CK_Benefits_EntitlementPeriod_Domain",
+                "[Status] BETWEEN 1 AND 2 AND [PeriodAmount] >= 0 AND [GrantAmount] >= 0 AND " +
+                "[PeriodEndDate] >= [PeriodStartDate]"));
+            entity.Property(x => x.PeriodAmount).HasPrecision(18, 2);
+            entity.Property(x => x.GrantAmount).HasPrecision(18, 2);
+            entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
+            entity.HasIndex(x => new { x.CompanyId, x.EntitlementId, x.PeriodStartDate }).IsUnique();
+            entity.HasOne<BenefitEntitlement>().WithMany()
+                .HasForeignKey(x => new { x.CompanyId, x.EntitlementId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        model.Entity<BenefitLedgerEntry>(entity =>
+        {
+            entity.ToTable("LedgerEntries", table => table.HasCheckConstraint("CK_Benefits_LedgerEntry_Domain",
+                "[EntryType] BETWEEN 1 AND 8 AND [Amount] <> 0"));
+            entity.Property(x => x.Amount).HasPrecision(18, 2);
+            entity.Property(x => x.IdempotencyKey).HasMaxLength(100);
+            entity.Property(x => x.SourceReference).HasMaxLength(200);
+            entity.Property(x => x.Reason).HasMaxLength(1000);
+            entity.HasAlternateKey(x => new { x.CompanyId, x.Id });
+            entity.HasIndex(x => new { x.CompanyId, x.IdempotencyKey }).IsUnique();
+            entity.HasIndex(x => new { x.CompanyId, x.EntitlementId, x.OccurredAtUtc });
+            entity.HasIndex(x => new { x.CompanyId, x.PeriodId });
+            entity.HasIndex(x => new { x.CompanyId, x.RelatedEntryId });
+            entity.HasOne<BenefitEntitlement>().WithMany()
+                .HasForeignKey(x => new { x.CompanyId, x.EntitlementId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+            entity.HasOne<BenefitEntitlementPeriod>().WithMany()
+                .HasForeignKey(x => new { x.CompanyId, x.PeriodId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
+        });
     }
 }
 
@@ -177,17 +237,19 @@ public static class BenefitsRegistration
         services.AddScoped<IBenefitCatalog>(sp => sp.GetRequiredService<BenefitCatalogRepository>());
         services.AddScoped<IBenefitEligibilityStore>(sp => sp.GetRequiredService<BenefitCatalogRepository>());
         services.AddScoped<IBenefitEnrollmentStore>(sp => sp.GetRequiredService<BenefitCatalogRepository>());
+        services.AddScoped<IBenefitEntitlementStore>(sp => sp.GetRequiredService<BenefitCatalogRepository>());
         services.AddScoped<BenefitCatalogService>();
         services.AddScoped<BenefitPlanService>();
         services.AddScoped<BenefitEligibilityService>();
         services.AddScoped<BenefitStatutoryMembershipService>();
         services.AddScoped<BenefitEnrollmentService>();
+        services.AddScoped<BenefitEntitlementService>();
         return services;
     }
 }
 
 internal sealed class BenefitCatalogRepository(BenefitsDbContext db) : IBenefitCatalog, IBenefitEligibilityStore,
-    IBenefitEnrollmentStore
+    IBenefitEnrollmentStore, IBenefitEntitlementStore
 {
     public Task<BenefitCategory[]> CategoriesAsync(Guid companyId, CancellationToken ct) =>
         db.Categories.AsNoTracking().Where(x => x.CompanyId == companyId)
@@ -275,5 +337,67 @@ internal sealed class BenefitCatalogRepository(BenefitsDbContext db) : IBenefitC
     public void Add(BenefitEnrollment value) => db.Enrollments.Add(value);
     public void Add(BenefitEnrollmentDependent value) => db.EnrollmentDependents.Add(value);
     public void Add(BenefitEnrollmentHistory value) => db.EnrollmentHistory.Add(value);
+
+    public Task<BenefitEntitlement[]> EntitlementsAsync(Guid companyId, Guid? enrollmentId, Guid? employeeId,
+        Guid? planId, CancellationToken ct) =>
+        db.Entitlements.AsNoTracking().Where(x => x.CompanyId == companyId &&
+            (!enrollmentId.HasValue || x.EnrollmentId == enrollmentId.Value) &&
+            (!employeeId.HasValue || x.EmployeeId == employeeId.Value) &&
+            (!planId.HasValue || x.PlanId == planId.Value)).OrderByDescending(x => x.CreatedAtUtc).ToArrayAsync(ct);
+
+    public Task<BenefitEntitlement?> EntitlementAsync(Guid companyId, Guid id, CancellationToken ct) =>
+        db.Entitlements.SingleOrDefaultAsync(x => x.CompanyId == companyId && x.Id == id, ct);
+
+    public Task<bool> EntitlementCodeExistsAsync(Guid companyId, string code, Guid? exceptId, CancellationToken ct) =>
+        db.Entitlements.AnyAsync(x => x.CompanyId == companyId && x.Code == code &&
+            (!exceptId.HasValue || x.Id != exceptId.Value), ct);
+
+    public Task<BenefitEntitlementPeriod[]> PeriodsAsync(Guid companyId, Guid entitlementId, CancellationToken ct) =>
+        db.EntitlementPeriods.Where(x => x.CompanyId == companyId &&
+            x.EntitlementId == entitlementId).OrderBy(x => x.PeriodStartDate).ToArrayAsync(ct);
+
+    public Task<BenefitLedgerEntry[]> LedgerAsync(Guid companyId, Guid entitlementId, Guid? periodId,
+        CancellationToken ct) =>
+        db.LedgerEntries.AsNoTracking().Where(x => x.CompanyId == companyId && x.EntitlementId == entitlementId &&
+            (!periodId.HasValue || x.PeriodId == periodId.Value))
+            .OrderBy(x => x.EffectiveDate).ThenBy(x => x.OccurredAtUtc).ToArrayAsync(ct);
+
+    public Task<BenefitLedgerEntry?> LedgerEntryAsync(Guid companyId, Guid entitlementId, Guid entryId,
+        CancellationToken ct) =>
+        db.LedgerEntries.SingleOrDefaultAsync(x => x.CompanyId == companyId && x.EntitlementId == entitlementId &&
+            x.Id == entryId, ct);
+
+    public Task<BenefitLedgerEntry?> LedgerByIdempotencyKeyAsync(Guid companyId, string key, CancellationToken ct) =>
+        db.LedgerEntries.AsNoTracking().SingleOrDefaultAsync(x => x.CompanyId == companyId &&
+            x.IdempotencyKey == key, ct);
+
+    public void Add(BenefitEntitlement value) => db.Entitlements.Add(value);
+    public void Add(BenefitEntitlementPeriod value) => db.EntitlementPeriods.Add(value);
+    public void Add(BenefitLedgerEntry value) => db.LedgerEntries.Add(value);
+
+    public async Task<T> InTransactionAsync<T>(Guid companyId, Func<Task<T>> action, CancellationToken ct)
+    {
+        if (!db.Database.IsRelational()) return await action();
+        await using var transaction = await db.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable, ct);
+        try
+        {
+            var resource = $"benefits-ledger:{companyId:N}";
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DECLARE @result int;
+                EXEC @result = sys.sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive',
+                    @LockOwner = 'Transaction', @LockTimeout = 10000;
+                IF @result < 0 THROW 51004, 'Benefits ledger lock unavailable.', 1;
+                """, ct);
+            var result = await action();
+            await transaction.CommitAsync(ct);
+            return result;
+        }
+        catch (Exception error) when (error.GetBaseException() is SqlException { Number: 1205 or 51004 })
+        {
+            throw new InvalidOperationException("A concurrent ledger operation interrupted this change. Try again.", error);
+        }
+    }
+
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 }
