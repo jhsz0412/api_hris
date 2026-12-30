@@ -120,6 +120,18 @@ public sealed class BenefitEligibilityService(IBenefitCatalog catalog, IBenefitE
         return new(eligible, eligible ? [] : blockers.ToArray(), eligibleDate, earliest, rules.WaitingPeriodDays, null);
     }
 
+    public async Task<BenefitDirectoryOptions> DirectoryOptionsAsync(CancellationToken ct)
+    {
+        var actor = access.Require(BenefitsPermissions.PlansRead, false);
+        return await directory.OptionsAsync(actor.CompanyId, ct);
+    }
+
+    public async Task<BenefitEmployment[]> EmployeesAsync(CancellationToken ct)
+    {
+        var actor = access.Require(BenefitsPermissions.EmployeesRead, false);
+        return (await directory.EmploymentsAsync(actor.CompanyId, ct)).OrderBy(x => x.EmployeeNumber).ToArray();
+    }
+
     public async Task<BenefitEligibilityPreview> PreviewAsync(Guid planId, DateOnly? asOfDate, CancellationToken ct)
     {
         var actor = access.Require(BenefitsPermissions.PlansRead, false);

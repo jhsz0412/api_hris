@@ -359,6 +359,13 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
         }
 
         // Configure and publish a plan with eligibility criteria and waiting period.
+        var eligibilityOptions = (await admin.GetFromJsonAsync<BenefitDirectoryOptions>(
+            "/api/benefits/eligibility/options"))!;
+        Assert.Contains(eligibilityOptions.Departments, x => x.Id == OrganizationSeeder.AdminDepartmentId);
+        var employees = (await admin.GetFromJsonAsync<BenefitEmployment[]>(
+            "/api/benefits/eligibility/employees"))!;
+        Assert.Contains(employees, x => x.EmployeeId == OrganizationSeeder.DefaultEmployeeId);
+        Assert.DoesNotContain(employees, x => x.EmployeeId == foreignEmployeeId);
         var options = (await admin.GetFromJsonAsync<BenefitPlanOptions>("/api/benefits/plans/options"))!;
         var type = (await admin.GetFromJsonAsync<BenefitTypeView[]>("/api/benefits/types"))!.Single(x => x.Code == "HMO");
         var category = options.Categories.Single(x => x.Code == "HEALTH-MEDICAL");

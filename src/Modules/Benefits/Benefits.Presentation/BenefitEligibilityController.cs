@@ -13,6 +13,12 @@ public sealed class BenefitEligibilityController(BenefitEligibilityService servi
     private const string EmployeesManage = "permission:" + BenefitsPermissions.EmployeesManage;
     private const string Own = "permission:" + BenefitsPermissions.SelfOwn;
 
+    [HttpGet("eligibility/options"), Authorize(Policy = PlansRead)]
+    public Task<BenefitDirectoryOptions> Options(CancellationToken ct) => service.DirectoryOptionsAsync(ct);
+
+    [HttpGet("eligibility/employees"), Authorize(Policy = EmployeesRead)]
+    public Task<BenefitEmployment[]> Employees(CancellationToken ct) => service.EmployeesAsync(ct);
+
     [HttpGet("plans/{planId:guid}/preview"), Authorize(Policy = PlansRead)]
     public Task<BenefitEligibilityPreview> Preview(Guid planId, [FromQuery] DateOnly? asOf, CancellationToken ct) =>
         service.PreviewAsync(planId, asOf, ct);
