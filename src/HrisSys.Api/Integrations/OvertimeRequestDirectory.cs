@@ -14,6 +14,12 @@ internal sealed class OvertimeRequestDirectory(IOrganizationRepository organizat
 {
     public async Task<OvertimeEmployeeChoice[]> VisibleAsync(OvertimeActor actor, string permission, CancellationToken ct)
     {
+        if (permission == OvertimePermissions.SelfOwn)
+        {
+            var self = actor.EmployeeId is Guid id ? await organization.GetEmployeeReadAsync(id, false, EmployeeReadScope.Global, ct) : null;
+            return self is not null && self.CompanyId == actor.CompanyId
+                ? [new(self.Id, self.EmployeeNumber, $"{self.FirstName} {self.LastName}")] : [];
+        }
         var scope = scopes.Resolve(permission);
         var employees = await organization.EmployeesReadAsync(true, false, scope, EmployeeReadScope.None, ct);
         return employees.Where(x => x.CompanyId == actor.CompanyId)

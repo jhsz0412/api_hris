@@ -16,10 +16,15 @@ internal sealed class OvertimeAccess(CurrentAccess current, CompanyAccess compan
     {
         if (current.SessionId is null || current.MustChangePassword || companies.CompanyId is not Guid company ||
             companies.ReadCompanyIds.Count != 1 || !(write ? companies.CanWriteCompany(company) : companies.CanReadCompany(company)) ||
-            !current.Grants.Any(x => x.CompanyId == company && x.Permission == permission &&
-                (permission is not (OvertimePermissions.PoliciesRead or OvertimePermissions.PoliciesManage) || x.ScopeType == ScopeType.Organization)))
+            !current.Grants.Any(x => x.CompanyId == company && x.Permission == permission && (permission switch
+            {
+                OvertimePermissions.PoliciesRead or OvertimePermissions.PoliciesManage => x.ScopeType == ScopeType.Organization,
+                OvertimePermissions.SelfOwn => x.ScopeType is ScopeType.Organization or ScopeType.Own,
+                _ => true
+            })))
             throw new UnauthorizedAccessException();
         var employee = current.EmployeeByCompany.TryGetValue(company, out var id) ? (Guid?)id : null;
+        if (permission == OvertimePermissions.SelfOwn && employee is null) throw new UnauthorizedAccessException();
         return new(company, current.Id, employee);
     }
 }

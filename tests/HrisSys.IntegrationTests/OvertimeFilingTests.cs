@@ -39,9 +39,9 @@ public sealed class OvertimeFilingTests
                 return Task.FromResult(true);
             }, default);
             var first = new OvertimeRequestService(access, directory, leftStore,
-                new OvertimeFilingValidator(leftStore, directory, TimeProvider.System), TimeProvider.System);
+                new OvertimeFilingValidator(leftStore, directory, TimeProvider.System), TimeProvider.System, new MyOvertimeActivity(access, leftStore, directory));
             var second = new OvertimeRequestService(access, directory, rightStore,
-                new OvertimeFilingValidator(rightStore, directory, TimeProvider.System), TimeProvider.System);
+                new OvertimeFilingValidator(rightStore, directory, TimeProvider.System), TimeProvider.System, new MyOvertimeActivity(access, rightStore, directory));
             var draft = new OvertimeDraft(employee, workDate, workDate.ToDateTime(new(23, 30)),
                 workDate.AddDays(1).ToDateTime(new(1, 30)), 13, false, "Month-end work", null, []);
             var firstId = Guid.NewGuid();
@@ -135,6 +135,14 @@ public sealed class OvertimeFilingTests
             Assert.Equal(OvertimeVerificationOutcome.RequiresReview, reopened.Record.Outcome);
             var detail = await verification.DetailAsync(winner.Id, default);
             Assert.Equal(new[] { 0, 107, 0 }, detail.History.Select(x => x.Record.VerifiedMinutes));
+            Assert.Empty(await first.ListAsync(null, null, null, 0, default, self: true));
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => first.GetAsync(winner.Id, default, self: true));
+            await Assert.ThrowsAsync<KeyNotFoundException>(() => first.SaveAsync(Guid.NewGuid(), new(Guid.NewGuid(), 0, draft), default, self: true));
+            access.Actor = actor;
+            var mine = await first.GetAsync(winner.Id, default, self: true);
+            Assert.Equal(107, mine.Progress?.ActualMinutes);
+            Assert.Null(mine.ReviewReason);
+            Assert.Null(mine.Plan.PolicyRules);
 
             var workOverlap = draft with { Start = workDate.ToDateTime(new(21, 30)) };
             Assert.Contains((await first.PreviewAsync(null, workOverlap, default)).Issues, x => x.Message.Contains("regular shift"));

@@ -145,6 +145,9 @@ public sealed class OvertimeStore(OvertimeDbContext db) : IOvertimeStore
 
     public void Add(OvertimeCompensationRevision revision) => db.Compensation.Add(revision);
 
+    public Task<OvertimeCompensationRevision[]> CompensationForVerificationsAsync(Guid company, Guid[] verifications, CancellationToken ct) =>
+        db.Compensation.AsNoTracking().Where(x => x.CompanyId == company && verifications.Contains(x.VerificationId)).ToArrayAsync(ct);
+
     public async Task<T> WriteAsync<T>(Guid company, Func<Task<T>> action, CancellationToken ct)
     {
         if (!db.Database.IsRelational())
@@ -205,6 +208,7 @@ public static class OvertimeRegistration
         services.AddScoped<OvertimeApprovalProcessor>();
         services.AddScoped<OvertimeVerificationService>();
         services.AddScoped<OvertimeCompensationService>();
+        services.AddScoped<MyOvertimeActivity>();
         services.AddScoped<OvertimeCtoProcessor>();
         services.AddScoped<IApprovalSubmissionSource, OvertimeApprovalSource>();
         services.AddScoped<IApprovalOutcomeHandler, OvertimeApprovalOutcomeHandler>();

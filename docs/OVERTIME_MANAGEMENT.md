@@ -25,7 +25,8 @@ Use integer minutes and offset-aware interval timestamps. Preserve the local tar
 | 2 · Filing | API `a36dfa1d37649af5cba39d62630def62c72230ea`, frontend `d5c4043c0ea50868615994ccfc4bc62163fab779`. Release build, 24 targeted backend tests, and the focused Overtime SQL rerun passed. Frontend build, lint, and four targeted tests passed. EF reports no pending changes after `AddOvertimeRequests`. |
 | 3 · Approvals | API `a5fa73ccc6536285a9c2d0acf204f3c09da544ba`, frontend `a47d4a779e863691ba69f33e540aea8f0977b86b`. Thirty targeted backend tests and seven targeted frontend tests passed. Frontend build and lint passed. EF reports no pending changes after `AddOvertimeApprovals`. |
 | 4 · Verification | API `b57f86b2c69aaeb654970516246eb0cd54372abd`, frontend `3b606fd979ca94953c20b7325601bad8b85a8f5c`. Twenty-six targeted backend tests and four targeted frontend tests passed. Frontend build and lint passed. EF reports no pending changes after `AddOvertimeVerification`. |
-| 5 · Compensation | Frontend `89a9efb475059ead7a17ea914259baa616bd1465`. Nineteen targeted backend and eleven targeted frontend tests passed. Frontend build and lint passed. Leave and Overtime EF models match their migrations. |
+| 5 · Compensation | API `e765d0492eb94819e1cbc327ba2f6a82fa42b848`, frontend `89a9efb475059ead7a17ea914259baa616bd1465`. Nineteen targeted backend and eleven targeted frontend tests passed. Frontend build and lint passed. Leave and Overtime EF models match their migrations. |
+| 6 · Self-service | Frontend `7b021ca7485fe860519dd224036333b732ad4b85`. Forty-six targeted backend tests and 44 targeted frontend tests passed. Frontend build and lint passed. |
 
 ## Policy revisions
 
@@ -56,6 +57,10 @@ Excess or unapproved work is preserved as Requires review with its full interval
 An authorized officer chooses one disposition for the latest verified minutes in Overtime Verification. The Payroll JSON export includes the immutable verification and policy references, employment, company, effective work date, and verified calendar segments. Finance records handoff and settlement independently using confirmed references. Reversing a delivered or settled handoff requires a confirmed external reversal reference and Payroll permissions.
 
 CTO requires enabled conversion rules on the snapshotted company policy, a verified authorization reference on the disposition, and a covered Leave period. The full conversion must fit the policy maximum. Conversion rounds down to the Leave ledger's hundredth-of-a-day unit. Credits expire on the earlier of their policy date and the Leave period end, with both posting and closure idempotent by overtime source. Leave holds new reservations that could use an overdue unclosed credit. If an account already has usage, reservations, or an insufficient balance, an authorized officer reconciles the unused days and records a reference. This preserves consumed balances and prevents duplicate compensation. A completed disposition must be safely reversed before the same verified minutes can be assigned again.
+
+## Employee self-service
+
+Grant `overtime.self.own` with Own scope and link the user's account to an employment in the selected company. My Overtime uses the same filing, preview, evidence, approval, and withdrawal logic as the administration workspace. Its separate API scope accepts only the linked employment, even for a user who also has departmental or company permissions. The activity view shows recent actual hours and compensation or CTO status without private verification remarks, raw evidence, or Finance references. In-app status indicators reflect routing and review while the shared notification delivery service remains unavailable.
 
 ## Baseline
 

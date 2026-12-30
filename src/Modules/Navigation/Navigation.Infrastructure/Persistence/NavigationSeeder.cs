@@ -321,6 +321,9 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "View your benefit coverage, entitlements and requests.", workspace.Id, selfService.Id,
             "HeartHandshake", "/benefits/mine", null, MenuType.InternalLink, 40, true, true, true, false, false,
             ["benefits.self.own"]);
+        EnsureItem(new Guid("9f1a0a10-0354-4a01-8a01-000000000354"), "overtime.mine", "My Overtime",
+            "File and track your overtime requests and verified work.", workspace.Id, selfService.Id,
+            "CalendarDays", "/overtime/mine", null, MenuType.InternalLink, 50, true, true, true, false, false, ["overtime.self.own"]);
         var recruitmentGroup = EnsureItem(RecruitmentGroupId, "recruitment", "Recruitment Management",
             "Company recruitment operations and settings.", workspace.Id, null,
             "Users", null, null, MenuType.Group, 27, true, true, false, false, false, []);

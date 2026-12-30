@@ -10,6 +10,7 @@ public static partial class OvertimePermissions
     public const string RequestsManage = "overtime.requests.manage";
     public const string ExceptionsManage = "overtime.exceptions.manage";
     public const string RequestsReview = "overtime.requests.review";
+    public const string SelfOwn = "overtime.self.own";
 }
 
 public sealed record OvertimeEmployeeChoice(Guid Id, string Number, string Name);
@@ -27,7 +28,7 @@ public sealed record OvertimeRequestHistory(int Version, string Action, Overtime
 public sealed record OvertimeRequestView(Guid Id, DateOnly WorkDate, OvertimeRequestState State, int Version,
     OvertimePlan Plan, string? Reason, string? ExceptionReason, string[] Exceptions, OvertimeEvidence[] Evidence,
     OvertimeRequestHistory[] History, Guid? ApprovalRequestId, OvertimeRequestState? ReviewTarget,
-    OvertimeAuthorization? Authorization, bool AllowsPartialApproval, string? ReviewReason);
+    OvertimeAuthorization? Authorization, bool AllowsPartialApproval, string? ReviewReason, MyOvertimeActivityRow? Progress = null);
 public sealed record OvertimeRequestRow(Guid Id, Guid EmployeeId, string EmployeeName, string EmployeeNumber,
     DateOnly WorkDate, OvertimeRequestState State, int RequestedMinutes);
 
@@ -54,15 +55,16 @@ public partial interface IOvertimeStore
 }
 
 public sealed class OvertimeRequestService(IOvertimeAccess access, IOvertimeRequestDirectory directory, IOvertimeStore store,
-    OvertimeFilingValidator validator, TimeProvider clock)
+    OvertimeFilingValidator validator, TimeProvider clock, MyOvertimeActivity activity)
 {
     public async Task<OvertimeRequestRow[]> ListAsync(DateOnly? from, DateOnly? to, OvertimeRequestState? state, int offset,
-        CancellationToken ct)
+        CancellationToken ct, bool self = false)
     {
         if (from > to || offset < 0 || state.HasValue && !Enum.IsDefined(state.Value))
             throw new ArgumentException("Select a valid date range and request status.");
-        var actor = access.Require(OvertimePermissions.RequestsRead, false);
-        var employees = await directory.VisibleAsync(actor, OvertimePermissions.RequestsRead, ct);
+        var permission = Permission(self, OvertimePermissions.RequestsRead);
+        var actor = access.Require(permission, false);
+        var employees = await VisibleAsync(actor, permission, ct);
         var requests = await store.RequestsAsync(actor.CompanyId, employees.Select(x => x.Id).ToArray(), from, to, state, offset, ct);
         return requests.Select(x =>
         {
@@ -72,44 +74,49 @@ public sealed class OvertimeRequestService(IOvertimeAccess access, IOvertimeRequ
         }).ToArray();
     }
 
-    public Task<OvertimeEmployeeChoice[]> OptionsAsync(CancellationToken ct)
+    public Task<OvertimeEmployeeChoice[]> OptionsAsync(CancellationToken ct, bool self = false)
     {
-        var actor = access.Require(OvertimePermissions.RequestsManage, false);
-        return directory.VisibleAsync(actor, OvertimePermissions.RequestsManage, ct);
+        var permission = Permission(self, OvertimePermissions.RequestsManage);
+        return VisibleAsync(access.Require(permission, false), permission, ct);
     }
 
-    public async Task<OvertimeEvidenceChoice[]> EvidenceAsync(Guid employee, CancellationToken ct)
+    public async Task<OvertimeEvidenceChoice[]> EvidenceAsync(Guid employee, CancellationToken ct, bool self = false)
     {
-        var actor = access.Require(OvertimePermissions.RequestsManage, false);
-        await EnsureEmployeeAsync(actor, employee, OvertimePermissions.RequestsManage, ct);
+        var permission = Permission(self, OvertimePermissions.RequestsManage);
+        var actor = access.Require(permission, false);
+        await EnsureEmployeeAsync(actor, employee, permission, ct);
         return await directory.EvidenceAsync(actor, employee, ct);
     }
 
-    public async Task<OvertimeRequestView> GetAsync(Guid id, CancellationToken ct)
+    public async Task<OvertimeRequestView> GetAsync(Guid id, CancellationToken ct, bool self = false)
     {
-        var actor = access.Require(OvertimePermissions.RequestsRead, false);
+        var permission = Permission(self, OvertimePermissions.RequestsRead);
+        var actor = access.Require(permission, false);
         var record = await FindAsync(actor.CompanyId, id, false, ct);
-        await EnsureEmployeeAsync(actor, record.EmployeeId, OvertimePermissions.RequestsRead, ct);
-        return await ViewAsync(record, actor, ct);
+        await EnsureEmployeeAsync(actor, record.EmployeeId, permission, ct);
+        var view = await ViewAsync(record, actor, ct);
+        return self ? view with { Progress = await activity.RequestProgressAsync(actor.CompanyId, id, ct) } : view;
     }
 
-    public async Task<OvertimePreview> PreviewAsync(Guid? requestId, OvertimeDraft draft, CancellationToken ct)
+    public async Task<OvertimePreview> PreviewAsync(Guid? requestId, OvertimeDraft draft, CancellationToken ct, bool self = false)
     {
-        var actor = access.Require(OvertimePermissions.RequestsManage, false);
-        await EnsureEmployeeAsync(actor, draft.EmployeeId, OvertimePermissions.RequestsManage, ct);
+        var permission = Permission(self, OvertimePermissions.RequestsManage);
+        var actor = access.Require(permission, false);
+        await EnsureEmployeeAsync(actor, draft.EmployeeId, permission, ct);
         if (requestId.HasValue && (await FindAsync(actor.CompanyId, requestId.Value, false, ct)).EmployeeId != draft.EmployeeId)
             throw new KeyNotFoundException("Overtime request not found.");
         var preview = await validator.EvaluateAsync(actor, requestId, draft, ct);
-        return preview with { Plan = preview.Plan with { PolicyRules = null } };
+        return preview with { Plan = preview.Plan with { PolicyRules = null }, CanAuthorizeException = !self && preview.CanAuthorizeException };
     }
 
-    public Task<OvertimeRequestView> SaveAsync(Guid id, OvertimeDraftWrite input, CancellationToken ct)
+    public Task<OvertimeRequestView> SaveAsync(Guid id, OvertimeDraftWrite input, CancellationToken ct, bool self = false)
     {
         if (id == Guid.Empty || input.OperationId == Guid.Empty) throw new ArgumentException("Operation and request IDs are required.");
-        var actor = access.Require(OvertimePermissions.RequestsManage, true);
+        var permission = Permission(self, OvertimePermissions.RequestsManage);
+        var actor = access.Require(permission, true);
         return store.WriteAsync(actor.CompanyId, async () =>
         {
-            await EnsureEmployeeAsync(actor, input.Draft.EmployeeId, OvertimePermissions.RequestsManage, ct);
+            await EnsureEmployeeAsync(actor, input.Draft.EmployeeId, permission, ct);
             var record = await store.RequestAsync(actor.CompanyId, id, true, ct);
             if (record is not null && record.EmployeeId != input.Draft.EmployeeId) throw new KeyNotFoundException("Overtime request not found.");
             var history = await store.EventsAsync(actor.CompanyId, id, ct);
@@ -120,7 +127,7 @@ public sealed class OvertimeRequestService(IOvertimeAccess access, IOvertimeRequ
             var evidence = input.Draft.Evidence ?? record?.Evidence() ?? [];
             var preview = await validator.EvaluateAsync(actor, id, input.Draft with { Evidence = evidence }, ct);
             var reason = Text(input.Draft.Reason, 2000);
-            var exceptionReason = Text(input.Draft.ExceptionReason, 1000);
+            var exceptionReason = self ? null : Text(input.Draft.ExceptionReason, 1000);
             if (input.Draft.Evidence is not null)
                 await validator.RequireAuthorizedEvidenceAsync(actor, input.Draft.EmployeeId, evidence, ct);
             if (record is null)
@@ -133,28 +140,28 @@ public sealed class OvertimeRequestService(IOvertimeAccess access, IOvertimeRequ
         }, ct);
     }
 
-    public Task<OvertimeRequestView> SubmitAsync(Guid id, OvertimeAction input, CancellationToken ct) =>
+    public Task<OvertimeRequestView> SubmitAsync(Guid id, OvertimeAction input, CancellationToken ct, bool self = false) =>
         MutateAsync(id, input, "Submitted", async (record, actor) =>
         {
             var current = record.Plan();
             var draft = new OvertimeDraft(record.EmployeeId, record.WorkDate, current.Window.Start.DateTime,
                 current.Window.End.DateTime, current.UnpaidBreakMinutes, current.PreferCto, record.Reason, record.ExceptionReason, record.Evidence());
             var result = await validator.EvaluateAsync(actor, id, draft, ct);
-            var remaining = result.Issues.Where(issue => !issue.CanOverride || !result.CanAuthorizeException ||
+            var remaining = result.Issues.Where(issue => self || !issue.CanOverride || !result.CanAuthorizeException ||
                 string.IsNullOrWhiteSpace(record.ExceptionReason)).ToArray();
             if (remaining.Length > 0) throw new ArgumentException(string.Join(" ", remaining.Select(x => x.Message)));
             await validator.RequireAuthorizedEvidenceAsync(actor, record.EmployeeId, draft.Evidence!, ct);
             record.Submit(result.Plan, result.Issues.Select(x => x.Message).ToArray(), Guid.NewGuid(), actor.UserId);
-        }, ct);
+        }, ct, Permission(self, OvertimePermissions.RequestsManage));
 
-    public Task<OvertimeRequestView> WithdrawAsync(Guid id, OvertimeAction input, CancellationToken ct) =>
+    public Task<OvertimeRequestView> WithdrawAsync(Guid id, OvertimeAction input, CancellationToken ct, bool self = false) =>
         MutateAsync(id, input, "WithdrawalRequested", (record, actor) =>
         {
             if (record.State is OvertimeRequestState.Submitted or OvertimeRequestState.UnderApproval)
                 record.RequestReviewOutcome(OvertimeRequestState.Withdrawn, null, actor.UserId);
             else record.Withdraw();
             return Task.CompletedTask;
-        }, ct);
+        }, ct, Permission(self, OvertimePermissions.RequestsManage));
 
     public Task<OvertimeRequestView> ReviewAsync(Guid id, OvertimeReviewAction input, OvertimeRequestState target, CancellationToken ct) =>
         MutateAsync(id, new(input.OperationId, input.Version), target == OvertimeRequestState.Returned ? "ReturnRequested" : "CancellationRequested",
@@ -213,9 +220,17 @@ public sealed class OvertimeRequestService(IOvertimeAccess access, IOvertimeRequ
 
     private async Task EnsureEmployeeAsync(OvertimeActor actor, Guid employee, string permission, CancellationToken ct)
     {
-        if (!(await directory.VisibleAsync(actor, permission, ct)).Any(x => x.Id == employee))
+        if (!(await VisibleAsync(actor, permission, ct)).Any(x => x.Id == employee))
             throw new KeyNotFoundException("Employment not found.");
     }
+
+    private async Task<OvertimeEmployeeChoice[]> VisibleAsync(OvertimeActor actor, string permission, CancellationToken ct)
+    {
+        var employees = await directory.VisibleAsync(actor, permission, ct);
+        return permission == OvertimePermissions.SelfOwn ? employees.Where(x => x.Id == actor.EmployeeId).ToArray() : employees;
+    }
+
+    private static string Permission(bool self, string permission) => self ? OvertimePermissions.SelfOwn : permission;
 
     private async Task EnsureIndependentReviewerAsync(OvertimeRequest record, OvertimeActor actor, CancellationToken ct)
     {
