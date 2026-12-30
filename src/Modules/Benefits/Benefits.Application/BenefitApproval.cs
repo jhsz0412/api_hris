@@ -78,12 +78,14 @@ public sealed class BenefitApprovalProcessor(IBenefitRequestStore requests, IBen
 }
 
 public sealed class BenefitApprovalOutcome(IBenefitRequestStore requests, IBenefitEntitlementStore transactions,
-    BenefitRequestResolution resolution) : IApprovalOutcomeHandler
+    BenefitRequestResolution resolution, IBenefitRecoveryCompany companyScope) : IApprovalOutcomeHandler
 {
     public string ApplicationTypeCode => ApprovalApplicationType.BenefitRequest;
 
-    public Task ApplyAsync(ApprovalOutcomeV1 outcome, CancellationToken ct) =>
-        transactions.InTransactionAsync(outcome.CompanyId, async () =>
+    public async Task ApplyAsync(ApprovalOutcomeV1 outcome, CancellationToken ct)
+    {
+        using var scope = companyScope.Enter(outcome.CompanyId);
+        await transactions.InTransactionAsync(outcome.CompanyId, async () =>
         {
             if (outcome.ApplicationTypeCode != ApplicationTypeCode || outcome.EventId == Guid.Empty ||
                 outcome.RequestId == Guid.Empty)
@@ -108,4 +110,5 @@ public sealed class BenefitApprovalOutcome(IBenefitRequestStore requests, IBenef
             await resolution.ResolveAsync(row, status, null, reason, outcome.EventId, null, ct);
             return true;
         }, ct);
+    }
 }

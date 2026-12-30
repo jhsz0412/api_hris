@@ -26,8 +26,13 @@ public sealed class BenefitCoverageReviewService(IBenefitsAccess access, IBenefi
 {
     public async Task<BenefitCoverageReviewView> QueueAsync(int withinDays, CancellationToken ct)
     {
-        if (withinDays is < 0 or > 180) throw new ArgumentException("Select a review window from 0 to 180 days.");
         var company = access.Require(BenefitsPermissions.EnrollmentsRead, false).CompanyId;
+        return await QueueAsync(company, withinDays, ct);
+    }
+
+    internal async Task<BenefitCoverageReviewView> QueueAsync(Guid company, int withinDays, CancellationToken ct)
+    {
+        if (withinDays is < 0 or > 180) throw new ArgumentException("Select a review window from 0 to 180 days.");
         var today = await directory.TodayAsync(company, ct);
         var through = today.AddDays(withinDays);
         var employment = (await directory.EmploymentsAsync(company, ct)).ToDictionary(row => row.EmployeeId);

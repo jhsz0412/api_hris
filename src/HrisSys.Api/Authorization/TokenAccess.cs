@@ -85,6 +85,8 @@ internal static class TokenAccess
                              BenefitsPermissions.EntitlementsRead or BenefitsPermissions.EntitlementsManage or
                              BenefitsPermissions.RequestsRead or BenefitsPermissions.RequestsManage or
                              BenefitsPermissions.SettlementManage or
+                             BenefitsPermissions.OverviewRead or BenefitsPermissions.HandoffRead or
+                             BenefitsPermissions.HandoffManage or
                              BenefitsPermissions.SensitiveRead or BenefitsPermissions.SelfOwn
                              ? access.HasPermissionForEverySelectedCompany(g.Permission)
                              : access.HasGlobal(g.Permission))

@@ -900,7 +900,8 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
         using var reviewer = await CreateScopedUserAsync(admin, "benefit-claim-reviewer", null, ScopeType.Organization,
             BenefitsPermissions.RequestsRead, BenefitsPermissions.RequestsManage, BenefitsPermissions.SensitiveRead);
         using var finance = await CreateScopedUserAsync(admin, "benefit-claim-finance", null, ScopeType.Organization,
-            BenefitsPermissions.RequestsRead, BenefitsPermissions.SettlementManage);
+            BenefitsPermissions.RequestsRead, BenefitsPermissions.SettlementManage, BenefitsPermissions.HandoffRead,
+            BenefitsPermissions.HandoffManage, BenefitsPermissions.OverviewRead);
         Assert.Null((await finance.GetFromJsonAsync<BenefitRequestView>(path))!.Reason);
         Assert.Equal(HttpStatusCode.BadRequest, (await reviewer.PostAsJsonAsync(path + "/decision",
             new BenefitDecisionInput(BenefitRequestStatus.Approved, 200m, null, row.RowVersion))).StatusCode);
@@ -911,6 +912,17 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
         Assert.Equal(200m, row.ApprovedAmount);
         Assert.Equal(BenefitSettlementStatus.Pending, row.SettlementStatus);
         Assert.Null(row.SettlementReference);
+        var report = (await finance.GetFromJsonAsync<BenefitOverviewView>("/api/benefits/overview"))!;
+        Assert.Equal(1, report.ApprovedUnsettled);
+        var handoffInput = new BenefitHandoffInput(BenefitHandoffKind.Reimbursement, id);
+        var handoffResponse = await finance.PostAsJsonAsync("/api/benefits/handoffs", handoffInput);
+        Assert.True(handoffResponse.IsSuccessStatusCode, await handoffResponse.Content.ReadAsStringAsync());
+        var handoffId = await handoffResponse.Content.ReadFromJsonAsync<Guid>();
+        var repeated = await finance.PostAsJsonAsync("/api/benefits/handoffs", handoffInput);
+        repeated.EnsureSuccessStatusCode();
+        Assert.Equal(handoffId, await repeated.Content.ReadFromJsonAsync<Guid>());
+        Assert.Contains(id.ToString(), await finance.GetStringAsync("/api/benefits/handoffs/export"));
+        Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.GetAsync("/api/benefits/handoffs")).StatusCode);
         var settlement = new BenefitSettlementInput("FIN-001", row.RowVersion);
         Assert.Equal(HttpStatusCode.Forbidden, (await reviewer.PostAsJsonAsync(path + "/settle", settlement)).StatusCode);
         var settled = await finance.PostAsJsonAsync(path + "/settle", settlement);
@@ -918,6 +930,12 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
         Assert.Equal(BenefitSettlementStatus.Confirmed,
             (await settled.Content.ReadFromJsonAsync<BenefitRequestView>())!.SettlementStatus);
         (await finance.PostAsJsonAsync(path + "/settle", settlement)).EnsureSuccessStatusCode();
+        var handoffs = (await finance.GetFromJsonAsync<BenefitHandoffView[]>("/api/benefits/handoffs"))!;
+        var handoff = Assert.Single(handoffs);
+        Assert.Equal(handoffId, handoff.Id);
+        Assert.Equal("Confirmed", handoff.ReconciliationStatus);
+        Assert.Equal("FIN-001", handoff.SettlementReference);
+        Assert.DoesNotContain(id.ToString(), await finance.GetStringAsync("/api/benefits/handoffs/export"));
         var history = (await finance.GetFromJsonAsync<BenefitRequestEventView[]>(path + "/history"))!;
         Assert.Single(history, entry => entry.Action == "Submitted");
         Assert.Single(history, entry => entry.Action == "Settlement confirmed");

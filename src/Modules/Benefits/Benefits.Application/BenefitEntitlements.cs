@@ -45,7 +45,8 @@ public sealed record BenefitEntitlementView(Guid Id, Guid EnrollmentId, Guid Emp
     DateOnly EffectiveFrom, DateOnly EffectiveTo, bool ProrateByDays, bool AllowsCarryover,
     decimal MaxCarryoverAmount, int? CarryoverExpiryDays, string? Notes, bool IsActive,
     BenefitPeriodBalanceView[] Periods, decimal TotalAvailable, decimal TotalReserved, decimal TotalUtilized,
-    DateTime CreatedAtUtc, DateTime? UpdatedAtUtc, byte[] RowVersion);
+    DateTime CreatedAtUtc, DateTime? UpdatedAtUtc, byte[] RowVersion, string Currency = "PHP",
+    BenefitAdministrationMethod? AdministrationMethod = null);
 
 public sealed record BenefitLedgerEntryView(Guid Id, Guid EntitlementId, Guid PeriodId, DateOnly PeriodStartDate,
     DateOnly PeriodEndDate, BenefitLedgerEntryType EntryType, decimal Amount, string IdempotencyKey,
@@ -583,7 +584,8 @@ public sealed class BenefitEntitlementService(IBenefitEntitlementStore store, IB
                 entitlement.ProrateByDays, entitlement.AllowsCarryover, entitlement.MaxCarryoverAmount,
                 entitlement.CarryoverExpiryDays, entitlement.Notes, entitlement.IsActive, periodViews.ToArray(),
                 openSummary.Available, openSummary.Reserved, openSummary.Utilized, entitlement.CreatedAtUtc,
-                entitlement.UpdatedAtUtc, entitlement.RowVersion));
+                entitlement.UpdatedAtUtc, entitlement.RowVersion, enrolled?.Definition().Currency ?? "PHP",
+                enrolled?.AdministrationMethod));
         }
         return list.ToArray();
     }

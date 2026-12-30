@@ -17,6 +17,9 @@ public static class BenefitsPermissions
     public const string RequestsRead = "benefits.requests.read";
     public const string RequestsManage = "benefits.requests.manage";
     public const string SettlementManage = "benefits.settlement.manage";
+    public const string OverviewRead = "benefits.overview.read";
+    public const string HandoffRead = "benefits.handoffs.read";
+    public const string HandoffManage = "benefits.handoffs.manage";
     public const string SensitiveRead = "benefits.sensitive.read";
     public const string SelfOwn = "benefits.self.own";
 }

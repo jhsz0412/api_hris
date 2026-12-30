@@ -125,7 +125,8 @@ public sealed class BenefitRequest
         CancellationTarget = target;
     }
 
-    public void Resolve(BenefitRequestStatus status, decimal? amount, string? reason, Guid? utilization, Guid? outcome)
+    public void Resolve(BenefitRequestStatus status, decimal? amount, string? reason, Guid? utilization,
+        Guid? outcome, bool monetary)
     {
         if (Status is not (BenefitRequestStatus.Submitted or BenefitRequestStatus.UnderApproval) &&
             (CancellationTarget != status || !Editable))
@@ -139,7 +140,7 @@ public sealed class BenefitRequest
                 throw new ArgumentException("Enter a reason for partial approval.");
             ApprovedAmount = amount;
             UtilizationId = utilization;
-            SettlementStatus = IsClaim ? BenefitSettlementStatus.Pending : BenefitSettlementStatus.NotApplicable;
+            SettlementStatus = IsClaim && monetary ? BenefitSettlementStatus.Pending : BenefitSettlementStatus.NotApplicable;
         }
         var decisionReason = BenefitValidation.Optional(reason, 1000, "Decision reason");
         UtilizationStatus = utilization.HasValue ? BenefitUtilizationStatus.Utilized :

@@ -274,6 +274,10 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Configure benefit categories, types, plans, and published revisions.", workspace.Id, benefitsGroup.Id,
             "Settings", "/benefits/plans", null, MenuType.InternalLink, 20, true, true, true, false, false,
             ["benefits.plans.read"]);
+        EnsureItem(new Guid("9f1a0a10-0346-4a01-8a01-000000000346"), "benefits.overview", "Overview",
+            "View company benefit coverage, utilization and handoffs.", workspace.Id, benefitsGroup.Id,
+            "ChartColumn", "/benefits/overview", null, MenuType.InternalLink, 10, true, true, true, false, false,
+            ["benefits.overview.read"]);
         EnsureItem(new Guid("9f1a0a10-0342-4a01-8a01-000000000342"), "benefits.providers", "Benefit Providers",
             "Maintain company benefit providers and contact records.", workspace.Id, benefitsGroup.Id,
             "Building2", "/benefits/providers", null, MenuType.InternalLink, 30, true, true, true, false, false,

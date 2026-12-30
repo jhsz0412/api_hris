@@ -27,6 +27,7 @@ public sealed class BenefitsDbContext(DbContextOptions<BenefitsDbContext> option
     public DbSet<BenefitEntitlementPeriod> EntitlementPeriods => Set<BenefitEntitlementPeriod>();
     public DbSet<BenefitRequest> Requests => Set<BenefitRequest>();
     public DbSet<BenefitRequestEvent> RequestEvents => Set<BenefitRequestEvent>();
+    public DbSet<BenefitHandoff> Handoffs => Set<BenefitHandoff>();
     public DbSet<BenefitLedgerEntry> LedgerEntries => Set<BenefitLedgerEntry>();
 
     public static void Configure(DbContextOptionsBuilder options, string? connection = null) =>
@@ -172,6 +173,13 @@ public sealed class BenefitsDbContext(DbContextOptions<BenefitsDbContext> option
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id }).OnDelete(DeleteBehavior.Restrict);
         });
 
+        model.Entity<BenefitHandoff>(entity =>
+        {
+            entity.ToTable("Handoffs");
+            entity.HasKey(x => x.Id);
+            entity.HasIndex(x => new { x.CompanyId, x.Kind, x.SourceId, x.Version }).IsUnique();
+            entity.Property(x => x.TermsJson).IsRequired();
+        });
         model.Entity<BenefitRequest>(entity =>
         {
             entity.ToTable("Requests");
@@ -278,6 +286,10 @@ public static class BenefitsRegistration
         services.AddScoped<BenefitRequestResolution>();
         services.AddScoped<MyBenefitsService>();
         services.AddScoped<BenefitCoverageReviewService>();
+        services.AddScoped<BenefitOverviewService>();
+        services.AddScoped<BenefitHandoffService>();
+        services.AddScoped<IBenefitOverviewStore, BenefitReportingRepository>();
+        services.AddScoped<IBenefitHandoffStore, BenefitReportingRepository>();
         services.AddScoped<BenefitApprovalAttempt>();
         services.AddScoped<BenefitApprovalProcessor>();
         services.AddScoped<IApprovalSubmissionSource, BenefitApprovalSource>();

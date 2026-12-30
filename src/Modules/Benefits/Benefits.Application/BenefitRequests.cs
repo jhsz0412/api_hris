@@ -352,7 +352,7 @@ public sealed class BenefitRequestService(IBenefitRequestStore requests, IBenefi
 }
 
 public sealed class BenefitRequestResolution(IBenefitRequestStore requests, BenefitEntitlementService ledger,
-    TimeProvider clock)
+    IBenefitEntitlementStore entitlements, TimeProvider clock)
 {
     internal async Task ResolveAsync(BenefitRequest request, BenefitRequestStatus status, decimal? amount, string? reason,
         Guid? outcome, Guid? user, CancellationToken ct)
@@ -378,7 +378,9 @@ public sealed class BenefitRequestResolution(IBenefitRequestStore requests, Bene
                 await ledger.ReleaseAsync(actor, entitlement, reservation,
                     new(release, source, null, BenefitRequestService.LedgerKey(cycle, "release")), ct);
         }
-        request.Resolve(status, approved, reason, utilization, outcome);
+        var monetary = request.EntitlementId is not Guid entitlementId ||
+            (await entitlements.EntitlementAsync(request.CompanyId, entitlementId, ct))?.Unit == BenefitEntitlementUnit.Currency;
+        request.Resolve(status, approved, reason, utilization, outcome, monetary);
         requests.Add(new BenefitRequestEvent(request, status.ToString(), user, clock.GetUtcNow(), outcome));
         await requests.SaveAsync(ct);
     }
