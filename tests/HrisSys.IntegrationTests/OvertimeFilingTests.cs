@@ -33,7 +33,8 @@ public sealed class OvertimeFilingTests
             await leftStore.WriteAsync(company, () =>
             {
                 leftStore.Add(OvertimePolicyRevision.Publish(company, Guid.NewGuid(), "Night operations", workDate,
-                    new OvertimeRules { AllowAfterShift = true, AllowPartialApproval = true,
+                    new OvertimeRules { AllowAfterShift = true, AllowPartialApproval = true, AllowPaidOvertime = true,
+                        Cto = new(Guid.NewGuid(), 1, 1, 480, 180, 30, "Verified company policy"),
                         Rounding = OvertimeRounding.Down, RoundingIncrementMinutes = 5 }));
                 return Task.FromResult(true);
             }, default);
@@ -104,6 +105,32 @@ public sealed class OvertimeFilingTests
             var duplicate = await verification.RecordAsync(Guid.NewGuid(), actual with { OperationId = Guid.NewGuid() }, default);
             Assert.Equal(0, duplicate.Record.VerifiedMinutes);
             Assert.Contains(duplicate.Snapshot.ReviewIssues, x => x.Contains("already verified"));
+            var credits = new CtoLedger();
+            var compensation = new OvertimeCompensationService(access, leftStore, directory, credits, verificationClock);
+            var prepare = new PrepareOvertimeCompensation(Guid.NewGuid(), verified.Version, OvertimeCompensationKind.Payroll, "Authorized payroll", null);
+            var payroll = await compensation.PrepareAsync(winner.Id, prepare, default);
+            Assert.Equal(payroll.Id, (await compensation.PrepareAsync(winner.Id, prepare, default)).Id);
+            Assert.Equal(107, Assert.Single(await compensation.PendingPayrollAsync(0, default)).EligibleMinutes);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => verification.ReopenAsync(winner.Id, new(Guid.NewGuid(), 2, "Correction"), default));
+            var cto = prepare with { OperationId = Guid.NewGuid(), Kind = OvertimeCompensationKind.Cto, AuthorizationReference = "Confirmed election" };
+            await Assert.ThrowsAsync<InvalidOperationException>(() => compensation.PrepareAsync(winner.Id, cto, default));
+            var handedOff = await compensation.ChangeAsync(winner.Id, payroll.Id,
+                new(Guid.NewGuid(), 1, OvertimeCompensationAction.HandOff, "Export confirmed", "Payroll batch 1", null), default);
+            Assert.Empty(await compensation.PendingPayrollAsync(0, default));
+            await Assert.ThrowsAsync<ArgumentException>(() => compensation.ChangeAsync(winner.Id, payroll.Id,
+                new(Guid.NewGuid(), handedOff.Version, OvertimeCompensationAction.ConfirmSettlement, "No confirmation", null, null), default));
+            await compensation.ChangeAsync(winner.Id, payroll.Id,
+                new(Guid.NewGuid(), handedOff.Version, OvertimeCompensationAction.Reverse, "Reversed by payroll", "Correction 1", null), default);
+            var ctoIntent = await compensation.PrepareAsync(winner.Id, cto, default);
+            Assert.Equal(0.22m, ctoIntent.Source.CtoDays);
+            var processorCto = new OvertimeCtoProcessor(leftStore, credits, directory, verificationClock);
+            await processorCto.ProcessAsync(company, winner.Id, ctoIntent.Id, default);
+            await processorCto.ProcessAsync(company, winner.Id, ctoIntent.Id, default);
+            Assert.Equal(1, credits.Credits);
+            var credited = (await compensation.HistoryAsync(winner.Id, default)).Last(x => x.Id == ctoIntent.Id);
+            await compensation.ChangeAsync(winner.Id, ctoIntent.Id,
+                new(Guid.NewGuid(), credited.Version, OvertimeCompensationAction.Reverse, "Undo credit", null, null), default);
+            await processorCto.ProcessAsync(company, winner.Id, ctoIntent.Id, default);
             var reopened = await verification.ReopenAsync(winner.Id, new(Guid.NewGuid(), 2, "Correcting a break entry"), default);
             Assert.Equal(OvertimeVerificationOutcome.RequiresReview, reopened.Record.Outcome);
             var detail = await verification.DetailAsync(winner.Id, default);
@@ -180,5 +207,18 @@ public sealed class OvertimeFilingTests
     {
         public Task<OvertimePunch[]> ReadAsync(Guid employee, DateOnly from, DateOnly to, CancellationToken ct) =>
             Task.FromResult<OvertimePunch[]>([]);
+    }
+
+    private sealed class CtoLedger : IOvertimeCtoLedger
+    {
+        public int Credits { get; private set; }
+
+        public Task<OvertimeCtoResult> CreditAsync(Guid sourceId, OvertimeCompensationSnapshot snapshot, DateOnly expiry, string reason, CancellationToken ct)
+        {
+            Credits++;
+            return Task.FromResult(new OvertimeCtoResult(Guid.NewGuid(), expiry, false));
+        }
+        public Task<OvertimeCtoResult> CloseAsync(Guid company, Guid sourceId, OvertimeCtoClosure closure, string reason, decimal? remainingDays,
+            CancellationToken ct) => Task.FromResult(new OvertimeCtoResult(Guid.NewGuid(), new DateOnly(2027, 5, 2), false));
     }
 }

@@ -32,7 +32,7 @@ public sealed record OvertimeReopenInput(Guid OperationId, int Version, string R
 public sealed record OvertimeVerificationRow(Guid Id, Guid EmployeeId, string EmployeeName, DateOnly WorkDate, Guid? RequestId,
     int ApprovedMinutes, int VerifiedMinutes, OvertimeVerificationOutcome? Outcome);
 public sealed record OvertimeVerificationView(OvertimeVerificationRow Record, int Version, OvertimeVerificationSnapshot Snapshot,
-    string Remarks, DateTimeOffset RecordedAt);
+    string Remarks, DateTimeOffset RecordedAt, bool AllowsPayroll, bool AllowsCto);
 public sealed record OvertimeVerificationDetail(OvertimeVerificationRow Record, OvertimePlan? Plan, OvertimeAuthorization? Authorization,
     OvertimeVerificationView[] History);
 
@@ -139,6 +139,8 @@ public sealed class OvertimeVerificationService(IOvertimeAccess access, IOvertim
             var last = history.LastOrDefault() ?? throw new InvalidOperationException("There is no verification to reopen.");
             if (last.Version != input.Version || last.Outcome == OvertimeVerificationOutcome.RequiresReview)
                 throw new InvalidOperationException("This verification is already open or has changed.");
+            if (OvertimeCompensationService.Blocking(await store.CompensationHistoryAsync(actor.CompanyId, id, ct)))
+                throw new InvalidOperationException("Review or reverse the existing compensation disposition before reopening verification.");
             var snapshot = last.Snapshot() with { ReviewIssues = ["Verification reopened for correction."] };
             return Append(actor, id, employee, last.WorkDate, last.RequestId, input.Version + 1, input.OperationId, fingerprint, snapshot,
                 OvertimeVerificationOutcome.RequiresReview, Remarks(input.Remarks), 0);
@@ -248,8 +250,12 @@ public sealed class OvertimeVerificationService(IOvertimeAccess access, IOvertim
     private static OvertimeVerificationRow Row(OvertimeVerificationRevision row) => new(row.RecordId, row.EmployeeId,
         row.Snapshot().Employment.Name, row.WorkDate, row.RequestId, row.Snapshot().Authorization?.Minutes ?? 0, row.VerifiedMinutes, row.Outcome);
 
-    private static OvertimeVerificationView View(OvertimeVerificationRevision row) =>
-        new(Row(row), row.Version, row.Snapshot() with { PolicyRules = null }, row.Remarks, row.RecordedAt);
+    private static OvertimeVerificationView View(OvertimeVerificationRevision row)
+    {
+        var snapshot = row.Snapshot();
+        return new(Row(row), row.Version, snapshot with { PolicyRules = null }, row.Remarks, row.RecordedAt,
+            snapshot.PolicyRules?.AllowPaidOvertime == true, snapshot.PolicyRules?.Cto is not null);
+    }
 
     private static string Fingerprint<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
     private static string Remarks(string value) => !string.IsNullOrWhiteSpace(value) && value.Trim().Length <= 1000 ? value.Trim() :

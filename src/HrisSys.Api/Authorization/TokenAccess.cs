@@ -91,7 +91,9 @@ internal static class TokenAccess
                              BenefitsPermissions.SensitiveRead or BenefitsPermissions.SelfOwn or
                              OvertimePermissions.RequestsRead or OvertimePermissions.RequestsManage or OvertimePermissions.ExceptionsManage or
                              OvertimePermissions.RequestsReview or OvertimePermissions.VerificationRead or
-                             OvertimePermissions.VerificationManage or OvertimePermissions.VerificationReview
+                             OvertimePermissions.VerificationManage or OvertimePermissions.VerificationReview or
+                             OvertimePermissions.CompensationRead or OvertimePermissions.CompensationManage or
+                             OvertimePermissions.PayrollManage or OvertimePermissions.CtoReconcile
                              ? access.HasPermissionForEverySelectedCompany(g.Permission)
                              : access.HasGlobal(g.Permission))
                      .Select(g => g.Permission).Distinct())

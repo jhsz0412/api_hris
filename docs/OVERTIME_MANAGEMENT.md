@@ -24,7 +24,8 @@ Use integer minutes and offset-aware interval timestamps. Preserve the local tar
 | 1 · Policies | API `d1c81236950338eeb43afb1a4f3829d8d9873dcc`, frontend `3fbe3e0479cb89e2cbecc2baaf804909ae5cb023`. Release build and 24 targeted backend tests passed. Frontend build, lint, and three targeted tests passed. EF reports no pending changes after `AddOvertimePolicies`. Two isolated DatabaseSetup runs kept one starter template. |
 | 2 · Filing | API `a36dfa1d37649af5cba39d62630def62c72230ea`, frontend `d5c4043c0ea50868615994ccfc4bc62163fab779`. Release build, 24 targeted backend tests, and the focused Overtime SQL rerun passed. Frontend build, lint, and four targeted tests passed. EF reports no pending changes after `AddOvertimeRequests`. |
 | 3 · Approvals | API `a5fa73ccc6536285a9c2d0acf204f3c09da544ba`, frontend `a47d4a779e863691ba69f33e540aea8f0977b86b`. Thirty targeted backend tests and seven targeted frontend tests passed. Frontend build and lint passed. EF reports no pending changes after `AddOvertimeApprovals`. |
-| 4 · Verification | Frontend `3b606fd979ca94953c20b7325601bad8b85a8f5c`. Twenty-six targeted backend tests and four targeted frontend tests passed. Frontend build and lint passed. EF reports no pending changes after `AddOvertimeVerification`. |
+| 4 · Verification | API `b57f86b2c69aaeb654970516246eb0cd54372abd`, frontend `3b606fd979ca94953c20b7325601bad8b85a8f5c`. Twenty-six targeted backend tests and four targeted frontend tests passed. Frontend build and lint passed. EF reports no pending changes after `AddOvertimeVerification`. |
+| 5 · Compensation | Frontend `89a9efb475059ead7a17ea914259baa616bd1465`. Nineteen targeted backend and eleven targeted frontend tests passed. Frontend build and lint passed. Leave and Overtime EF models match their migrations. |
 
 ## Policy revisions
 
@@ -49,6 +50,12 @@ The source completes a return, cancellation, or withdrawal after the pending cen
 The Overtime Verification queue compares authorized intervals with manually recorded actual work. Actual elapsed minutes deduct the recorded unpaid break. Optional raw attendance evidence uses existing Timekeeping access, source references, and employee mappings. Use Employee Files for document evidence. Neither source is used to infer or pair punches.
 
 Excess or unapproved work is preserved as Requires review with its full interval and minutes. An independent reviewer can verify that work after reviewing the applicable policy, evidence, schedule, and conflicts. Reopening appends a correction revision and preserves the original measurement, remarks, and verification history. The Timekeeping application boundary accepts source and correction identifiers for future producers.
+
+## Compensation disposition
+
+An authorized officer chooses one disposition for the latest verified minutes in Overtime Verification. The Payroll JSON export includes the immutable verification and policy references, employment, company, effective work date, and verified calendar segments. Finance records handoff and settlement independently using confirmed references. Reversing a delivered or settled handoff requires a confirmed external reversal reference and Payroll permissions.
+
+CTO requires enabled conversion rules on the snapshotted company policy, a verified authorization reference on the disposition, and a covered Leave period. The full conversion must fit the policy maximum. Conversion rounds down to the Leave ledger's hundredth-of-a-day unit. Credits expire on the earlier of their policy date and the Leave period end, with both posting and closure idempotent by overtime source. Leave holds new reservations that could use an overdue unclosed credit. If an account already has usage, reservations, or an insufficient balance, an authorized officer reconciles the unused days and records a reference. This preserves consumed balances and prevents duplicate compensation. A completed disposition must be safely reversed before the same verified minutes can be assigned again.
 
 ## Baseline
 

@@ -192,6 +192,34 @@ public sealed class LeaveApprovalSqlServerTests
             Assert.Equal(reconciled.ReservedDays, ledger.Sum(entry => entry.ReservedDelta));
             Assert.Equal(reconciled.ConsumedDays, ledger.Sum(entry => entry.ConsumedDelta));
             Assert.Equal(reconciled.AvailableDays, ledger.Sum(entry => entry.GrantedDelta + entry.AdjustedDelta - entry.ConsumedDelta - entry.ReservedDelta));
+
+            var ctoType = await sp.GetRequiredService<LeavePolicyService>().SaveAsync(null,
+                new("CTO-TEST", "Overtime CTO", null, true, true, false, 0, null, true, true, null, null), default);
+            var ctoPeriod = await balances.SavePeriodAsync(null, new(ctoType.Id, "January CTO", start, start.AddDays(30), null), default);
+            var credits = sp.GetRequiredService<ILeaveOvertimeCredits>();
+            var cto = new LeaveOvertimeCredit(Company.DefaultId, employee, ctoType.Id, Guid.NewGuid(), Guid.NewGuid(), 0.5m,
+                start, start.AddDays(3), "Verified conversion");
+            var credited = await credits.CreditAsync(cto, default);
+            Assert.Equal(credited, await credits.CreditAsync(cto, default));
+            Assert.Equal(0.5m, (await balances.MyBalancesAsync(default)).Single(x => x.LeaveTypeId == ctoType.Id).AvailableDays);
+            var balanceStore = sp.GetRequiredService<ILeaveBalanceRepository>();
+            var expiringDraft = await drafts.SaveAsync(null,
+                new(ctoType.Id, null, start.AddDays(4), start.AddDays(4), null, "After expiration", null), default);
+            await Assert.ThrowsAsync<InvalidOperationException>(() => applicant.SubmitAsync(expiringDraft.Application.Id, expiringDraft.RowVersion, default));
+            await balanceStore.WriteAsync(Company.DefaultId, LeaveWriteResources.Balances, async () =>
+            {
+                var account = await balanceStore.GetAccountAsync(Company.DefaultId, employee, ctoType.Id, ctoPeriod.Id, true, default);
+                var application = Guid.NewGuid();
+                var cycle = Guid.NewGuid();
+                balanceStore.AddEntry(account!.Reserve(application, cycle, 0.5m));
+                balanceStore.AddEntry(account.Settle(application, cycle, 0.5m, approved: true));
+                return true;
+            }, default);
+            Assert.True((await credits.CloseAsync(Company.DefaultId, cto.SourceId, LeaveOvertimeClosure.Reverse, "Correction", null, default)).RequiresReconciliation);
+            var closure = await credits.CloseAsync(Company.DefaultId, cto.SourceId, LeaveOvertimeClosure.Reconcile, "Consumed credit confirmed", 0, default);
+            Assert.Equal(closure, await credits.CloseAsync(Company.DefaultId, cto.SourceId, LeaveOvertimeClosure.Reconcile, "Consumed credit confirmed", 0, default));
+            Assert.False(await balanceStore.HasExpiredOvertimeCreditAsync(Company.DefaultId, employee, ctoType.Id, ctoPeriod.Id, start.AddDays(4), default));
+            Assert.Equal(0m, (await balances.MyBalancesAsync(default)).Single(x => x.LeaveTypeId == ctoType.Id).AvailableDays);
         }
         finally
         {

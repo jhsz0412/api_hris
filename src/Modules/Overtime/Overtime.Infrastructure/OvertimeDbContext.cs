@@ -17,6 +17,7 @@ public sealed class OvertimeDbContext(DbContextOptions<OvertimeDbContext> option
     public DbSet<OvertimeRequest> Requests => Set<OvertimeRequest>();
     public DbSet<OvertimeRequestEvent> RequestEvents => Set<OvertimeRequestEvent>();
     public DbSet<OvertimeVerificationRevision> Verifications => Set<OvertimeVerificationRevision>();
+    public DbSet<OvertimeCompensationRevision> Compensation => Set<OvertimeCompensationRevision>();
 
     public static void Configure(DbContextOptionsBuilder options, string? connection = null) =>
         options.UseSqlServer(connection, sql => sql.MigrationsHistoryTable("__EFMigrationsHistory", "overtime"));
@@ -61,6 +62,19 @@ public sealed class OvertimeDbContext(DbContextOptions<OvertimeDbContext> option
             entity.Property(x => x.Remarks).HasMaxLength(1000);
             entity.Property(x => x.OperationFingerprint).HasMaxLength(64);
             entity.HasOne<OvertimeRequest>().WithMany().HasForeignKey(x => new { x.CompanyId, Id = x.RequestId }).OnDelete(DeleteBehavior.Restrict);
+        });
+        model.Entity<OvertimeCompensationRevision>(entity =>
+        {
+            entity.ToTable("CompensationRevisions");
+            entity.HasKey(x => new { x.CompanyId, x.Id, x.Version });
+            entity.HasIndex(x => new { x.CompanyId, x.VerificationId, x.OperationId }).IsUnique();
+            entity.HasIndex(x => new { x.CompanyId, x.EmployeeId, x.Kind, x.Status });
+            entity.Property(x => x.Remarks).HasMaxLength(500);
+            entity.Property(x => x.Reference).HasMaxLength(200);
+            entity.Property(x => x.Fingerprint).HasMaxLength(64);
+            entity.HasOne<OvertimeVerificationRevision>().WithMany()
+                .HasForeignKey(x => new { x.CompanyId, RecordId = x.VerificationId, Version = x.VerificationVersion })
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }
@@ -118,6 +132,18 @@ public sealed class OvertimeStore(OvertimeDbContext db) : IOvertimeStore
             x.StartsAt < window.End && window.Start < x.EndsAt, ct);
 
     public void Add(OvertimeVerificationRevision revision) => db.Verifications.Add(revision);
+
+    public Task<OvertimeCompensationRevision[]> CompensationHistoryAsync(Guid company, Guid verification, CancellationToken ct) =>
+        db.Compensation.AsNoTracking().Where(x => x.CompanyId == company && x.VerificationId == verification)
+            .OrderBy(x => x.Version).ThenBy(x => x.RecordedAt).ToArrayAsync(ct);
+
+    public Task<OvertimeCompensationRevision[]> PendingPayrollAsync(Guid company, Guid[] employees, int offset, CancellationToken ct) =>
+        db.Compensation.AsNoTracking().Where(x => x.CompanyId == company && employees.Contains(x.EmployeeId) &&
+            x.Kind == OvertimeCompensationKind.Payroll && x.Status == OvertimeCompensationStatus.Pending &&
+            !db.Compensation.Any(next => next.CompanyId == company && next.Id == x.Id && next.Version > x.Version))
+            .OrderBy(x => x.WorkDate).ThenBy(x => x.Id).Skip(offset).Take(100).ToArrayAsync(ct);
+
+    public void Add(OvertimeCompensationRevision revision) => db.Compensation.Add(revision);
 
     public async Task<T> WriteAsync<T>(Guid company, Func<Task<T>> action, CancellationToken ct)
     {
@@ -178,10 +204,13 @@ public static class OvertimeRegistration
         services.AddScoped<OvertimeApprovalAttempt>();
         services.AddScoped<OvertimeApprovalProcessor>();
         services.AddScoped<OvertimeVerificationService>();
+        services.AddScoped<OvertimeCompensationService>();
+        services.AddScoped<OvertimeCtoProcessor>();
         services.AddScoped<IApprovalSubmissionSource, OvertimeApprovalSource>();
         services.AddScoped<IApprovalOutcomeHandler, OvertimeApprovalOutcomeHandler>();
         services.AddSingleton<IApprovalConsumerRegistration, OvertimeApprovalRegistration>();
         services.AddHostedService<OvertimeApprovalRecovery>();
+        services.AddHostedService<OvertimeCtoRecovery>();
         return services;
     }
 }

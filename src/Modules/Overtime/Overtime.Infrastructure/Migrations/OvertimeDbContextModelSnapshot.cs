@@ -60,6 +60,80 @@ namespace Overtime.Infrastructure.Migrations
                     b.ToTable("AuditLogs", "overtime");
                 });
 
+            modelBuilder.Entity("Overtime.Domain.OvertimeCompensationRevision", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("Version")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("ActorUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly?>("ExpiresOn")
+                        .HasColumnType("date");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<int>("Kind")
+                        .HasColumnType("int");
+
+                    b.Property<Guid?>("LeaveLedgerEntryId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("datetimeoffset");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<string>("Remarks")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
+                    b.Property<Guid>("VerificationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("VerificationVersion")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly>("WorkDate")
+                        .HasColumnType("date");
+
+                    b.HasKey("CompanyId", "Id", "Version");
+
+                    b.HasIndex("CompanyId", "VerificationId", "OperationId")
+                        .IsUnique();
+
+                    b.HasIndex("CompanyId", "VerificationId", "VerificationVersion");
+
+                    b.HasIndex("CompanyId", "EmployeeId", "Kind", "Status");
+
+                    b.ToTable("CompensationRevisions", "overtime");
+                });
+
             modelBuilder.Entity("Overtime.Domain.OvertimePolicyRevision", b =>
                 {
                     b.Property<Guid>("CompanyId")
@@ -305,6 +379,15 @@ namespace Overtime.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_Overtime_VerifiedMinutes", "[VerifiedMinutes] >= 0");
                         });
+                });
+
+            modelBuilder.Entity("Overtime.Domain.OvertimeCompensationRevision", b =>
+                {
+                    b.HasOne("Overtime.Domain.OvertimeVerificationRevision", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "VerificationId", "VerificationVersion")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("Overtime.Domain.OvertimeRequestEvent", b =>

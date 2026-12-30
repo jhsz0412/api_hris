@@ -483,6 +483,9 @@ namespace Leave.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CreatedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateOnly?>("EffectiveDate")
+                        .HasColumnType("date");
+
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uniqueidentifier");
 
@@ -490,6 +493,9 @@ namespace Leave.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("nvarchar(30)");
+
+                    b.Property<DateOnly?>("ExpiresOn")
+                        .HasColumnType("date");
 
                     b.Property<decimal>("GrantedDelta")
                         .HasPrecision(9, 2)
@@ -503,6 +509,12 @@ namespace Leave.Infrastructure.Persistence.Migrations
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<Guid>("LeaveTypeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("OvertimePolicyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid?>("OvertimeSourceId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<string>("Reason")
@@ -522,11 +534,14 @@ namespace Leave.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[IdempotencyKey] IS NOT NULL");
 
+                    b.HasIndex("CompanyId", "OvertimeSourceId", "EntryType")
+                        .HasFilter("[OvertimeSourceId] IS NOT NULL");
+
                     b.HasIndex("CompanyId", "EmployeeId", "LeaveTypeId", "LeavePeriodId", "CreatedAtUtc");
 
                     b.ToTable("LeaveLedgerEntries", "Leave", t =>
                         {
-                            t.HasCheckConstraint("CK_LeaveLedgerEntries_Delta", "[GrantedDelta] <> 0 OR [AdjustedDelta] <> 0 OR [ReservedDelta] <> 0 OR [ConsumedDelta] <> 0");
+                            t.HasCheckConstraint("CK_LeaveLedgerEntries_Delta", "[GrantedDelta] <> 0 OR [AdjustedDelta] <> 0 OR [ReservedDelta] <> 0 OR [ConsumedDelta] <> 0 OR ([EntryType] = 'OvertimeReconciliation' AND [OvertimeSourceId] IS NOT NULL)");
                         });
                 });
 

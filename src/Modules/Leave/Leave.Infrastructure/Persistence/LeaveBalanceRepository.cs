@@ -60,6 +60,12 @@ internal sealed class LeaveBalanceRepository(LeaveDbContext db, LeaveWriteTransa
         db.LeaveLedgerEntries.AsNoTracking()
             .SingleOrDefaultAsync(x => x.CompanyId == companyId && x.IdempotencyKey == idempotencyKey, ct);
 
+    public Task<bool> HasExpiredOvertimeCreditAsync(Guid company, Guid employee, Guid leaveType, Guid period, DateOnly date, CancellationToken ct) =>
+        db.LeaveLedgerEntries.AnyAsync(credit => credit.CompanyId == company && credit.EmployeeId == employee && credit.LeaveTypeId == leaveType &&
+            credit.LeavePeriodId == period && credit.EntryType == LeaveLedgerEntryType.OvertimeCredit && credit.ExpiresOn < date &&
+            !db.LeaveLedgerEntries.Any(closed => closed.CompanyId == company && closed.OvertimeSourceId == credit.OvertimeSourceId &&
+                closed.EntryType != LeaveLedgerEntryType.OvertimeCredit), ct);
+
     public Task<LeaveLedgerEntry[]> ListEntriesAsync(Guid companyId, Guid? employeeId, Guid? leaveTypeId,
         Guid? leavePeriodId, int take, CancellationToken ct)
     {

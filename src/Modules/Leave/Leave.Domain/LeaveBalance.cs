@@ -148,7 +148,11 @@ public enum LeaveLedgerEntryType
     Reservation = 3,
     ReservationRelease = 4,
     Consumption = 5,
-    ConsumptionReversal = 6
+    ConsumptionReversal = 6,
+    OvertimeCredit = 7,
+    OvertimeReversal = 8,
+    OvertimeExpiration = 9,
+    OvertimeReconciliation = 10
 }
 
 public sealed class LeaveLedgerEntry : ICompanyLeaveRecord
@@ -167,6 +171,10 @@ public sealed class LeaveLedgerEntry : ICompanyLeaveRecord
     public string? IdempotencyKey { get; private set; }
     public Guid? ApplicationId { get; private set; }
     public Guid? SubmissionKey { get; private set; }
+    public Guid? OvertimeSourceId { get; private set; }
+    public Guid? OvertimePolicyId { get; private set; }
+    public DateOnly? EffectiveDate { get; private set; }
+    public DateOnly? ExpiresOn { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public Guid? CreatedByUserId { get; private set; }
 
@@ -201,6 +209,26 @@ public sealed class LeaveLedgerEntry : ICompanyLeaveRecord
             AdjustedDelta = amount,
             Reason = LeaveBalanceRules.ValidateReason(reason),
             IdempotencyKey = LeaveBalanceRules.ValidateIdempotencyKey(idempotencyKey)
+        };
+    }
+
+    public static LeaveLedgerEntry ForOvertime(LeaveAccount account, Guid source, Guid policy, decimal days,
+        DateOnly effective, DateOnly expiry, LeaveLedgerEntryType type, string reason, string key)
+    {
+        if (source == Guid.Empty || policy == Guid.Empty || expiry < effective || (type switch
+            {
+                LeaveLedgerEntryType.OvertimeCredit => days <= 0,
+                LeaveLedgerEntryType.OvertimeReversal or LeaveLedgerEntryType.OvertimeExpiration => days >= 0,
+                LeaveLedgerEntryType.OvertimeReconciliation => days > 0,
+                _ => true
+            })) throw new ArgumentException("Invalid overtime adjustment.");
+        if (days != 0) account.Adjust(days);
+        return new LeaveLedgerEntry
+        {
+            CompanyId = account.CompanyId, EmployeeId = account.EmployeeId, LeaveTypeId = account.LeaveTypeId,
+            LeavePeriodId = account.LeavePeriodId, EntryType = type, AdjustedDelta = days,
+            OvertimeSourceId = source, OvertimePolicyId = policy, EffectiveDate = effective, ExpiresOn = expiry,
+            Reason = LeaveBalanceRules.ValidateReason(reason), IdempotencyKey = LeaveBalanceRules.ValidateIdempotencyKey(key)
         };
     }
 

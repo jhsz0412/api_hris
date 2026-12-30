@@ -75,6 +75,7 @@ public interface ILeaveBalanceRepository
     void AddAccount(LeaveAccount account);
 
     Task<LeaveLedgerEntry?> FindEntryByKeyAsync(Guid companyId, string idempotencyKey, CancellationToken ct);
+    Task<bool> HasExpiredOvertimeCreditAsync(Guid company, Guid employee, Guid leaveType, Guid period, DateOnly date, CancellationToken ct);
     Task<LeaveLedgerEntry[]> ListEntriesAsync(Guid companyId, Guid? employeeId, Guid? leaveTypeId,
         Guid? leavePeriodId, int take, CancellationToken ct);
     void AddEntry(LeaveLedgerEntry entry);
@@ -148,7 +149,7 @@ public sealed record LeaveBalanceResponse(Guid EmployeeId, string EmployeeNumber
 
 public sealed record LeaveLedgerEntryResponse(Guid Id, Guid EmployeeId, Guid LeaveTypeId, Guid LeavePeriodId,
     string EntryType, decimal GrantedDelta, decimal AdjustedDelta, decimal ReservedDelta, decimal ConsumedDelta,
-    string? Reason, string? IdempotencyKey, DateTime CreatedAtUtc);
+    string? Reason, string? IdempotencyKey, DateTime CreatedAtUtc, Guid? OvertimeSourceId = null, DateOnly? ExpiresOn = null);
 
 public sealed record LeaveBalanceMutationResponse(LeaveBalanceResponse Account, LeaveLedgerEntryResponse Entry,
     bool Replayed);

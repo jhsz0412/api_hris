@@ -90,6 +90,7 @@ if (organizationEnabled)
     services.AddScoped<IOvertimeRequestDirectory, OvertimeRequestDirectory>();
     services.AddScoped<IOvertimeRecoveryCompany, EmploymentApprovalRecoveryCompany>();
     services.AddScoped<IOvertimeAttendanceEvidence, OvertimeAttendanceEvidence>();
+    services.AddScoped<IOvertimeCtoLedger, OvertimeCtoLedger>();
     services.AddScoped<IBenefitsAccess, BenefitsAccess>();
     services.AddScoped<IBenefitsDirectory, BenefitsDirectory>();
     services.AddScoped<IBenefitEvidence, EmployeeFileBenefitEvidence>();

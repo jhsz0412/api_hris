@@ -56,7 +56,7 @@ internal sealed class LeaveLedgerEntryConfiguration : IEntityTypeConfiguration<L
     public void Configure(EntityTypeBuilder<LeaveLedgerEntry> b)
     {
         b.ToTable("LeaveLedgerEntries", t => t.HasCheckConstraint("CK_LeaveLedgerEntries_Delta",
-            "[GrantedDelta] <> 0 OR [AdjustedDelta] <> 0 OR [ReservedDelta] <> 0 OR [ConsumedDelta] <> 0"));
+            "[GrantedDelta] <> 0 OR [AdjustedDelta] <> 0 OR [ReservedDelta] <> 0 OR [ConsumedDelta] <> 0 OR ([EntryType] = 'OvertimeReconciliation' AND [OvertimeSourceId] IS NOT NULL)"));
         b.HasKey(x => x.Id);
         b.HasCompany();
         b.HasOne<LeaveAccount>().WithMany()
@@ -74,5 +74,6 @@ internal sealed class LeaveLedgerEntryConfiguration : IEntityTypeConfiguration<L
         b.HasIndex(x => new { x.CompanyId, x.IdempotencyKey }).IsUnique()
             .HasFilter("[IdempotencyKey] IS NOT NULL");
         b.HasIndex(x => new { x.CompanyId, x.EmployeeId, x.LeaveTypeId, x.LeavePeriodId, x.CreatedAtUtc });
+        b.HasIndex(x => new { x.CompanyId, x.OvertimeSourceId, x.EntryType }).HasFilter("[OvertimeSourceId] IS NOT NULL");
     }
 }

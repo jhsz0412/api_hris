@@ -274,7 +274,7 @@ public sealed class LeaveBalanceService(ILeaveAccess access, ILeaveBalanceReposi
     private static LeaveLedgerEntryResponse ToEntryResponse(LeaveLedgerEntry entry) =>
         new(entry.Id, entry.EmployeeId, entry.LeaveTypeId, entry.LeavePeriodId, entry.EntryType.ToString(),
             entry.GrantedDelta, entry.AdjustedDelta, entry.ReservedDelta, entry.ConsumedDelta,
-            entry.Reason, entry.IdempotencyKey, entry.CreatedAtUtc);
+            entry.Reason, entry.IdempotencyKey, entry.CreatedAtUtc, entry.OvertimeSourceId, entry.ExpiresOn);
 
     private static LeaveBalanceMutationResponse ToMutation(MutationResult result) =>
         new(ToResponse(result.Account, result.Employee, result.Type, result.Period), ToEntryResponse(result.Entry),

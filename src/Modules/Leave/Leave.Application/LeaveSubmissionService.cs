@@ -5,7 +5,8 @@ namespace Leave.Application;
 
 public sealed class LeaveSubmissionService(ILeaveAccess access, ILeaveApplicationRepository applications,
     LeaveApplicationService drafts, ILeaveBalanceRepository balances, ILeaveSubmissionStore submissions,
-    LeaveSubmissionProcessor processor, IApprovalConsumerService approvals, LeaveApprovalAttempt attempt, TimeProvider clock)
+    LeaveSubmissionProcessor processor, IApprovalConsumerService approvals, LeaveApprovalAttempt attempt, TimeProvider clock,
+    ILeaveCalendarProvider calendars)
 {
     public async Task<LeaveApplicationDetails> SubmitAsync(Guid id, byte[] rowVersion, CancellationToken ct)
     {
@@ -32,6 +33,10 @@ public sealed class LeaveSubmissionService(ILeaveAccess access, ILeaveApplicatio
             };
             if (intent.ReservedDays > 0m)
             {
+                var local = (await calendars.GetClockAsync(actor.CompanyId, ct)).LocalToday;
+                var availableOn = draft.EndDate > local ? draft.EndDate : local;
+                if (await balances.HasExpiredOvertimeCreditAsync(actor.CompanyId, draft.EmployeeId, type.Id, period.Id, availableOn, ct))
+                    throw new InvalidOperationException("A CTO credit is expired by the requested leave date. Resolve the expiration before reserving this balance.");
                 var account = await balances.GetAccountAsync(actor.CompanyId, draft.EmployeeId, type.Id, period.Id, track: true, ct)
                     ?? throw new InvalidOperationException("There is no leave balance for this type and period.");
                 balances.AddEntry(account.Reserve(id, intent.Key, intent.ReservedDays));
