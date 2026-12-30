@@ -31,7 +31,9 @@ public sealed class OffboardingDbContext(DbContextOptions<OffboardingDbContext> 
             item.Property(x => x.CancelReason).HasMaxLength(2000);
             item.Property(x => x.FinalPayReference).HasMaxLength(200);
             item.Property(x => x.FinalPayNotes).HasMaxLength(2000);
-            item.Property(x => x.FinalPayStatus).HasDefaultValue(FinalPayHandoffStatus.Pending);
+            item.Property(x => x.FinalPayStatus)
+                .HasDefaultValue(FinalPayHandoffStatus.Pending)
+                .HasSentinel((FinalPayHandoffStatus)0);
             item.HasAlternateKey(x => new { x.CompanyId, x.Id });
             item.HasIndex(x => new { x.CompanyId, x.EmployeeId }).IsUnique().HasFilter("[Status] <> 3");
             item.HasIndex(x => new { x.CompanyId, x.Source, x.SourceId }).IsUnique()
