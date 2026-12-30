@@ -28,7 +28,7 @@ public sealed record BenefitEnrollmentUpdateInput(DateOnly CoverageStartDate, Da
     string? ProviderReference, BenefitPremiumArrangement PremiumArrangement, decimal EmployeePremiumAmount,
     decimal EmployerPremiumAmount, byte[]? RowVersion);
 public sealed record BenefitEnrollmentActionInput(byte[] RowVersion, string? Reason = null,
-    DateOnly? EffectiveDate = null);
+    DateOnly? EffectiveDate = null, Guid? OperationId = null);
 public sealed record BenefitEnrollmentDependentInput(Guid DependentId, decimal AdditionalPremiumAmount,
     string? DocumentReference);
 public sealed record BenefitEnrollmentDependentUpdateInput(decimal AdditionalPremiumAmount, string? DocumentReference,
@@ -51,7 +51,7 @@ public sealed record BenefitEnrollmentView(Guid Id, Guid EmployeeId, string Empl
     string? ProviderName, BenefitEnrollmentStatus Status, DateOnly CoverageStartDate, DateOnly? CoverageEndDate,
     string? ProviderReference, BenefitPremiumArrangement PremiumArrangement, decimal EmployeePremiumAmount,
     decimal EmployerPremiumAmount, BenefitEnrollmentDependentView[] Dependents, DateTime CreatedAtUtc,
-    DateTime? UpdatedAtUtc, byte[] RowVersion);
+    DateTime? UpdatedAtUtc, byte[] RowVersion, string Currency = "PHP", DateOnly? RenewalDue = null);
 
 public sealed record BenefitEnrollmentHistoryView(Guid Id, string Action, BenefitEnrollmentStatus? FromStatus,
     BenefitEnrollmentStatus? ToStatus, string? Reason, string? Details, Guid? ActorUserId, DateTime OccurredAtUtc)
@@ -64,7 +64,8 @@ public sealed record BenefitEnrollmentFailure(Guid EmployeeId, string? EmployeeN
 public sealed record BenefitEnrollmentBulkResult(BenefitEnrollmentView[] Enrolled, BenefitEnrollmentFailure[] Failures);
 
 public sealed class BenefitEnrollmentService(IBenefitCatalog catalog, IBenefitEligibilityStore eligibility,
-    IBenefitEnrollmentStore store, IBenefitsAccess access, IBenefitsDirectory directory, TimeProvider clock)
+    IBenefitEnrollmentStore store, IBenefitsAccess access, IBenefitsDirectory directory, TimeProvider clock,
+    IBenefitRequestStore requests, IBenefitEntitlementStore transactions)
 {
     internal async Task<BenefitEnrollmentView[]> ListOwnAsync(BenefitsActor actor, CancellationToken ct)
     {
@@ -160,29 +161,59 @@ public sealed class BenefitEnrollmentService(IBenefitCatalog catalog, IBenefitEl
         var employment = await directory.EmploymentAsync(actor.CompanyId, enrollment.EmployeeId, ct)
             ?? throw new KeyNotFoundException();
         var definition = enrollment.Definition();
+        if (enrollment.Status != BenefitEnrollmentStatus.Pending && input.CoverageStartDate != enrollment.CoverageStartDate)
+            throw new InvalidOperationException("Coverage start is fixed after activation.");
+        if (employment.SeparationDate is DateOnly separation && !definition.AllowsContinuation &&
+            (input.CoverageEndDate is null || input.CoverageEndDate > separation))
+            throw new InvalidOperationException("This plan revision does not allow coverage beyond separation.");
         await RequireEligibleAsync(actor.CompanyId, enrollment.PlanId, definition, employment,
             input.CoverageStartDate, ct);
+        var previous = $"Prior coverage {enrollment.CoverageStartDate:yyyy-MM-dd} to {enrollment.CoverageEndDate:yyyy-MM-dd}; " +
+            $"premium terms {enrollment.PremiumArrangement}, employee {enrollment.EmployeePremiumAmount}, employer {enrollment.EmployerPremiumAmount}.";
         enrollment.UpdateDetails(input.CoverageStartDate, input.CoverageEndDate, input.ProviderReference,
             input.PremiumArrangement, input.EmployeePremiumAmount, input.EmployerPremiumAmount);
         await EnsureNoOverlapAsync(actor.CompanyId, enrollment.EmployeeId, enrollment.PlanId, enrollment.Id,
             enrollment.CoverageStartDate, enrollment.CoverageEndDate, ct);
         AddHistory(enrollment, "Updated", enrollment.Status, enrollment.Status, null,
-            "Enrollment details updated.", actor.UserId);
+            previous, actor.UserId);
         await store.SaveAsync(ct);
         return (await ToViewsAsync(actor.CompanyId, [enrollment], ct))[0];
     }
 
-    public async Task<BenefitEnrollmentView> TransitionAsync(Guid id, string action,
+    public Task<BenefitEnrollmentView> TransitionAsync(Guid id, string action,
         BenefitEnrollmentActionInput input, CancellationToken ct)
     {
         var actor = access.Require(BenefitsPermissions.EnrollmentsManage, true);
+        return transactions.InTransactionAsync(actor.CompanyId, () => TransitionCoreAsync(actor, id, action, input, ct), ct);
+    }
+
+    private async Task<BenefitEnrollmentView> TransitionCoreAsync(BenefitsActor actor, Guid id, string action,
+        BenefitEnrollmentActionInput input, CancellationToken ct)
+    {
         var enrollment = await store.EnrollmentAsync(actor.CompanyId, id, ct) ?? throw new KeyNotFoundException();
+        if (input.OperationId is Guid key &&
+            (await store.HistoryAsync(actor.CompanyId, id, ct)).Any(row => row.Id == key))
+            return (await ToViewsAsync(actor.CompanyId, [enrollment], ct))[0];
         CheckVersion(enrollment.RowVersion, input.RowVersion);
         var previous = enrollment.Status;
+        var effectiveDate = input.EffectiveDate;
         string historyAction;
         switch (action.Trim().ToLowerInvariant())
         {
             case "activate":
+                var employment = await directory.EmploymentAsync(actor.CompanyId, enrollment.EmployeeId, ct)
+                    ?? throw new KeyNotFoundException();
+                var definition = enrollment.Definition();
+                var today = await directory.TodayAsync(actor.CompanyId, ct);
+                var effective = today > enrollment.CoverageStartDate ? today : enrollment.CoverageStartDate;
+                if (enrollment.CoverageEndDate < effective)
+                    throw new InvalidOperationException("Coverage has already ended.");
+                await RequireEligibleAsync(actor.CompanyId, enrollment.PlanId, definition, employment, effective, ct);
+                if (definition.RequiresApproval &&
+                    !(await requests.RequestsAsync(actor.CompanyId, enrollment.EmployeeId, BenefitRequestStatus.Approved, ct))
+                    .Any(request => request.Kind == BenefitRequestKind.Enrollment &&
+                        request.PlanRevisionId == enrollment.PlanRevisionId && request.OccurrenceDate == enrollment.CoverageStartDate))
+                    throw new InvalidOperationException("Approve the matching enrollment request before activating coverage.");
                 enrollment.Activate();
                 historyAction = "Activated";
                 break;
@@ -195,11 +226,13 @@ public sealed class BenefitEnrollmentService(IBenefitCatalog catalog, IBenefitEl
                 historyAction = "Reactivated";
                 break;
             case "expire":
-                enrollment.Expire(input.EffectiveDate);
+                effectiveDate ??= enrollment.CoverageEndDate ?? await directory.TodayAsync(actor.CompanyId, ct);
+                enrollment.Expire(effectiveDate);
                 historyAction = "Expired";
                 break;
             case "terminate":
-                enrollment.Terminate(input.Reason, input.EffectiveDate);
+                effectiveDate ??= await directory.TodayAsync(actor.CompanyId, ct);
+                enrollment.Terminate(input.Reason, effectiveDate);
                 historyAction = "Terminated";
                 break;
             case "cancel":
@@ -209,10 +242,11 @@ public sealed class BenefitEnrollmentService(IBenefitCatalog catalog, IBenefitEl
             default:
                 throw new ArgumentException("Select a valid enrollment status action.");
         }
-        var details = input.EffectiveDate is DateOnly effective
-            ? $"Coverage effective end date {effective:yyyy-MM-dd}."
+        var details = effectiveDate is DateOnly end
+            ? $"Coverage effective end date {end:yyyy-MM-dd}."
             : null;
-        AddHistory(enrollment, historyAction, previous, enrollment.Status, input.Reason, details, actor.UserId);
+        store.Add(new BenefitEnrollmentHistory(actor.CompanyId, id, historyAction, previous, enrollment.Status,
+            input.Reason, details, actor.UserId, clock.GetUtcNow(), input.OperationId));
         await store.SaveAsync(ct);
         return (await ToViewsAsync(actor.CompanyId, [enrollment], ct))[0];
     }
@@ -380,7 +414,8 @@ public sealed class BenefitEnrollmentService(IBenefitCatalog catalog, IBenefitEl
                 item.PremiumArrangement, item.EmployeePremiumAmount, item.EmployerPremiumAmount,
                 dependents.TryGetValue(item.Id, out var rows)
                     ? rows.Select(BenefitEnrollmentDependentView.From).ToArray()
-                    : [], item.CreatedAtUtc, item.UpdatedAtUtc, item.RowVersion);
+                    : [], item.CreatedAtUtc, item.UpdatedAtUtc, item.RowVersion, definition.Currency,
+                BenefitCoverageReviewService.RenewalDue(item.CoverageStartDate, item.CoverageEndDate, definition.RenewalFrequency));
         }).ToArray();
     }
 

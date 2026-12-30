@@ -758,6 +758,16 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
         Assert.Equal(["Enrolled", "Activated", "Suspended", "Reactivated", "Terminated"],
             history.Select(x => x.Action).ToArray());
         Assert.Contains(history, x => x.Reason == "Pending review");
+        var reviewInput = new BenefitCoverageReviewInput(Guid.NewGuid(), secondEnrollment.RowVersion,
+            "Reviewed separation coverage and outstanding requests");
+        var reviewPath = $"/api/benefits/coverage-review/{secondEnrollment.Id}/review";
+        (await admin.PostAsJsonAsync(reviewPath, reviewInput)).EnsureSuccessStatusCode();
+        (await admin.PostAsJsonAsync(reviewPath, reviewInput)).EnsureSuccessStatusCode();
+        var reviewed = (await admin.GetFromJsonAsync<BenefitEnrollmentHistoryView[]>(
+            $"/api/benefits/enrollments/{secondEnrollment.Id}/history"))!;
+        Assert.Single(reviewed, item => item.Id == reviewInput.OperationId);
+        var reviewQueue = (await admin.GetFromJsonAsync<BenefitCoverageReviewView>("/api/benefits/coverage-review?withinDays=90"))!;
+        Assert.DoesNotContain(reviewQueue.Coverage, item => item.EnrollmentId == secondEnrollment.Id);
         Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(
             $"/api/benefits/enrollments/{secondEnrollment.Id}/cancel",
             new { rowVersion = secondEnrollment.RowVersion, reason = "Too late" })).StatusCode);

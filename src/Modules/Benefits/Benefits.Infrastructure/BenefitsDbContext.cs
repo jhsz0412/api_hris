@@ -277,6 +277,7 @@ public static class BenefitsRegistration
         services.AddScoped<BenefitRequestService>();
         services.AddScoped<BenefitRequestResolution>();
         services.AddScoped<MyBenefitsService>();
+        services.AddScoped<BenefitCoverageReviewService>();
         services.AddScoped<BenefitApprovalAttempt>();
         services.AddScoped<BenefitApprovalProcessor>();
         services.AddScoped<IApprovalSubmissionSource, BenefitApprovalSource>();

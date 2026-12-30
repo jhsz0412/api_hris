@@ -231,7 +231,8 @@ public sealed class BenefitRequestService(IBenefitRequestStore requests, IBenefi
             throw new KeyNotFoundException();
         var covered = coverage?.Status is (BenefitEnrollmentStatus.Active or BenefitEnrollmentStatus.Expired
             or BenefitEnrollmentStatus.Terminated) && coverage.CoverageStartDate <= row.OccurrenceDate &&
-            (coverage.CoverageEndDate is null || coverage.CoverageEndDate >= row.OccurrenceDate);
+            (coverage.CoverageEndDate >= row.OccurrenceDate ||
+                coverage.Status == BenefitEnrollmentStatus.Active && coverage.CoverageEndDate is null);
         if (!covered && !BenefitEligibilityService.Evaluate(definition, employment, row.OccurrenceDate, exceptions).Eligible)
             throw new InvalidOperationException("The employment is ineligible for this request.");
         if (row.Kind == BenefitRequestKind.Enrollment && (coverage is not null || row.DependentId.HasValue))

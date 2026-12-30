@@ -312,8 +312,9 @@ public sealed class BenefitEnrollmentHistory
 
     public BenefitEnrollmentHistory(Guid companyId, Guid enrollmentId, string action,
         BenefitEnrollmentStatus? fromStatus, BenefitEnrollmentStatus? toStatus, string? reason, string? details,
-        Guid? actorUserId, DateTimeOffset occurredAt)
+        Guid? actorUserId, DateTimeOffset occurredAt, Guid? operationId = null)
     {
+        if (operationId is Guid operation && operation != Guid.Empty) Id = operation;
         CompanyId = BenefitValidation.Company(companyId);
         if (enrollmentId == Guid.Empty) throw new ArgumentException("An enrollment is required for history.");
         EnrollmentId = enrollmentId;

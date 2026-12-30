@@ -85,6 +85,7 @@ if (organizationEnabled)
     services.AddScoped<IBenefitsDirectory, BenefitsDirectory>();
     services.AddScoped<IBenefitEvidence, EmployeeFileBenefitEvidence>();
     services.AddScoped<IBenefitRecoveryCompany, EmploymentApprovalRecoveryCompany>();
+    services.AddScoped<IBenefitLifecycleSources, BenefitLifecycleSources>();
     services.AddScoped<IPerformanceAccess, PerformanceAccess>();
     services.AddScoped<IPerformanceDirectory, PerformanceDirectory>();
     services.AddScoped<IPerformanceEvidence, EmployeeFilePerformanceEvidence>();

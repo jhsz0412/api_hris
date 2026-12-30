@@ -9,6 +9,7 @@ public enum BenefitAdministrationMethod
 }
 public enum BenefitProviderKind { Hmo = 1, Insurance, Government, ThirdParty, Other }
 public enum BenefitContributionType { None = 0, FixedAmount = 1, PercentageOfBasicSalary = 2 }
+public enum BenefitRenewalFrequency { None = 0, Monthly, Quarterly, Semiannual, Annual }
 
 /// <summary>
 /// Captures the commercial and coverage terms frozen into each published plan revision:
@@ -57,7 +58,11 @@ public sealed record BenefitPlanDefinition(
     string? PolicyReference,
     string? Notes,
     BenefitEligibilityRules? Eligibility = null,
-    BenefitRequestRules? RequestRules = null)
+    BenefitRequestRules? RequestRules = null,
+    string Currency = "PHP",
+    BenefitRenewalFrequency RenewalFrequency = BenefitRenewalFrequency.None,
+    bool AllowsContinuation = false,
+    bool AllowsPerformanceReference = false)
 {
     public void Validate(bool publishing)
     {
@@ -90,6 +95,9 @@ public sealed record BenefitPlanDefinition(
         Eligibility?.Validate();
         if (RequestRules?.SubmissionDeadlineDays is < 0 or > 3650)
             throw new ArgumentException("Benefit submission deadline must be between 0 and 3650 days.");
+        if (Currency is not { Length: 3 } || Currency.Any(c => !char.IsAsciiLetterUpper(c)))
+            throw new ArgumentException("Enter a three-letter uppercase currency code, such as PHP.");
+        if (!Enum.IsDefined(RenewalFrequency)) throw new ArgumentException("Select a valid renewal frequency.");
         if (publishing && string.IsNullOrWhiteSpace(Name))
             throw new ArgumentException("Provide a benefit plan name before publishing.");
     }
