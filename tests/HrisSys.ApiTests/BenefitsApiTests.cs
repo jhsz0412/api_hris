@@ -571,5 +571,281 @@ public sealed class BenefitsApiTests : WebApplicationFactory<Program>
         membershipManager.DefaultRequestHeaders.Add("X-Company-Id", otherCompany.ToString());
         Assert.Equal(HttpStatusCode.Forbidden, (await membershipManager.GetAsync("/api/benefits/memberships")).StatusCode);
     }
+
+    [Fact]
+    public async Task BenefitsEnrollmentEndpointsEnforceEligibilityDependentsStatusesAndIsolation()
+    {
+        using var anonymous = BrowserClient();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync("/api/benefits/enrollments")).StatusCode);
+
+        using var admin = await StartAdminAsync();
+        var dependentIds = new List<Guid>();
+        var employeeTwoId = Guid.NewGuid();
+        var otherCompany = Guid.NewGuid();
+        await using (var scope = Services.CreateAsyncScope())
+        {
+            var org = scope.ServiceProvider.GetRequiredService<OrganizationDbContext>();
+            using var setup = org.BeginSetupScope();
+            var company = new Company
+            {
+                Id = otherCompany, Code = "OTHER", LegalName = "Other Company", DisplayName = "Other Company",
+                TimeZone = "Asia/Manila", IsActive = true
+            };
+            company.Validate();
+            org.Companies.Add(company);
+            var second = new Employee
+            {
+                Id = employeeTwoId, CompanyId = Company.DefaultId, EmployeeNumber = "EMP-ENR-002",
+                FirstName = "Second", LastName = "Enrollee", DepartmentId = OrganizationSeeder.AdminDepartmentId,
+                PositionId = OrganizationSeeder.ManagerPositionId, EmploymentTypeId = OrganizationSeeder.PermanentTypeId,
+                EmploymentStatusId = OrganizationSeeder.ActiveStatusId, OriginalHireDate = new DateOnly(2020, 1, 1),
+                CurrentEmploymentStartDate = new DateOnly(2020, 1, 1)
+            };
+            second.Validate();
+            org.Employees.Add(second);
+            foreach (var (name, relationship, sex, birth) in new[]
+                     {
+                         ("Jane Administrator", "Spouse", "F", new DateOnly(1990, 2, 3)),
+                         ("Junior Administrator", "Child", "M", new DateOnly(2015, 5, 6)),
+                         ("Little Administrator", "Child", "F", new DateOnly(2018, 7, 8))
+                     })
+            {
+                var member = new EmployeeFamilyMember
+                {
+                    CompanyId = Company.DefaultId, EmployeeId = OrganizationSeeder.DefaultEmployeeId,
+                    FullName = name, Relationship = relationship, SexCode = sex, DateOfBirth = birth,
+                    IsDependent = true
+                };
+                member.Validate();
+                org.EmployeeFamilyMembers.Add(member);
+                dependentIds.Add(member.Id);
+            }
+            await org.SaveChangesAsync();
+        }
+
+        var options = (await admin.GetFromJsonAsync<BenefitPlanOptions>("/api/benefits/plans/options"))!;
+        var type = (await admin.GetFromJsonAsync<BenefitTypeView[]>("/api/benefits/types"))!
+            .Single(x => x.Code == "HMO");
+        var category = options.Categories.Single(x => x.Code == "HEALTH-MEDICAL");
+        var planResponse = await admin.PostAsJsonAsync("/api/benefits/plans", new
+        {
+            code = "ENROLL-HMO",
+            definition = new
+            {
+                name = "Enrollment HMO", categoryId = category.Id, benefitTypeId = type.Id,
+                effectiveFrom = "2026-01-01", coverageAmount = 100000m,
+                employeeContribution = new { type = 0, value = 0m },
+                employerContribution = new { type = 0, value = 0m },
+                allowsDependents = true, maxDependents = 2, requiresApproval = false,
+                eligibility = new
+                {
+                    departmentIds = Array.Empty<Guid>(), positionIds = Array.Empty<Guid>(),
+                    employmentTypeIds = Array.Empty<Guid>(), employmentStatusIds = Array.Empty<Guid>(),
+                    minimumTenureDays = 0, requiresRegularization = false, waitingPeriodDays = 30
+                }
+            }
+        });
+        Assert.Equal(HttpStatusCode.OK, planResponse.StatusCode);
+        var plan = (await planResponse.Content.ReadFromJsonAsync<BenefitPlanView>())!;
+
+        // Draft plans cannot be enrolled.
+        var draftEnrollment = await admin.PostAsJsonAsync("/api/benefits/enrollments", new
+        {
+            employeeId = OrganizationSeeder.DefaultEmployeeId, planId = plan.Id,
+            coverageStartDate = "2026-06-01", coverageEndDate = (string?)null, providerReference = (string?)null,
+            premiumArrangement = (int)BenefitPremiumArrangement.EmployerPaid, employeePremiumAmount = 0m,
+            employerPremiumAmount = 1000m, dependents = Array.Empty<object>()
+        });
+        Assert.Equal(HttpStatusCode.Conflict, draftEnrollment.StatusCode);
+
+        var publishResponse = await admin.PostAsJsonAsync($"/api/benefits/plans/{plan.Id}/publish",
+            new { rowVersion = plan.RowVersion });
+        Assert.Equal(HttpStatusCode.OK, publishResponse.StatusCode);
+        plan = (await publishResponse.Content.ReadFromJsonAsync<BenefitPlanView>())!;
+
+        var dependents = (await admin.GetFromJsonAsync<BenefitDependent[]>(
+            $"/api/benefits/enrollments/dependents/{OrganizationSeeder.DefaultEmployeeId}"))!;
+        Assert.Equal(3, dependents.Length);
+        Assert.All(dependents, x => Assert.True(x.IsDependent));
+
+        // Waiting period and date validation.
+        var tooEarly = await admin.PostAsJsonAsync("/api/benefits/enrollments", new
+        {
+            employeeId = OrganizationSeeder.DefaultEmployeeId, planId = plan.Id,
+            coverageStartDate = "2026-01-15", coverageEndDate = (string?)null, providerReference = (string?)null,
+            premiumArrangement = (int)BenefitPremiumArrangement.EmployerPaid, employeePremiumAmount = 0m,
+            employerPremiumAmount = 1000m, dependents = Array.Empty<object>()
+        });
+        Assert.Equal(HttpStatusCode.Conflict, tooEarly.StatusCode);
+        var badDates = await admin.PostAsJsonAsync("/api/benefits/enrollments", new
+        {
+            employeeId = OrganizationSeeder.DefaultEmployeeId, planId = plan.Id,
+            coverageStartDate = "2026-06-01", coverageEndDate = "2026-05-01", providerReference = (string?)null,
+            premiumArrangement = (int)BenefitPremiumArrangement.EmployerPaid, employeePremiumAmount = 0m,
+            employerPremiumAmount = 1000m, dependents = Array.Empty<object>()
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, badDates.StatusCode);
+
+        var createResponse = await admin.PostAsJsonAsync("/api/benefits/enrollments", new
+        {
+            employeeId = OrganizationSeeder.DefaultEmployeeId, planId = plan.Id,
+            coverageStartDate = "2026-06-01", coverageEndDate = (string?)null, providerReference = "PROV-001",
+            premiumArrangement = (int)BenefitPremiumArrangement.Shared, employeePremiumAmount = 500m,
+            employerPremiumAmount = 1500m,
+            dependents = new[]
+            {
+                new { dependentId = dependentIds[0], additionalPremiumAmount = 250m, documentReference = "DOC-DEP-1" }
+            }
+        });
+        Assert.Equal(HttpStatusCode.OK, createResponse.StatusCode);
+        var enrollment = (await createResponse.Content.ReadFromJsonAsync<BenefitEnrollmentView>())!;
+        Assert.Equal(BenefitEnrollmentStatus.Pending, enrollment.Status);
+        Assert.Equal(plan.PublishedRevision, enrollment.PlanRevisionNumber);
+        Assert.Equal("Enrollment HMO", enrollment.PlanName);
+        Assert.Equal("System Administrator", enrollment.EmployeeName);
+        Assert.Equal("PROV-001", enrollment.ProviderReference);
+        Assert.Equal(250m, Assert.Single(enrollment.Dependents).AdditionalPremiumAmount);
+
+        var duplicate = await admin.PostAsJsonAsync("/api/benefits/enrollments", new
+        {
+            employeeId = OrganizationSeeder.DefaultEmployeeId, planId = plan.Id,
+            coverageStartDate = "2026-07-01", coverageEndDate = (string?)null, providerReference = (string?)null,
+            premiumArrangement = (int)BenefitPremiumArrangement.EmployerPaid, employeePremiumAmount = 0m,
+            employerPremiumAmount = 1000m, dependents = Array.Empty<object>()
+        });
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+
+        // Bulk enrollment records per-employee failures without blocking valid employees.
+        var bulkResponse = await admin.PostAsJsonAsync("/api/benefits/enrollments/bulk", new
+        {
+            planId = plan.Id, employeeIds = new[] { employeeTwoId, OrganizationSeeder.DefaultEmployeeId },
+            coverageStartDate = "2026-06-01", coverageEndDate = (string?)null, providerReference = "BULK-REF",
+            premiumArrangement = (int)BenefitPremiumArrangement.EmployerPaid, employeePremiumAmount = 0m,
+            employerPremiumAmount = 1000m
+        });
+        Assert.Equal(HttpStatusCode.OK, bulkResponse.StatusCode);
+        var bulk = (await bulkResponse.Content.ReadFromJsonAsync<BenefitEnrollmentBulkResult>())!;
+        var secondEnrollment = Assert.Single(bulk.Enrolled);
+        Assert.Equal(employeeTwoId, secondEnrollment.EmployeeId);
+        var bulkFailure = Assert.Single(bulk.Failures);
+        Assert.Equal(OrganizationSeeder.DefaultEmployeeId, bulkFailure.EmployeeId);
+
+        // Status transitions and append-only history.
+        var invalidSuspend = await admin.PostAsJsonAsync($"/api/benefits/enrollments/{secondEnrollment.Id}/suspend",
+            new { rowVersion = secondEnrollment.RowVersion, reason = "" });
+        Assert.Equal(HttpStatusCode.BadRequest, invalidSuspend.StatusCode);
+        var activate = await admin.PostAsJsonAsync($"/api/benefits/enrollments/{secondEnrollment.Id}/activate",
+            new { rowVersion = secondEnrollment.RowVersion });
+        Assert.Equal(HttpStatusCode.OK, activate.StatusCode);
+        secondEnrollment = (await activate.Content.ReadFromJsonAsync<BenefitEnrollmentView>())!;
+        Assert.Equal(BenefitEnrollmentStatus.Active, secondEnrollment.Status);
+        var suspend = await admin.PostAsJsonAsync($"/api/benefits/enrollments/{secondEnrollment.Id}/suspend",
+            new { rowVersion = secondEnrollment.RowVersion, reason = "Pending review" });
+        Assert.Equal(HttpStatusCode.OK, suspend.StatusCode);
+        secondEnrollment = (await suspend.Content.ReadFromJsonAsync<BenefitEnrollmentView>())!;
+        var reactivate = await admin.PostAsJsonAsync($"/api/benefits/enrollments/{secondEnrollment.Id}/reactivate",
+            new { rowVersion = secondEnrollment.RowVersion });
+        Assert.Equal(HttpStatusCode.OK, reactivate.StatusCode);
+        secondEnrollment = (await reactivate.Content.ReadFromJsonAsync<BenefitEnrollmentView>())!;
+        var terminate = await admin.PostAsJsonAsync($"/api/benefits/enrollments/{secondEnrollment.Id}/terminate",
+            new { rowVersion = secondEnrollment.RowVersion, reason = "Separated", effectiveDate = "2026-08-31" });
+        Assert.Equal(HttpStatusCode.OK, terminate.StatusCode);
+        secondEnrollment = (await terminate.Content.ReadFromJsonAsync<BenefitEnrollmentView>())!;
+        Assert.Equal(BenefitEnrollmentStatus.Terminated, secondEnrollment.Status);
+        Assert.Equal(new DateOnly(2026, 8, 31), secondEnrollment.CoverageEndDate);
+        var history = (await admin.GetFromJsonAsync<BenefitEnrollmentHistoryView[]>(
+            $"/api/benefits/enrollments/{secondEnrollment.Id}/history"))!;
+        Assert.Equal(["Enrolled", "Activated", "Suspended", "Reactivated", "Terminated"],
+            history.Select(x => x.Action).ToArray());
+        Assert.Contains(history, x => x.Reason == "Pending review");
+        Assert.Equal(HttpStatusCode.Conflict, (await admin.PostAsJsonAsync(
+            $"/api/benefits/enrollments/{secondEnrollment.Id}/cancel",
+            new { rowVersion = secondEnrollment.RowVersion, reason = "Too late" })).StatusCode);
+
+        // Dependents: duplicate, limit, document-required verification, and premium updates.
+        var duplicateDependent = await admin.PostAsJsonAsync(
+            $"/api/benefits/enrollments/{enrollment.Id}/dependents", new
+            {
+                dependentId = dependentIds[0], additionalPremiumAmount = 0m, documentReference = (string?)null
+            });
+        Assert.Equal(HttpStatusCode.Conflict, duplicateDependent.StatusCode);
+        var secondDependentResponse = await admin.PostAsJsonAsync(
+            $"/api/benefits/enrollments/{enrollment.Id}/dependents", new
+            {
+                dependentId = dependentIds[1], additionalPremiumAmount = 100m, documentReference = "DOC-DEP-2"
+            });
+        Assert.Equal(HttpStatusCode.OK, secondDependentResponse.StatusCode);
+        var limitDependent = await admin.PostAsJsonAsync(
+            $"/api/benefits/enrollments/{enrollment.Id}/dependents", new
+            {
+                dependentId = dependentIds[2], additionalPremiumAmount = 0m, documentReference = (string?)null
+            });
+        Assert.Equal(HttpStatusCode.Conflict, limitDependent.StatusCode);
+        var dependent = enrollment.Dependents[0];
+        var verifyWithoutDocument = await admin.PutAsJsonAsync(
+            $"/api/benefits/enrollments/{enrollment.Id}/dependents/{dependent.Id}", new
+            {
+                additionalPremiumAmount = 300m, documentReference = (string?)null,
+                verificationStatus = (int)BenefitVerificationStatus.Verified, notes = "Checked", rowVersion = dependent.RowVersion
+            });
+        Assert.Equal(HttpStatusCode.BadRequest, verifyWithoutDocument.StatusCode);
+        var verified = await admin.PutAsJsonAsync(
+            $"/api/benefits/enrollments/{enrollment.Id}/dependents/{dependent.Id}", new
+            {
+                additionalPremiumAmount = 300m, documentReference = "DOC-DEP-1",
+                verificationStatus = (int)BenefitVerificationStatus.Verified, notes = "Checked", rowVersion = dependent.RowVersion
+            });
+        Assert.Equal(HttpStatusCode.OK, verified.StatusCode);
+        var verifiedDependent = (await verified.Content.ReadFromJsonAsync<BenefitEnrollmentDependentView>())!;
+        Assert.Equal(300m, verifiedDependent.AdditionalPremiumAmount);
+        Assert.Equal(BenefitVerificationStatus.Verified, verifiedDependent.VerificationStatus);
+        Assert.NotNull(verifiedDependent.VerifiedAtUtc);
+
+        // Enrollment update with version checks and cancellation of pending enrollment.
+        var current = (await admin.GetFromJsonAsync<BenefitEnrollmentView>(
+            $"/api/benefits/enrollments/{enrollment.Id}"))!;
+        var staleUpdate = await admin.PutAsJsonAsync($"/api/benefits/enrollments/{enrollment.Id}", new
+        {
+            coverageStartDate = "2026-06-15", coverageEndDate = (string?)null, providerReference = "PROV-002",
+            premiumArrangement = (int)BenefitPremiumArrangement.EmployerPaid, employeePremiumAmount = 0m,
+            employerPremiumAmount = 1500m, rowVersion = Convert.ToBase64String([9, 9, 9])
+        });
+        Assert.Equal(HttpStatusCode.Conflict, staleUpdate.StatusCode);
+        var updatedResponse = await admin.PutAsJsonAsync($"/api/benefits/enrollments/{enrollment.Id}", new
+        {
+            coverageStartDate = "2026-06-15", coverageEndDate = (string?)null, providerReference = "PROV-002",
+            premiumArrangement = (int)BenefitPremiumArrangement.EmployerPaid, employeePremiumAmount = 0m,
+            employerPremiumAmount = 1500m, rowVersion = current.RowVersion
+        });
+        Assert.Equal(HttpStatusCode.OK, updatedResponse.StatusCode);
+        enrollment = (await updatedResponse.Content.ReadFromJsonAsync<BenefitEnrollmentView>())!;
+        Assert.Equal(new DateOnly(2026, 6, 15), enrollment.CoverageStartDate);
+        Assert.Equal(0m, enrollment.EmployeePremiumAmount);
+        var cancelled = await admin.PostAsJsonAsync($"/api/benefits/enrollments/{enrollment.Id}/cancel",
+            new { rowVersion = enrollment.RowVersion, reason = "Withdrawn" });
+        Assert.Equal(HttpStatusCode.OK, cancelled.StatusCode);
+        enrollment = (await cancelled.Content.ReadFromJsonAsync<BenefitEnrollmentView>())!;
+        Assert.Equal(BenefitEnrollmentStatus.Cancelled, enrollment.Status);
+
+        // RBAC and company isolation.
+        using var reader = await CreateScopedUserAsync(admin, "benefits.enrollment-reader",
+            OrganizationSeeder.DefaultEmployeeId, ScopeType.Organization, BenefitsPermissions.EnrollmentsRead);
+        Assert.Equal(HttpStatusCode.OK, (await reader.GetAsync("/api/benefits/enrollments")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync("/api/benefits/enrollments", new
+        {
+            employeeId = employeeTwoId, planId = plan.Id, coverageStartDate = "2026-06-01",
+            premiumArrangement = (int)BenefitPremiumArrangement.EmployerPaid, employeePremiumAmount = 0m,
+            employerPremiumAmount = 0m, dependents = Array.Empty<object>()
+        })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await reader.GetAsync(
+            $"/api/benefits/enrollments/{Guid.NewGuid()}")).StatusCode);
+        var foreignEmployee = await admin.PostAsJsonAsync("/api/benefits/enrollments", new
+        {
+            employeeId = Guid.NewGuid(), planId = plan.Id, coverageStartDate = "2026-06-01",
+            premiumArrangement = (int)BenefitPremiumArrangement.EmployerPaid, employeePremiumAmount = 0m,
+            employerPremiumAmount = 0m, dependents = Array.Empty<object>()
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, foreignEmployee.StatusCode);
+    }
 }
 

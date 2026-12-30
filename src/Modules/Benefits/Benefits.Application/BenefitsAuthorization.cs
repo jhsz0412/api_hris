@@ -10,6 +10,8 @@ public static class BenefitsPermissions
     public const string EmployeesManage = "benefits.employees.manage";
     public const string MembershipsRead = "benefits.memberships.read";
     public const string MembershipsManage = "benefits.memberships.manage";
+    public const string EnrollmentsRead = "benefits.enrollments.read";
+    public const string EnrollmentsManage = "benefits.enrollments.manage";
     public const string SensitiveRead = "benefits.sensitive.read";
     public const string SelfOwn = "benefits.self.own";
 }
