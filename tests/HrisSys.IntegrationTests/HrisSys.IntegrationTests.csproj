@@ -19,5 +19,6 @@
     <ProjectReference Include="..\..\src\Modules\Onboarding\Onboarding.Infrastructure\Onboarding.Infrastructure.csproj" />
     <ProjectReference Include="..\..\src\Modules\Offboarding\Offboarding.Infrastructure\Offboarding.Infrastructure.csproj" />
     <ProjectReference Include="../../src/Modules/Performance/Performance.Infrastructure/Performance.Infrastructure.csproj" />
+    <ProjectReference Include="../../src/Modules/Benefits/Benefits.Infrastructure/Benefits.Infrastructure.csproj" />
   </ItemGroup>
 </Project>

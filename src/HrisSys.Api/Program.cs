@@ -47,6 +47,9 @@ using Offboarding.Presentation;
 using Performance.Application;
 using Performance.Infrastructure;
 using Performance.Presentation;
+using Benefits.Application;
+using Benefits.Infrastructure;
+using Benefits.Presentation;
 using Recruitment.Infrastructure;
 using Recruitment.Presentation;
 
@@ -77,6 +80,8 @@ if (organizationEnabled)
     services.AddOnboarding(config);
     services.AddOffboarding(config);
     services.AddPerformance(config);
+    services.AddBenefits(config);
+    services.AddScoped<IBenefitsAccess, BenefitsAccess>();
     services.AddScoped<IPerformanceAccess, PerformanceAccess>();
     services.AddScoped<IPerformanceDirectory, PerformanceDirectory>();
     services.AddScoped<IPerformanceEvidence, EmployeeFilePerformanceEvidence>();
@@ -144,7 +149,8 @@ if (organizationEnabled) mvc.AddApplicationPart(typeof(EmployeesController).Asse
     .AddApplicationPart(typeof(RecruitmentSettingsController).Assembly)
     .AddApplicationPart(typeof(OnboardingTemplatesController).Assembly)
     .AddApplicationPart(typeof(OffboardingTemplatesController).Assembly)
-    .AddApplicationPart(typeof(PerformanceTemplatesController).Assembly);
+    .AddApplicationPart(typeof(PerformanceTemplatesController).Assembly)
+    .AddApplicationPart(typeof(BenefitPlansController).Assembly);
 else mvc.ConfigureApplicationPartManager(parts =>
 {
     var organizationAssembly = typeof(EmployeesController).Assembly;
@@ -160,7 +166,8 @@ else mvc.ConfigureApplicationPartManager(parts =>
                      part.Assembly == employeeRelationsAssembly || part.Assembly == typeof(RecruitmentSettingsController).Assembly ||
                      part.Assembly == typeof(OnboardingTemplatesController).Assembly ||
                      part.Assembly == typeof(OffboardingTemplatesController).Assembly ||
-                     part.Assembly == typeof(PerformanceTemplatesController).Assembly).ToList())
+                     part.Assembly == typeof(PerformanceTemplatesController).Assembly ||
+                     part.Assembly == typeof(BenefitPlansController).Assembly).ToList())
         parts.ApplicationParts.Remove(part);
 });
 services.AddProblemDetails();

@@ -406,7 +406,7 @@ Organization data and employment are owned by a company. Existing employee IDs r
 
 Send `X-Company-Ids` on combined read requests; every company must be active, authorized, and grant the requested permission. Single-company requests continue to use `X-Company-Id`. Writes always use one explicit `X-Company-Id`. The portal stores read selection and a separate write-company choice. `/api/users/me` currently returns a union of selected-company permissions, while backend policies require each selected company to grant the operation; this can produce visible controls that receive a 403. Company logos use authenticated PNG/JPEG upload, replacement, retrieval and removal, with a 2 MB limit and private file storage alongside employee documents. Apply the additive `AddCompanyLogoUrl` Organization migration before deploying.
 
-See [ownership, permissions, employment and future-module boundaries](docs/MULTI_COMPANY.md) and [Windows CMD migration commands](docs/FRESH_MIGRATION_AND_DATABASE_SETUP.md). Payroll, statutory, benefits and reporting remain future modules; company country, currency and time-zone settings do not implement calculations or compliance rules.
+See [ownership, permissions, employment and future-module boundaries](docs/MULTI_COMPANY.md) and [Windows CMD migration commands](docs/FRESH_MIGRATION_AND_DATABASE_SETUP.md). Payroll, statutory and reporting remain future modules; company country, currency and time-zone settings do not implement calculations or compliance rules.
 
 ## Onboarding Management
 
@@ -461,3 +461,9 @@ My Offboarding (`/offboarding/mine`, permission `offboarding.self.own`) lets an 
 Final clearance review validates mandatory checklist and source requirements before execution. The authorized due queue separates on the company-local effective date through Organization, reconciles Personnel and Leave via their owning services, records Scheduling follow-up, and revokes only the separated company's employment access. Execution checkpoints support safe retry; unresolved obligations and the Payroll handoff remain visible until authorized closure. See the [Phase 6 lifecycle and integration boundaries](docs/OFFBOARDING_MANAGEMENT.md#final-clearance-and-effective-separation).
 
 The company-scoped Offboarding Overview (`/offboarding/overview`) summarizes pending requests, upcoming separations, active cases, clearance workload, completed clearances, executions and unresolved follow-ups, with 12-month separation summaries and links to existing workspaces.
+
+## Benefits Management
+
+See [Benefits Management](docs/BENEFITS_MANAGEMENT.md) for module ownership, boundaries, rules and the phase ledger.
+
+Benefit Plans provides company-scoped categories, types, providers and plan configuration with Draft, Published and Inactive lifecycle states. Publishing freezes an immutable revision with category, type and provider name snapshots; editing a published plan creates a new draft without altering earlier revisions. DatabaseSetup installs the `benefits` schema, seeds the default categories and types, a starter provider and a draft HMO plan per company. Apply the additive `AddBenefitCatalog` migration before deploying.

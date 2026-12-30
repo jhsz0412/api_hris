@@ -19,6 +19,7 @@ using Recruitment.Infrastructure.Persistence;
 using Onboarding.Infrastructure.Persistence;
 using Offboarding.Infrastructure.Persistence;
 using Performance.Infrastructure;
+using Benefits.Infrastructure;
 
 var config = new ConfigurationBuilder().SetBasePath(AppContext.BaseDirectory)
     .AddJsonFile("appsettings.json").AddEnvironmentVariables().Build();
@@ -62,6 +63,10 @@ var performanceOptions = new DbContextOptionsBuilder<PerformanceDbContext>();
 PerformanceDbContext.Configure(performanceOptions, connection);
 await using var performance = new PerformanceDbContext(performanceOptions.Options);
 await performance.Database.MigrateAsync();
+var benefitsOptions = new DbContextOptionsBuilder<BenefitsDbContext>();
+BenefitsDbContext.Configure(benefitsOptions, connection);
+await using var benefits = new BenefitsDbContext(benefitsOptions.Options);
+await benefits.Database.MigrateAsync();
 var organizationSeeder = new OrganizationSeeder(organization);
 await organizationSeeder.SeedAsync();
 IReadOnlyList<(Guid CompanyId, string CompanyCode, Guid EmployeeId, string Username, string Email)> defaultAccounts = [];
@@ -74,6 +79,7 @@ await new RecruitmentSeeder(recruitment).SeedAsync(companyIds);
 await new OnboardingSeeder(onboarding).SeedAsync(companyIds);
 await new OffboardingSeeder(offboarding).SeedAsync(companyIds);
 await new PerformanceSeeder(performance).SeedAsync(companyIds);
+await new BenefitsSeeder(benefits).SeedAsync(companyIds);
 var settings = config.GetSection("Identity").Get<IdentitySettings>() ?? new IdentitySettings();
 if (!settings.IsValid()) throw new InvalidOperationException("Invalid Identity settings.");
 var seeder = new IdentitySeeder(identity, new PasswordService(settings));

@@ -267,6 +267,17 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Track improvement objectives, support, reviews, and closure.", workspace.Id, performanceGroup.Id, "ClipboardCheck",
             "/performance/plans", null, MenuType.InternalLink, 50, true, true, true, false, false,
             ["performance.plans.read"]);
+        var benefitsGroup = EnsureItem(new Guid("9f1a0a10-0340-4a01-8a01-000000000340"), "benefits",
+            "Benefits Management", "Manage benefit plans, providers, enrollments, and employee requests.", workspace.Id,
+            null, "HeartHandshake", null, null, MenuType.Group, 31, true, true, false, false, false, []);
+        EnsureItem(new Guid("9f1a0a10-0341-4a01-8a01-000000000341"), "benefits.plans", "Benefit Plans",
+            "Configure benefit categories, types, plans, and published revisions.", workspace.Id, benefitsGroup.Id,
+            "Settings", "/benefits/plans", null, MenuType.InternalLink, 20, true, true, true, false, false,
+            ["benefits.plans.read"]);
+        EnsureItem(new Guid("9f1a0a10-0342-4a01-8a01-000000000342"), "benefits.providers", "Benefit Providers",
+            "Maintain company benefit providers and contact records.", workspace.Id, benefitsGroup.Id,
+            "Building2", "/benefits/providers", null, MenuType.InternalLink, 30, true, true, true, false, false,
+            ["benefits.providers.read"]);
         var selfService = EnsureItem(new Guid("9f1a0a10-0313-4a01-8a01-000000000313"), "employee-self-service", "Employee Self-Service",
             "Employee self-service workspaces.", workspace.Id, null, "ContactRound", null, null,
             MenuType.Group, 55, true, true, false, false, false, []);
