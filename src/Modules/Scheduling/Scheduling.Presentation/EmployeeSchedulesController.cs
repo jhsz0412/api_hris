@@ -19,7 +19,11 @@ public sealed class EmployeeSchedulesController(EmployeeScheduleService service)
 
     [HttpGet("assignment-targets"), Authorize(Policy = "permission:" + SchedulingPermissions.SchedulesRead)]
     public Task<EmployeeScheduleChoice[]> PreviewTargets([FromQuery] Guid[] employeeIds, [FromQuery] Guid? departmentId,
-        CancellationToken ct) => service.PreviewTargetsAsync(new(employeeIds, departmentId), ct);
+        [FromQuery] string? search, CancellationToken ct) => service.PreviewTargetsAsync(new(employeeIds, departmentId, search), ct);
+
+    [HttpPost("assignments/preview"), Authorize(Policy = "permission:" + SchedulingPermissions.SchedulesRead)]
+    public Task<ScheduleAssignmentPreview> PreviewAssignment(ScheduleAssignmentInput input, CancellationToken ct) =>
+        service.PreviewAssignmentAsync(input, ct);
 
     [HttpPost("assignments"), Authorize(Policy = "permission:" + SchedulingPermissions.SchedulesManage)]
     public Task<AssignmentDetails[]> Assign(ScheduleAssignmentInput input, CancellationToken ct) => service.SaveAsync(null, input, ct);
@@ -30,7 +34,8 @@ public sealed class EmployeeSchedulesController(EmployeeScheduleService service)
 
     [HttpGet("publication-preview"), Authorize(Policy = "permission:" + SchedulingPermissions.SchedulesRead)]
     public Task<SchedulePublication> Preview([FromQuery] Guid[] employeeIds, [FromQuery] DateOnly from,
-        [FromQuery] DateOnly to, CancellationToken ct) => service.PublishAsync(new(employeeIds, from, to), true, ct);
+        [FromQuery] DateOnly to, [FromQuery] bool replaceConflicts = false, CancellationToken ct = default) =>
+        service.PublishAsync(new(employeeIds, from, to, replaceConflicts), true, ct);
 
     [HttpPost("publish"), Authorize(Policy = "permission:" + SchedulingPermissions.SchedulesManage)]
     public Task<SchedulePublication> Publish(SchedulePublishInput input, CancellationToken ct) => service.PublishAsync(input, false, ct);

@@ -85,6 +85,7 @@ if (organizationEnabled)
     services.AddPerformance(config);
     services.AddBenefits(config);
     services.AddOvertime(config);
+    services.AddScoped<IScheduleOvertimeCheck, OvertimeScheduleConflictCheck>();
     services.AddScoped<IOvertimeAccess, OvertimeAccess>();
     services.AddScoped<IOvertimePolicyDirectory, OvertimePolicyDirectory>();
     services.AddScoped<IOvertimeRequestDirectory, OvertimeRequestDirectory>();

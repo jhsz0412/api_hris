@@ -228,7 +228,7 @@ See the [Approvals verification and handoff](docs/APPROVALS_HANDOFF.md) for the 
 
 See [Leave management](docs/LEAVE_MANAGEMENT.md) for policies, calendars, manual entitlements, eligibility, attachments, approval integration, cancellation, permissions and deployment commands.
 
-See [Scheduling](docs/SCHEDULING.md) for typed and split company shifts with segments, flexible scheduling modes, grace and capture windows, shift overtime overrides, night differential windows, rotating patterns with line metadata and time-override snapshots, assignments, publication, holiday ownership, Change Schedule approvals, Leave and Overtime integration, and database setup.
+See [Scheduling](docs/SCHEDULING.md) for typed and split company shifts with segments, flexible scheduling modes, grace and capture windows, shift overtime overrides, night differential windows, rotating patterns with line metadata and time-override snapshots, named bulk Range/Template assignments with conflict preview and idempotent replacement, publication, holiday ownership, Change Schedule approvals, Leave and Overtime integration, and database setup.
 
 **Overtime Management** provides company-scoped policy revisions, staff and employee self-service filing, Centralized Approvals, actual verification, and authorized Payroll and CTO disposition. Its overview and source-owned Employee 201 and Offboarding views use effective employment, published Scheduling, Leave, Employee Files, and read-only Timekeeping contracts. DatabaseSetup applies the `overtime` schema and seeds one unpublished starter template per company. CTO starts disabled. See [Overtime Management](docs/OVERTIME_MANAGEMENT.md) for configuration and the phase ledger.
 

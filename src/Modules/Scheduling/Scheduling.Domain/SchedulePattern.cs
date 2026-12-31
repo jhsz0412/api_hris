@@ -19,6 +19,7 @@ public sealed class SchedulePattern
     public SchedulePatternKind Kind { get; private init; }
     public int CycleLength { get; private init; }
     public bool IsActive { get; private init; }
+    public bool IsGenerated { get; private init; }
     public bool IsCurrent { get; private set; } = true;
     public byte[] RowVersion { get; private set; } = [];
     public DateTime CreatedAtUtc { get; private set; }
@@ -29,7 +30,7 @@ public sealed class SchedulePattern
 
     public static SchedulePattern Create(Guid companyId, Guid patternId, int version, string code, string name,
         SchedulePatternKind kind, int cycleLength, bool active, IEnumerable<PatternDayInput> days,
-        string? description = null, IReadOnlyDictionary<Guid, ShiftDefinition>? shifts = null)
+        string? description = null, IReadOnlyDictionary<Guid, ShiftDefinition>? shifts = null, bool generated = false)
     {
         code = code?.Trim().ToUpperInvariant() ?? "";
         name = name?.Trim() ?? "";
@@ -45,7 +46,8 @@ public sealed class SchedulePattern
             ordered.Any(day => day.IsRest == day.ShiftRevisionId.HasValue || day.ShiftRevisionId == Guid.Empty))
             throw new ArgumentException("Every cycle day needs exactly one shift or an explicit rest day.");
         var pattern = new SchedulePattern { CompanyId = companyId, PatternId = patternId, Version = version, Code = code,
-            Name = name, Description = description, Kind = kind, CycleLength = cycleLength, IsActive = active };
+            Name = name, Description = description, Kind = kind, CycleLength = cycleLength, IsActive = active,
+            IsGenerated = generated };
         foreach (var day in ordered)
         {
             var lineName = day.LineName?.Trim() ?? "";

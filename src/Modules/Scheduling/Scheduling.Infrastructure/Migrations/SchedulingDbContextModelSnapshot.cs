@@ -64,6 +64,11 @@ namespace Scheduling.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("AssignmentType")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(2);
+
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uniqueidentifier");
 
@@ -88,8 +93,20 @@ namespace Scheduling.Infrastructure.Migrations
                     b.Property<DateOnly?>("FirstEffectiveFrom")
                         .HasColumnType("date");
 
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("nvarchar(150)");
+
                     b.Property<Guid>("PatternVersionId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Remarks")
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<int?>("RotationStartPosition")
+                        .HasColumnType("int");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -97,21 +114,32 @@ namespace Scheduling.Infrastructure.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<Guid?>("ShiftRevisionId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<DateTime?>("UpdatedAtUtc")
                         .HasColumnType("datetime2");
 
                     b.Property<Guid?>("UpdatedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("WorkingDays")
+                        .HasMaxLength(20)
+                        .HasColumnType("nvarchar(20)");
+
                     b.HasKey("Id");
 
                     b.HasIndex("CompanyId", "PatternVersionId");
+
+                    b.HasIndex("CompanyId", "ShiftRevisionId");
 
                     b.HasIndex("CompanyId", "EmployeeId", "EffectiveFrom");
 
                     b.ToTable("EmployeeScheduleAssignments", "Scheduling", t =>
                         {
                             t.HasCheckConstraint("CK_EmployeeScheduleAssignments_Range", "[EffectiveTo] IS NULL OR [EffectiveTo] >= [EffectiveFrom]");
+
+                            t.HasCheckConstraint("CK_EmployeeScheduleAssignments_Type", "([AssignmentType] = 2 AND [ShiftRevisionId] IS NULL AND [WorkingDays] IS NULL AND ([RotationStartPosition] IS NULL OR [RotationStartPosition] BETWEEN 1 AND 56)) OR ([AssignmentType] = 1 AND [ShiftRevisionId] IS NOT NULL AND [WorkingDays] IS NOT NULL AND [RotationStartPosition] IS NULL)");
                         });
                 });
 
@@ -380,6 +408,11 @@ namespace Scheduling.Infrastructure.Migrations
                     b.Property<bool>("IsCurrent")
                         .HasColumnType("bit");
 
+                    b.Property<bool>("IsGenerated")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(false);
+
                     b.Property<int>("Kind")
                         .HasColumnType("int");
 
@@ -521,6 +554,43 @@ namespace Scheduling.Infrastructure.Migrations
                         .IsUnique();
 
                     b.ToTable("CompanyHolidays", "Scheduling");
+                });
+
+            modelBuilder.Entity("Scheduling.Domain.SchedulingOperation", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("OperationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid?>("CreatedByUserId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("Fingerprint")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("nvarchar(64)");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("ResultJson")
+                        .IsRequired()
+                        .HasMaxLength(4000)
+                        .HasColumnType("nvarchar(4000)");
+
+                    b.HasKey("CompanyId", "OperationId");
+
+                    b.ToTable("SchedulingOperations", "Scheduling", t =>
+                        {
+                            t.HasCheckConstraint("CK_SchedulingOperations_Kind", "[Kind] IN ('assignment', 'publication')");
+                        });
                 });
 
             modelBuilder.Entity("Scheduling.Domain.SchedulingWorkweek", b =>
@@ -855,6 +925,12 @@ namespace Scheduling.Infrastructure.Migrations
                         .HasPrincipalKey("CompanyId", "Id")
                         .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
+
+                    b.HasOne("Scheduling.Domain.ShiftDefinition", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ShiftRevisionId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.NoAction);
                 });
 
             modelBuilder.Entity("Scheduling.Domain.EmployeeScheduleDay", b =>
@@ -947,6 +1023,15 @@ namespace Scheduling.Infrastructure.Migrations
                 });
 
             modelBuilder.Entity("Scheduling.Domain.SchedulingHoliday", b =>
+                {
+                    b.HasOne("Scheduling.Infrastructure.SchedulingCompany", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Scheduling.Domain.SchedulingOperation", b =>
                 {
                     b.HasOne("Scheduling.Infrastructure.SchedulingCompany", null)
                         .WithMany()

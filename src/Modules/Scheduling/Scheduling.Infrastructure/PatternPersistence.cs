@@ -20,6 +20,7 @@ public sealed partial class SchedulingDbContext
             b.Property(pattern => pattern.Code).HasMaxLength(30);
             b.Property(pattern => pattern.Name).HasMaxLength(100);
             b.Property(pattern => pattern.Description).HasMaxLength(500);
+            b.Property(pattern => pattern.IsGenerated).HasDefaultValue(false);
             b.Property(pattern => pattern.RowVersion).IsRowVersion();
             b.HasMany(pattern => pattern.Days).WithOne().HasForeignKey(day => new { day.CompanyId, day.PatternVersionId })
                 .HasPrincipalKey(pattern => new { pattern.CompanyId, pattern.Id });
@@ -51,7 +52,7 @@ public sealed partial class SchedulingDbContext
 internal sealed partial class SchedulingStore
 {
     public Task<SchedulePattern[]> PatternsAsync(Guid companyId, CancellationToken ct) =>
-        db.Patterns.AsNoTracking().Where(pattern => pattern.CompanyId == companyId && pattern.IsCurrent)
+        db.Patterns.AsNoTracking().Where(pattern => pattern.CompanyId == companyId && pattern.IsCurrent && !pattern.IsGenerated)
             .Include(pattern => pattern.Days).OrderBy(pattern => pattern.Code).ToArrayAsync(ct);
 
     public Task<SchedulePattern?> CurrentPatternAsync(Guid companyId, Guid patternId, bool track, CancellationToken ct) =>
