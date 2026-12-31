@@ -2,6 +2,13 @@
 
 Leave policies, working calendars and balances belong to one company. Portal reads send `X-Company-Id` and `X-Company-Ids` for that company. Writes require an explicit `X-Company-Id`. The server checks that the selected company is active and the caller has the required permission there.
 
+## V2 Phase 0 inventory
+
+- Leave Types already provides company ownership, paid status, employment-type overrides, notice, attachment rules and row-version checks. V2 adds entitlement, tenure and job-classification rules, permitted portions and credit lifecycle settings to these policies.
+- Leave periods and the append-only ledger already handle manual credits, adjustments, reservations, consumption, cancellation reversals and Overtime CTO. V2 adds bulk allocation, scheduled credit previews and execution, carryover, expiration and balance visibility through the same accounts.
+- Drafts and submissions already resolve Scheduling's published working intervals, including overnight and split shifts, and store covered intervals for historical reads. V2 adds hourly filing, checks filed Overtime before submission and keeps the existing approval and attachment workflows.
+- The existing Leave Administration and My Leave pages provide scoped approval history. V2 adds summary, calendar and balance views on those pages. The holiday and workweek editor remains in Scheduling. Offboarding continues to use the existing Leave administration and source-owned application contracts.
+
 ## Phase 1: leave policies and working calendar
 
 The Leave module owns the `Leave` SQL schema. The additive migration `20261227161516_InitialLeave` creates `LeaveTypes`, `LeaveTypeEligibility`, `CompanyWorkweeks`, `LeaveHolidays` and `AuditLogs`. Cross-schema foreign keys reference `Organization.EmploymentTypes` by `(CompanyId, EmploymentTypeId)`.
