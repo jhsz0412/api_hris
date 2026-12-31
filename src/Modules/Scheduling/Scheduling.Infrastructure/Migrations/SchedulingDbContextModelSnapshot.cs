@@ -564,6 +564,11 @@ namespace Scheduling.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("BreakRule")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -571,6 +576,12 @@ namespace Scheduling.Infrastructure.Migrations
 
                     b.Property<Guid>("CompanyId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<TimeOnly?>("CoreEnd")
+                        .HasColumnType("time");
+
+                    b.Property<TimeOnly?>("CoreStart")
+                        .HasColumnType("time");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
@@ -583,11 +594,20 @@ namespace Scheduling.Infrastructure.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<TimeOnly?>("EarliestTimeIn")
+                        .HasColumnType("time");
+
                     b.Property<int>("EndDayOffset")
                         .HasColumnType("int");
 
                     b.Property<TimeOnly>("EndTime")
                         .HasColumnType("time");
+
+                    b.Property<bool>("GracePeriodEnabled")
+                        .HasColumnType("bit");
+
+                    b.Property<int>("GracePeriodMinutes")
+                        .HasColumnType("int");
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
@@ -595,10 +615,25 @@ namespace Scheduling.Infrastructure.Migrations
                     b.Property<bool>("IsCurrent")
                         .HasColumnType("bit");
 
+                    b.Property<TimeOnly?>("LatestTimeIn")
+                        .HasColumnType("time");
+
+                    b.Property<TimeOnly?>("LatestTimeOut")
+                        .HasColumnType("time");
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<int>("PostCaptureMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int>("PreCaptureMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("RequiredNetMinutes")
+                        .HasColumnType("int");
 
                     b.Property<byte[]>("RowVersion")
                         .IsConcurrencyToken()
@@ -606,11 +641,19 @@ namespace Scheduling.Infrastructure.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("rowversion");
 
+                    b.Property<int>("SchedulingMode")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int")
+                        .HasDefaultValue(1);
+
                     b.Property<Guid>("ShiftId")
                         .HasColumnType("uniqueidentifier");
 
                     b.Property<int>("ShiftType")
                         .HasColumnType("int");
+
+                    b.Property<bool>("StartFromGrace")
+                        .HasColumnType("bit");
 
                     b.Property<TimeOnly>("StartTime")
                         .HasColumnType("time");
@@ -634,6 +677,10 @@ namespace Scheduling.Infrastructure.Migrations
                     b.ToTable("ShiftDefinitions", "Scheduling", t =>
                         {
                             t.HasCheckConstraint("CK_ShiftDefinitions_Duration", "[EndDayOffset] IN (0, 1) AND DATEDIFF(minute, [StartTime], [EndTime]) + [EndDayOffset] * 1440 BETWEEN 1 AND 1439");
+
+                            t.HasCheckConstraint("CK_ShiftDefinitions_FlexibleHours", "([CoreStart] IS NULL AND [CoreEnd] IS NULL) OR ([CoreStart] IS NOT NULL AND [CoreEnd] IS NOT NULL AND [CoreStart] < [CoreEnd])");
+
+                            t.HasCheckConstraint("CK_ShiftDefinitions_Scheduling", "[SchedulingMode] IN (1, 2, 3) AND [GracePeriodMinutes] BETWEEN 0 AND 240 AND [PreCaptureMinutes] BETWEEN 0 AND 720 AND [PostCaptureMinutes] BETWEEN 0 AND 720 AND [BreakRule] IN (1, 2) AND ([RequiredNetMinutes] IS NULL OR [RequiredNetMinutes] BETWEEN 1 AND 1440)");
                         });
                 });
 

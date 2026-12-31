@@ -116,4 +116,79 @@ public sealed class ShiftDefinitionTests
         Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "SEG", "Segments on fixed",
             new(8, 0), new(12, 0), 0, true, [], null, ShiftType.Day, [new(0, new(8, 0), 0, new(12, 0))]));
     }
+
+    [Fact]
+    public void FlexibleShiftStoresGraceAndPreviewWindowsWithoutChangingDatedResolutionRules()
+    {
+        var grace = new GracePeriodInput(true, 10, true, 15, 30);
+        var flexible = new FlexibleSettingsInput(480, new(7, 0), new(10, 0), new(19, 0),
+            FlexibleBreakRule.Fixed, new(10, 0), new(15, 0));
+        var shift = ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "FLEX", "Flexible day",
+            new(9, 0), new(17, 0), 0, true, [new(120, 150, false)], "Core hours", ShiftType.Flexible,
+            null, SchedulingMode.FlexibleCore, grace, flexible);
+        Assert.Equal(480, shift.ExpectedMinutes);
+        Assert.Equal(SchedulingMode.FlexibleCore, shift.SchedulingMode);
+        var resolved = shift.Resolve(new DateOnly(2027, 1, 4), TimeZoneInfo.Utc);
+        Assert.Equal(480, resolved.ExpectedMinutes);
+        Assert.NotNull(resolved.Flexible);
+        Assert.Equal(new TimeOnly(7, 0), TimeOnly.FromDateTime(resolved.Flexible!.EarliestTimeIn.DateTime));
+        Assert.Equal(new TimeOnly(10, 0), TimeOnly.FromDateTime(resolved.Flexible.LatestTimeIn.DateTime));
+        Assert.Equal(new TimeOnly(19, 0), TimeOnly.FromDateTime(resolved.Flexible.LatestTimeOut.DateTime));
+        Assert.Equal(new TimeOnly(10, 0), TimeOnly.FromDateTime(resolved.Flexible.CoreStart!.Value.DateTime));
+        Assert.Equal(FlexibleBreakRule.Fixed, resolved.Flexible.BreakRule);
+        Assert.NotNull(resolved.GracePeriod);
+        Assert.Equal(resolved.Interval.Start.AddMinutes(-15), resolved.GracePeriod!.CaptureStart);
+        Assert.Equal(resolved.Interval.End.AddMinutes(30), resolved.GracePeriod.CaptureEnd);
+        Assert.Equal(resolved.Interval.Start.AddMinutes(10), resolved.GracePeriod.GraceUntil);
+    }
+
+    [Fact]
+    public void FlexibleDurationAllowsOptionalCoreAndFlexibleBreaksWhileFixedModeRejectsFlexibleSettings()
+    {
+        var settings = new FlexibleSettingsInput(420, new(8, 0), new(11, 0), new(18, 0), FlexibleBreakRule.Flexible);
+        var shift = ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "FLEX2", "Flexible duration",
+            new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Flexible, null,
+            SchedulingMode.FlexibleDuration, null, settings);
+        Assert.Null(shift.CoreStart);
+        Assert.Equal(420, shift.ExpectedMinutes);
+        Assert.Equal(FlexibleBreakRule.Flexible, shift.BreakRule);
+
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "BAD", "Fixed with flex",
+            new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Day, null,
+            SchedulingMode.Fixed, null, settings));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "BAD2", "Flex missing",
+            new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Flexible, null,
+            SchedulingMode.FlexibleCore, null, null));
+    }
+
+    [Fact]
+    public void GraceAndFlexibleValidationRejectInvalidWindowsAndOversizedRequirements()
+    {
+        var flexible = new FlexibleSettingsInput(480, new(7, 0), new(10, 0), new(19, 0),
+            FlexibleBreakRule.Fixed, new(10, 0), new(15, 0));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "G", "Grace",
+            new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Day, null, SchedulingMode.Fixed,
+            new GracePeriodInput(true, 0, false, 0, 0), null));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "G2", "Grace",
+            new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Day, null, SchedulingMode.Fixed,
+            new GracePeriodInput(true, 10, false, 721, 0), null));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "F1", "Flex",
+            new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Flexible, null, SchedulingMode.FlexibleCore, null,
+            flexible with { LatestTimeIn = new(7, 0) }));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "F2", "Flex",
+            new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Flexible, null, SchedulingMode.FlexibleCore, null,
+            flexible with { CoreStart = new(6, 0) }));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "F3", "Flex",
+            new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Flexible, null, SchedulingMode.FlexibleCore, null,
+            flexible with { LatestTimeIn = new(11, 0) }));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "F4", "Flex",
+            new(9, 0), new(17, 0), 0, true, [new(0, 30, false)], null, ShiftType.Flexible, null, SchedulingMode.FlexibleCore, null,
+            flexible with { RequiredNetMinutes = 720 }));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "F5", "Flex",
+            new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Flexible, null, SchedulingMode.FlexibleCore, null,
+            flexible with { CoreEnd = null }));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "F6", "Flex",
+            new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Split, null, SchedulingMode.FlexibleDuration, null,
+            flexible));
+    }
 }
