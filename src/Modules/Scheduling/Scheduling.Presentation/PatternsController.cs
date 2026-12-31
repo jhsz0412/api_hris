@@ -13,6 +13,9 @@ public sealed class PatternsController(PatternService service) : ControllerBase
     [HttpGet("shifts"), Authorize(Policy = "permission:" + SchedulingPermissions.PatternsRead)]
     public Task<ShiftDetails[]> Options(CancellationToken ct) => service.OptionsAsync(ct);
 
+    [HttpGet("work-locations"), Authorize(Policy = "permission:" + SchedulingPermissions.PatternsRead)]
+    public Task<PatternLocation[]> Locations(CancellationToken ct) => service.LocationsAsync(ct);
+
     [HttpGet("{id:guid}"), Authorize(Policy = "permission:" + SchedulingPermissions.PatternsRead)]
     public Task<PatternDetails> Get(Guid id, CancellationToken ct) => service.GetAsync(id, ct);
 

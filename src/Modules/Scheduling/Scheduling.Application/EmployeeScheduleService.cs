@@ -449,7 +449,7 @@ public sealed class EmployeeScheduleService(ISchedulingAccess access, ISchedulin
                     var resolved = plan.Shift;
                     var overnight = resolved is not null &&
                         (resolved.Interval.End.Date > resolved.Interval.Start.Date ||
-                         definitionShift?.EndDayOffset > 0 || definitionShift?.Segments.Any(segment => segment.EndMinute > 1440) == true);
+                         resolved.Flexible?.LatestTimeOut.Date > date.ToDateTime(TimeOnly.MinValue));
                     previewDays.Add(new(employeeId, date, isRest, plan.ShiftName, definition.ShiftRevisionId,
                         resolved?.Interval.Start, resolved?.Interval.End, resolved?.ExpectedMinutes ?? 0, zone.Id,
                         plan.LineName, plan.Location, plan.IsTimeOverridden, resolved?.Breaks.ToArray() ?? [],

@@ -153,5 +153,6 @@ public interface IOrganizationRepository
     Task DeleteEmploymentStatusAsync(EmploymentStatus employmentStatus, CancellationToken ct);
 
     Task<List<DirectoryItem>> WorkLocationsAsync(CancellationToken ct);
+    Task<List<DirectoryItem>> WorkLocationsAsync(Guid companyId, CancellationToken ct);
     Task<List<DirectoryItem>> SeparationReasonsAsync(CancellationToken ct);
 }

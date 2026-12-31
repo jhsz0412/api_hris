@@ -499,6 +499,9 @@ namespace Scheduling.Infrastructure.Migrations
                     b.Property<TimeOnly?>("StartTimeOverride")
                         .HasColumnType("time");
 
+                    b.Property<Guid?>("WorkLocationId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.HasKey("CompanyId", "PatternVersionId", "DayNumber");
 
                     b.HasIndex("CompanyId", "ShiftRevisionId");
@@ -692,8 +695,14 @@ namespace Scheduling.Infrastructure.Migrations
                     b.Property<TimeOnly?>("CoreEnd")
                         .HasColumnType("time");
 
+                    b.Property<int>("CoreEndDayOffset")
+                        .HasColumnType("int");
+
                     b.Property<TimeOnly?>("CoreStart")
                         .HasColumnType("time");
+
+                    b.Property<int>("CoreStartDayOffset")
+                        .HasColumnType("int");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("datetime2");
@@ -730,8 +739,14 @@ namespace Scheduling.Infrastructure.Migrations
                     b.Property<TimeOnly?>("LatestTimeIn")
                         .HasColumnType("time");
 
+                    b.Property<int>("LatestTimeInDayOffset")
+                        .HasColumnType("int");
+
                     b.Property<TimeOnly?>("LatestTimeOut")
                         .HasColumnType("time");
+
+                    b.Property<int>("LatestTimeOutDayOffset")
+                        .HasColumnType("int");
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -817,7 +832,9 @@ namespace Scheduling.Infrastructure.Migrations
                         {
                             t.HasCheckConstraint("CK_ShiftDefinitions_Duration", "[EndDayOffset] IN (0, 1) AND DATEDIFF(minute, [StartTime], [EndTime]) + [EndDayOffset] * 1440 BETWEEN 1 AND 1439");
 
-                            t.HasCheckConstraint("CK_ShiftDefinitions_FlexibleHours", "([CoreStart] IS NULL AND [CoreEnd] IS NULL) OR ([CoreStart] IS NOT NULL AND [CoreEnd] IS NOT NULL AND [CoreStart] < [CoreEnd])");
+                            t.HasCheckConstraint("CK_ShiftDefinitions_FlexibleHours", "([CoreStart] IS NULL AND [CoreEnd] IS NULL) OR ([CoreStart] IS NOT NULL AND [CoreEnd] IS NOT NULL AND DATEDIFF(minute, [CoreStart], [CoreEnd]) + ([CoreEndDayOffset] - [CoreStartDayOffset]) * 1440 > 0)");
+
+                            t.HasCheckConstraint("CK_ShiftDefinitions_FlexibleOffsets", "[LatestTimeInDayOffset] IN (0, 1) AND [LatestTimeOutDayOffset] IN (0, 1) AND [CoreStartDayOffset] IN (0, 1) AND [CoreEndDayOffset] IN (0, 1)");
 
                             t.HasCheckConstraint("CK_ShiftDefinitions_Overtime", "([OvertimeMaximumApplicationMinutes] IS NULL OR [OvertimeMaximumApplicationMinutes] BETWEEN 0 AND 1440) AND ([OvertimeMaximumUnpaidBreakMinutes] IS NULL OR [OvertimeMaximumUnpaidBreakMinutes] BETWEEN 0 AND 1439) AND ([OvertimeMaximumDailyMinutes] IS NULL OR [OvertimeMaximumDailyMinutes] BETWEEN 0 AND 1440) AND ([OvertimeMinimumDailyMinutes] IS NULL OR [OvertimeMinimumDailyMinutes] BETWEEN 0 AND 1440) AND ([OvertimeMinimumApplicationMinutes] IS NULL OR [OvertimeMinimumApplicationMinutes] BETWEEN 0 AND 1440) AND ([OvertimeAutoBreakThresholdMinutes] IS NULL OR [OvertimeAutoBreakThresholdMinutes] BETWEEN 0 AND 1440) AND ([OvertimeAutoBreakDeductionMinutes] IS NULL OR [OvertimeAutoBreakDeductionMinutes] BETWEEN 0 AND 1440)");
 

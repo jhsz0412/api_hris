@@ -4,7 +4,7 @@ public enum SchedulePatternKind { Weekly = 1, Rotating = 2 }
 
 public sealed record PatternDayInput(int DayNumber, Guid? ShiftRevisionId, bool IsRest,
     string? LineName = null, string? Location = null, TimeOnly? StartTimeOverride = null,
-    TimeOnly? EndTimeOverride = null, int? EndDayOffsetOverride = null);
+    TimeOnly? EndTimeOverride = null, int? EndDayOffsetOverride = null, Guid? WorkLocationId = null);
 
 public sealed class SchedulePattern
 {
@@ -85,7 +85,7 @@ public sealed class SchedulePattern
             }
             pattern.Days.Add(new SchedulePatternDay(companyId, pattern.Id, day.DayNumber, day.ShiftRevisionId,
                 lineName, location, startOverride, endOverride, offsetOverride,
-                shift?.Code, shift?.Name, shift?.ShiftType, shift?.SchedulingMode));
+                shift?.Code, shift?.Name, shift?.ShiftType, shift?.SchedulingMode, day.WorkLocationId));
         }
         return pattern;
     }
@@ -102,7 +102,7 @@ public sealed class SchedulePattern
 public sealed class SchedulePatternDay(Guid companyId, Guid patternVersionId, int dayNumber, Guid? shiftRevisionId,
     string lineName, string location, TimeOnly? startTimeOverride, TimeOnly? endTimeOverride,
     int? endDayOffsetOverride, string? shiftCodeSnapshot, string? shiftNameSnapshot,
-    ShiftType? shiftTypeSnapshot, SchedulingMode? schedulingModeSnapshot)
+    ShiftType? shiftTypeSnapshot, SchedulingMode? schedulingModeSnapshot, Guid? workLocationId)
 {
     public Guid CompanyId { get; private init; } = companyId;
     public Guid PatternVersionId { get; private init; } = patternVersionId;
@@ -110,6 +110,7 @@ public sealed class SchedulePatternDay(Guid companyId, Guid patternVersionId, in
     public Guid? ShiftRevisionId { get; private init; } = shiftRevisionId;
     public string LineName { get; private init; } = lineName;
     public string Location { get; private init; } = location;
+    public Guid? WorkLocationId { get; private init; } = workLocationId;
     public TimeOnly? StartTimeOverride { get; private init; } = startTimeOverride;
     public TimeOnly? EndTimeOverride { get; private init; } = endTimeOverride;
     public int? EndDayOffsetOverride { get; private init; } = endDayOffsetOverride;

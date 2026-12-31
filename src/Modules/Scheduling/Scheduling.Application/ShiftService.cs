@@ -120,7 +120,8 @@ public sealed class ShiftService(ISchedulingAccess access, ISchedulingStore stor
             row.PreCaptureMinutes, row.PostCaptureMinutes),
         row.SchedulingMode == SchedulingMode.Fixed ? null : new FlexibleSettingsInput(
             row.RequiredNetMinutes ?? 0, row.EarliestTimeIn ?? default, row.LatestTimeIn ?? default,
-            row.LatestTimeOut ?? default, row.BreakRule, row.CoreStart, row.CoreEnd),
+            row.LatestTimeOut ?? default, row.BreakRule, row.CoreStart, row.CoreEnd,
+            row.LatestTimeInDayOffset, row.LatestTimeOutDayOffset, row.CoreStartDayOffset, row.CoreEndDayOffset),
         new ShiftOvertimeInput(row.OvertimeMaximumApplicationMinutes, row.OvertimeMaximumUnpaidBreakMinutes,
             row.OvertimeMaximumDailyMinutes, row.OvertimeMinimumDailyMinutes, row.OvertimeMinimumApplicationMinutes,
             row.OvertimeAllowBeforeShift, row.OvertimeAllowAfterShift, row.OvertimeAutoBreakThresholdMinutes,

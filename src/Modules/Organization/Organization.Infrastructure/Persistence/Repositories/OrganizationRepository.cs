@@ -1348,6 +1348,10 @@ public sealed class OrganizationRepository(OrganizationDbContext db) : IOrganiza
     public Task<List<DirectoryItem>> WorkLocationsAsync(CancellationToken ct) =>
         db.WorkLocations.AsNoTracking().OrderBy(x => x.Name).Select(x => new DirectoryItem(x.Id, x.Name, x.RowVersion)).ToListAsync(ct);
 
+    public Task<List<DirectoryItem>> WorkLocationsAsync(Guid companyId, CancellationToken ct) =>
+        db.WorkLocations.AsNoTracking().Where(x => x.CompanyId == companyId).OrderBy(x => x.Name)
+            .Select(x => new DirectoryItem(x.Id, x.Name, x.RowVersion)).ToListAsync(ct);
+
     public Task<List<DirectoryItem>> SeparationReasonsAsync(CancellationToken ct) =>
         db.SeparationReasons.AsNoTracking().OrderBy(x => x.Name).Select(x => new DirectoryItem(x.Id, x.Name, x.RowVersion)).ToListAsync(ct);
 }

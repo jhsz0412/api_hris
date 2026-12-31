@@ -162,6 +162,22 @@ public sealed class ShiftDefinitionTests
     }
 
     [Fact]
+    public void FlexibleWindowResolvesExplicitOvernightOffsetsAndRequiresFeasibleLatestArrival()
+    {
+        var workDate = new DateOnly(2027, 1, 4);
+        var settings = new FlexibleSettingsInput(420, new(21, 0), new(23, 0), new(6, 0),
+            FlexibleBreakRule.Flexible, new(23, 0), new(3, 0), LatestTimeOutDayOffset: 1, CoreEndDayOffset: 1);
+        ShiftDefinition MakeShift(FlexibleSettingsInput input) => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(),
+            1, "FLEXNIGHT", "Flexible night", new(22, 0), new(5, 0), 1, true, [], shiftType: ShiftType.Flexible,
+            schedulingMode: SchedulingMode.FlexibleCore, flexible: input);
+        var window = MakeShift(settings).Resolve(workDate, TimeZoneInfo.Utc).Flexible!;
+        Assert.Equal(new DateTimeOffset(2027, 1, 5, 6, 0, 0, TimeSpan.Zero), window.LatestTimeOut);
+        Assert.Equal(new DateTimeOffset(2027, 1, 5, 3, 0, 0, TimeSpan.Zero), window.CoreEnd);
+        Assert.Throws<ArgumentException>(() => MakeShift(settings with { LatestTimeOutDayOffset = 0 }));
+        Assert.Throws<ArgumentException>(() => MakeShift(settings with { RequiredNetMinutes = 421 }));
+    }
+
+    [Fact]
     public void GraceAndFlexibleValidationRejectInvalidWindowsAndOversizedRequirements()
     {
         var flexible = new FlexibleSettingsInput(480, new(7, 0), new(10, 0), new(19, 0),

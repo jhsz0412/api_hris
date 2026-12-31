@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Approvals.Application;
 using Approvals.Domain;
 using Approvals.Infrastructure;
@@ -70,7 +72,23 @@ public sealed class SchedulingShiftSqlServerTests
             var oldHoliday = new Leave.Domain.LeaveHoliday { CompanyId = Company.DefaultId, Date = new(2027, 3, 1), Name = "Legacy holiday" };
             legacy.LeaveHolidays.Add(oldHoliday);
             await legacy.SaveChangesAsync();
+            await database.GetService<IMigrator>().MigrateAsync("20261228034417_AddScheduleChangeApplications");
+            var legacyRevision = Guid.NewGuid();
+            await database.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO [Scheduling].[ShiftDefinitions]
+                    ([Id], [CompanyId], [ShiftId], [Version], [Code], [Name], [StartTime], [EndTime],
+                    [EndDayOffset], [IsActive], [IsCurrent], [CreatedAtUtc])
+                VALUES ({legacyRevision}, {Company.DefaultId}, {legacyRevision}, 1, 'LEGACY', 'Legacy night shift',
+                    '22:00', '06:00', 1, 1, 1, SYSUTCDATETIME());
+                """);
             await database.Database.MigrateAsync();
+            var legacyShift = await database.Shifts.Include(shift => shift.Segments)
+                .SingleAsync(shift => shift.Id == legacyRevision);
+            var legacySegment = Assert.Single(legacyShift.Segments);
+            Assert.Equal(1320, legacySegment.StartMinute);
+            Assert.Equal(1800, legacySegment.EndMinute);
+            Assert.Equal(SchedulingMode.Fixed, legacyShift.SchedulingMode);
+            Assert.Equal(0, legacyShift.LatestTimeOutDayOffset);
             var configurationService = sp.GetRequiredService<ICompanyCalendarConfiguration>();
             var migrated = await configurationService.ReadAsync(Company.DefaultId, default);
             Assert.True(migrated.Workweek!.Days.Monday);

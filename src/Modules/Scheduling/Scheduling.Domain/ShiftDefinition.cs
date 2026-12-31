@@ -18,7 +18,8 @@ public sealed record ShiftBreakInput(int StartMinute, int EndMinute, bool IsPaid
 public sealed record ShiftSegmentInput(int StartDayOffset, TimeOnly StartTime, int EndDayOffset, TimeOnly EndTime);
 public sealed record GracePeriodInput(bool Enabled, int Minutes, bool StartFromGrace, int PreCaptureMinutes, int PostCaptureMinutes);
 public sealed record FlexibleSettingsInput(int RequiredNetMinutes, TimeOnly EarliestTimeIn, TimeOnly LatestTimeIn,
-    TimeOnly LatestTimeOut, FlexibleBreakRule BreakRule = FlexibleBreakRule.Fixed, TimeOnly? CoreStart = null, TimeOnly? CoreEnd = null);
+    TimeOnly LatestTimeOut, FlexibleBreakRule BreakRule = FlexibleBreakRule.Fixed, TimeOnly? CoreStart = null, TimeOnly? CoreEnd = null,
+    int LatestTimeInDayOffset = 0, int LatestTimeOutDayOffset = 0, int CoreStartDayOffset = 0, int CoreEndDayOffset = 0);
 public sealed record ShiftInterval(DateTimeOffset Start, DateTimeOffset End);
 public sealed record ResolvedBreak(ShiftInterval Interval, bool IsPaid, bool IsSegmentGap = false);
 public sealed record GracePeriodPreview(bool Enabled, int Minutes, bool StartFromGrace, int PreCaptureMinutes,
@@ -58,6 +59,10 @@ public sealed class ShiftDefinition
     public TimeOnly? LatestTimeOut { get; private set; }
     public TimeOnly? CoreStart { get; private set; }
     public TimeOnly? CoreEnd { get; private set; }
+    public int LatestTimeInDayOffset { get; private set; }
+    public int LatestTimeOutDayOffset { get; private set; }
+    public int CoreStartDayOffset { get; private set; }
+    public int CoreEndDayOffset { get; private set; }
     public FlexibleBreakRule BreakRule { get; private set; } = FlexibleBreakRule.Fixed;
     public int? OvertimeMaximumApplicationMinutes { get; private set; }
     public int? OvertimeMaximumUnpaidBreakMinutes { get; private set; }
@@ -201,24 +206,30 @@ public sealed class ShiftDefinition
             TimeOnly[] times = [flexible.EarliestTimeIn, flexible.LatestTimeIn, flexible.LatestTimeOut];
             if (times.Any(time => time.Ticks % TimeSpan.TicksPerMinute != 0))
                 throw new ArgumentException("Flexible times must use whole minutes.");
+            int[] offsets = [flexible.LatestTimeInDayOffset, flexible.LatestTimeOutDayOffset,
+                flexible.CoreStartDayOffset, flexible.CoreEndDayOffset];
+            if (offsets.Any(offset => offset is not (0 or 1)))
+                throw new ArgumentException("Flexible time day offsets must be 0 or 1.");
+            if (!Enum.IsDefined(flexible.BreakRule))
+                throw new ArgumentException("Select a valid flexible break rule.");
             var earliest = MinuteOf(flexible.EarliestTimeIn);
-            var latestIn = MinuteOf(flexible.LatestTimeIn);
-            var latestOut = MinuteOf(flexible.LatestTimeOut);
+            var latestIn = MinuteOf(flexible.LatestTimeIn) + flexible.LatestTimeInDayOffset * 1440;
+            var latestOut = MinuteOf(flexible.LatestTimeOut) + flexible.LatestTimeOutDayOffset * 1440;
             if (earliest >= latestIn) throw new ArgumentException("Latest time-in must be after earliest time-in.");
             if (latestIn >= latestOut) throw new ArgumentException("Latest time-out must be after latest time-in.");
             if (flexible.RequiredNetMinutes is <= 0 or > 1440)
                 throw new ArgumentException("Required net minutes must be between 1 and 1440.");
             var available = latestOut - earliest;
-            if (flexible.RequiredNetMinutes > available)
-                throw new ArgumentException("Required net minutes cannot exceed the flexible window.");
+            if (available > 1440)
+                throw new ArgumentException("The flexible window cannot exceed 24 hours.");
             if ((flexible.CoreStart is null) != (flexible.CoreEnd is null))
                 throw new ArgumentException("Core hours require both a core start and a core end.");
             if (flexible.CoreStart is TimeOnly coreStart && flexible.CoreEnd is TimeOnly coreEnd)
             {
                 if (coreStart.Ticks % TimeSpan.TicksPerMinute != 0 || coreEnd.Ticks % TimeSpan.TicksPerMinute != 0)
                     throw new ArgumentException("Core hours must use whole minutes.");
-                var coreStartMinute = MinuteOf(coreStart);
-                var coreEndMinute = MinuteOf(coreEnd);
+                var coreStartMinute = MinuteOf(coreStart) + flexible.CoreStartDayOffset * 1440;
+                var coreEndMinute = MinuteOf(coreEnd) + flexible.CoreEndDayOffset * 1440;
                 if (coreStartMinute >= coreEndMinute) throw new ArgumentException("Core end time must be after core start time.");
                 if (coreStartMinute < earliest || coreEndMinute > latestOut)
                     throw new ArgumentException("Core hours must fall inside the flexible window.");
@@ -226,8 +237,8 @@ public sealed class ShiftDefinition
                     throw new ArgumentException("Latest time-in cannot be after core start time.");
             }
             var deduction = flexible.BreakRule == FlexibleBreakRule.Fixed ? shift.UnpaidBreakMinutes : 0;
-            if ((long)flexible.RequiredNetMinutes + deduction > available)
-                throw new ArgumentException("Required net minutes and fixed unpaid breaks must fit within the flexible window.");
+            if ((long)flexible.RequiredNetMinutes + deduction > latestOut - latestIn)
+                throw new ArgumentException("The latest time-in must leave enough time for required work and fixed unpaid breaks.");
         }
 
         shift.SchedulingMode = schedulingMode;
@@ -244,6 +255,10 @@ public sealed class ShiftDefinition
             shift.LatestTimeOut = flexible.LatestTimeOut;
             shift.CoreStart = flexible.CoreStart;
             shift.CoreEnd = flexible.CoreEnd;
+            shift.LatestTimeInDayOffset = flexible.LatestTimeInDayOffset;
+            shift.LatestTimeOutDayOffset = flexible.LatestTimeOutDayOffset;
+            shift.CoreStartDayOffset = flexible.CoreStart is null ? 0 : flexible.CoreStartDayOffset;
+            shift.CoreEndDayOffset = flexible.CoreEnd is null ? 0 : flexible.CoreEndDayOffset;
             shift.BreakRule = flexible.BreakRule;
         }
 
@@ -391,9 +406,10 @@ public sealed class ShiftDefinition
         if (SchedulingMode != SchedulingMode.Fixed && RequiredNetMinutes is int net &&
             EarliestTimeIn is TimeOnly earliest && LatestTimeIn is TimeOnly latestIn && LatestTimeOut is TimeOnly latestOut)
         {
-            flexible = new(Convert(MinuteOf(earliest)), Convert(MinuteOf(latestIn)), Convert(MinuteOf(latestOut)),
-                CoreStart is TimeOnly coreStart ? Convert(MinuteOf(coreStart)) : null,
-                CoreEnd is TimeOnly coreEnd ? Convert(MinuteOf(coreEnd)) : null, net, BreakRule);
+            flexible = new(Convert(MinuteOf(earliest)), Convert(MinuteOf(latestIn) + LatestTimeInDayOffset * 1440),
+                Convert(MinuteOf(latestOut) + LatestTimeOutDayOffset * 1440),
+                CoreStart is TimeOnly coreStart ? Convert(MinuteOf(coreStart) + CoreStartDayOffset * 1440) : null,
+                CoreEnd is TimeOnly coreEnd ? Convert(MinuteOf(coreEnd) + CoreEndDayOffset * 1440) : null, net, BreakRule);
         }
         var overtimeSettings = new ShiftOvertimeInput(OvertimeMaximumApplicationMinutes,
             OvertimeMaximumUnpaidBreakMinutes, OvertimeMaximumDailyMinutes, OvertimeMinimumDailyMinutes,

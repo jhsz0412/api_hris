@@ -81,9 +81,25 @@ public sealed class SchedulingPhase6SqlServerTests
             Assert.Equal(450, night.ExpectedMinutes);
 
             var start = new DateOnly(2027, 1, 4);
-            var rotation = await patterns.SaveAsync(null, new PatternInput("FLEXROT", "Flexible rotation",
+            var location = Assert.Single(await patterns.LocationsAsync(default));
+            var rotationInput = new PatternInput("FLEXROT", "Flexible rotation",
                 SchedulePatternKind.Rotating, 2, true,
-                [new(1, flexible.RevisionId, false), new(2, null, true)], null), default);
+                [new(1, flexible.RevisionId, false, WorkLocationId: location.Id), new(2, null, true)], null);
+            var rotation = await patterns.SaveAsync(null, rotationInput, default);
+            var firstLine = (await patterns.GetAsync(rotation.Id, default)).Days[0];
+            Assert.Equal(location.Id, firstLine.WorkLocationId);
+            Assert.Equal(location.Name, firstLine.Location);
+            await Assert.ThrowsAsync<ArgumentException>(() => patterns.SaveAsync(null, rotationInput with
+            {
+                Days = [rotationInput.Days[0] with { WorkLocationId = Guid.NewGuid() }, rotationInput.Days[1]]
+            }, default));
+            var early = await shifts.SaveAsync(null, new ShiftInput("EARLY", "Early morning", new(5, 0), new(13, 0),
+                0, true, [], null), default);
+            var overlap = await Assert.ThrowsAsync<ArgumentException>(() => patterns.SaveAsync(null, rotationInput with
+            {
+                Days = [new(1, early.RevisionId, false), new(2, night.RevisionId, false)]
+            }, default));
+            Assert.Contains("cycle days 2 and 1", overlap.Message);
             await schedules.SaveAsync(null, new ScheduleAssignmentInput([employee], rotation.RevisionId, start,
                 start, start.AddDays(3), null, Name: "Flexible coverage"), default);
 

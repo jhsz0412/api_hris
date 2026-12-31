@@ -96,7 +96,8 @@ public sealed class EmployeeScheduleCalendar(ISchedulingStore store, ICompanyCon
             ShiftType = shift.ShiftType,
             SchedulingMode = shift.SchedulingMode,
             ShiftVersion = shift.Version,
-            IsOvernight = IsOvernight(day, zone, shift),
+            IsOvernight = IsOvernight(day, zone, shift) ||
+                resolved?.Flexible?.LatestTimeOut.Date > day.WorkDate.ToDateTime(TimeOnly.MinValue),
             FlexibleWindow = resolved?.Flexible,
             GracePeriodPreview = grace,
             ResolvedNightDifferentialWindows = resolved?.NightDifferentialWindows?.ToArray() ?? []
