@@ -87,18 +87,19 @@ public sealed record LeaveTypeEligibilityResponse(Guid EmploymentTypeId, bool Is
 public sealed record LeaveTypeResponse(Guid Id, string Code, string Name, string? Description, bool IsPaid,
     bool RequiresBalance, bool RequiresAttachment, int MinimumNoticeDays, decimal? MaximumDaysPerRequest,
     bool DefaultEligible, bool IsActive, LeaveTypeEligibilityResponse[] Eligibility,
-    DateTime CreatedAtUtc, DateTime? UpdatedAtUtc, byte[] RowVersion);
+    DateTime CreatedAtUtc, DateTime? UpdatedAtUtc, byte[] RowVersion, LeavePolicySettings? Settings = null);
 
 public sealed record LeaveTypeEligibilityInput(Guid EmploymentTypeId, bool IsEligible);
 
 public sealed record LeaveTypeInput([Required] string Code, [Required] string Name, string? Description,
     bool IsPaid, bool RequiresBalance, bool RequiresAttachment, int MinimumNoticeDays,
     decimal? MaximumDaysPerRequest, [Required] bool? DefaultEligible, bool IsActive,
-    LeaveTypeEligibilityInput[]? Eligibility, byte[]? RowVersion);
+    LeaveTypeEligibilityInput[]? Eligibility, byte[]? RowVersion, LeavePolicySettings? Settings = null);
 
 public sealed record LeaveTypeStatusInput([Required] bool? IsActive, [Required] byte[] RowVersion);
 
-public sealed record LeavePolicyOptions(LeaveEmploymentTypeOption[] EmploymentTypes, DateOnly LocalToday, string TimeZoneId);
+public sealed record LeavePolicyOptions(LeaveEmploymentTypeOption[] EmploymentTypes, DateOnly LocalToday, string TimeZoneId,
+    string[]? JobClassifications = null);
 
 public sealed record LeavePreviewInput(DateOnly StartDate, DateOnly EndDate, LeaveDaySelection[]? Days,
     Guid? EmploymentTypeId);

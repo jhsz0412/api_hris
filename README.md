@@ -230,6 +230,8 @@ See [Leave management](docs/LEAVE_MANAGEMENT.md) for policies, calendars, manual
 
 The Leave V2 inventory in the same guide records the existing ledger, Scheduling and Centralized Approvals contracts used by the enhancement.
 
+Leave Types supports company-configured entitlement, credit method, employment type, job classification, tenure, permitted portions, filing limits, carryover and expiration.
+
 See [Scheduling](docs/SCHEDULING.md) for typed and split company shifts with segments, flexible scheduling modes, grace and capture windows, shift overtime overrides, night differential windows, rotating patterns with line metadata and time-override snapshots, named bulk Range/Template assignments with conflict preview and idempotent replacement, publication, holiday ownership, Change Schedule approvals, Leave and Overtime integration, and database setup.
 
 Schedule publication exposes dated shift details, revision history, and affected Leave and Overtime records for authorized reconciliation. Timekeeping Foundation and Payroll have read-only contracts for published expected work, attendance windows and night differential inputs.

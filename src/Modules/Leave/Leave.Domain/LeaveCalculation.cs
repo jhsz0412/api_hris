@@ -32,7 +32,7 @@ public static class LeaveCalculator
     };
 
     public static LeaveCalculation Calculate(LeaveCalendar calendar, DateOnly startDate, DateOnly endDate,
-        IEnumerable<LeaveDaySelection>? selections, decimal? maximumDaysPerRequest)
+        IEnumerable<LeaveDaySelection>? selections, decimal? maximumDaysPerRequest, LeaveType? policy = null)
     {
         ArgumentNullException.ThrowIfNull(calendar);
         if (startDate == default || endDate == default)
@@ -47,6 +47,7 @@ public static class LeaveCalculator
         var days = new List<LeaveCalculatedDay>();
         if (selected.Length == 0)
         {
+            if (policy is { AllowFullDay: false }) throw new ArgumentException("This leave type requires explicit partial-day selections.");
             for (var day = startDate.DayNumber; day <= endDate.DayNumber; day++)
             {
                 var date = DateOnly.FromDayNumber(day);
@@ -61,6 +62,8 @@ public static class LeaveCalculator
             {
                 if (!Enum.IsDefined(item.Portion))
                     throw new ArgumentException("Unsupported leave day portion.");
+                if (item.Portion == LeaveDayPortion.Full ? policy is { AllowFullDay: false } : policy is { AllowHalfDay: false })
+                    throw new ArgumentException("The selected leave portion is disabled by this policy.");
                 if (item.Date < startDate || item.Date > endDate)
                     throw new ArgumentException($"Selected date {item.Date:yyyy-MM-dd} is outside the requested date range.");
                 if (!seen.Add(item.Date))
@@ -91,5 +94,7 @@ public static class LeaveCalculator
                 ? "The leave start date cannot be before today in the company time zone."
                 : $"This leave type requires at least {leaveType.MinimumNoticeDays} calendar day(s) notice. The earliest start date is {earliest:yyyy-MM-dd}.");
         }
+        if (leaveType.MaximumAdvanceDays is int advance && startDate.DayNumber - calendar.LocalToday.DayNumber > advance)
+            throw new ArgumentException($"This leave type can be filed at most {advance} calendar days before the start date.");
     }
 }

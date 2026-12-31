@@ -175,10 +175,11 @@ public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicati
         if (employment is not { IsEligible: true } || current is not { IsEligible: true } || last is not { IsEligible: true })
             throw new ArgumentException("The applicant must have an eligible employment in this company for the requested dates.");
         var type = await policies.GetTypeAsync(company, typeId, track: false, ct) ?? throw new KeyNotFoundException("Leave type not found.");
-        if (!type.IsActive || !type.IsEligibleFor(employment.EmploymentTypeId))
+        if (!type.IsActive || !type.IsEligibleFor(employment.EmploymentTypeId, employment.JobClassification,
+            employment.EmploymentStartDate, start))
             throw new ArgumentException("The applicant is ineligible for the selected leave type.");
         LeaveCalculator.ValidateNotice(type, start, calendar);
-        var calculation = LeaveCalculator.Calculate(calendar, start, end, days, type.MaximumDaysPerRequest);
+        var calculation = LeaveCalculator.Calculate(calendar, start, end, days, type.MaximumDaysPerRequest, type);
         var period = (await balances.ListPeriodsAsync(company, typeId, ct)).SingleOrDefault(p => p.StartDate <= start && end <= p.EndDate)
             ?? throw new ArgumentException("The requested dates must fit within one configured leave period.");
         if (await applications.OverlapsAsync(company, employee, exceptId, calculation, ct))

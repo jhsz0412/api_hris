@@ -27,7 +27,7 @@ public sealed class LeavePolicyService(ILeaveAccess access, ILeavePolicyReposito
         var clock = await calendars.GetClockAsync(actor.CompanyId, ct);
         var employmentTypes = await organization.EmploymentTypesAsync(actor.CompanyId, ct);
         return new(employmentTypes.Select(x => new LeaveEmploymentTypeOption(x.Id, x.Code, x.Name, x.IsActive)).ToArray(),
-            clock.LocalToday, clock.TimeZoneId);
+            clock.LocalToday, clock.TimeZoneId, await organization.JobClassificationsAsync(actor.CompanyId, ct));
     }
 
     public async Task<LeaveTypeResponse> SaveAsync(Guid? id, LeaveTypeInput input, CancellationToken ct)
@@ -67,7 +67,17 @@ public sealed class LeavePolicyService(ILeaveAccess access, ILeavePolicyReposito
             type.MaximumDaysPerRequest = input.MaximumDaysPerRequest;
             type.DefaultEligible = input.DefaultEligible ?? throw new ArgumentException("Select a default leave eligibility rule.");
             type.IsActive = input.IsActive;
+            if (input.Settings is { } settings)
+            {
+                if (!string.IsNullOrWhiteSpace(settings.JobClassification) &&
+                    !string.Equals(settings.JobClassification.Trim(), type.JobClassification, StringComparison.OrdinalIgnoreCase) &&
+                    !(await organization.JobClassificationsAsync(actor.CompanyId, ct))
+                        .Contains(settings.JobClassification.Trim(), StringComparer.OrdinalIgnoreCase))
+                    throw new ArgumentException("Select a job classification in the selected company.");
+                type.Configure(settings);
+            }
             type.Validate();
+            type.ValidateSettings();
 
             if (await repository.CodeExistsAsync(actor.CompanyId, type.NormalizedCode, id, ct))
                 throw new InvalidOperationException("A leave type with this code already exists.");
@@ -150,7 +160,7 @@ public sealed class LeavePolicyService(ILeaveAccess access, ILeavePolicyReposito
 
         LeaveCalculator.ValidateNotice(type, input.StartDate, calendar);
         var calculation = LeaveCalculator.Calculate(calendar, input.StartDate, input.EndDate, input.Days,
-            type.MaximumDaysPerRequest);
+            type.MaximumDaysPerRequest, type);
         var workingDaysInRange = 0;
         for (var day = input.StartDate.DayNumber; day <= input.EndDate.DayNumber; day++)
             if (calendar.IsWorkingDay(DateOnly.FromDayNumber(day))) workingDaysInRange++;
@@ -167,7 +177,7 @@ public sealed class LeavePolicyService(ILeaveAccess access, ILeavePolicyReposito
     private static LeaveTypeResponse ToResponse(LeaveType type, LeaveTypeEligibilityResponse[] eligibility) =>
         new(type.Id, type.Code, type.Name, type.Description, type.IsPaid, type.RequiresBalance,
             type.RequiresAttachment, type.MinimumNoticeDays, type.MaximumDaysPerRequest, type.DefaultEligible,
-            type.IsActive, eligibility, type.CreatedAtUtc, type.UpdatedAtUtc, type.RowVersion);
+            type.IsActive, eligibility, type.CreatedAtUtc, type.UpdatedAtUtc, type.RowVersion, type.Settings());
 
     internal static void CheckVersion(byte[] current, byte[]? supplied)
     {

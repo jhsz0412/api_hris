@@ -1,5 +1,12 @@
 namespace Leave.Domain;
 
+public enum LeaveCreditMethod { Manual = 0, Monthly = 1, Annual = 2 }
+
+public sealed record LeavePolicySettings(decimal? AnnualEntitlementDays = null, LeaveCreditMethod CreditMethod = LeaveCreditMethod.Manual,
+    int MinimumTenureMonths = 0, string? JobClassification = null, bool AllowFullDay = true, bool AllowHalfDay = true,
+    bool AllowHourly = false, int? MaximumAdvanceDays = null, decimal? MaximumCarryoverDays = null,
+    int? CreditExpirationDays = null);
+
 public sealed class LeaveType : ICompanyLeaveRecord
 {
     public Guid CompanyId { get; set; }
@@ -15,6 +22,16 @@ public sealed class LeaveType : ICompanyLeaveRecord
     public decimal? MaximumDaysPerRequest { get; set; }
     public bool DefaultEligible { get; set; } = true;
     public bool IsActive { get; set; } = true;
+    public decimal? AnnualEntitlementDays { get; private set; }
+    public LeaveCreditMethod CreditMethod { get; private set; }
+    public int MinimumTenureMonths { get; private set; }
+    public string? JobClassification { get; private set; }
+    public bool AllowFullDay { get; private set; } = true;
+    public bool AllowHalfDay { get; private set; } = true;
+    public bool AllowHourly { get; private set; }
+    public int? MaximumAdvanceDays { get; private set; }
+    public decimal? MaximumCarryoverDays { get; private set; }
+    public int? CreditExpirationDays { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public Guid? CreatedByUserId { get; private set; }
     public DateTime? UpdatedAtUtc { get; private set; }
@@ -46,6 +63,46 @@ public sealed class LeaveType : ICompanyLeaveRecord
 
     public bool IsEligibleFor(Guid employmentTypeId) =>
         EmploymentTypeEligibilities.FirstOrDefault(x => x.EmploymentTypeId == employmentTypeId)?.IsEligible ?? DefaultEligible;
+
+    public bool IsEligibleFor(Guid employmentTypeId, string? classification, DateOnly? employmentStart, DateOnly date) =>
+        IsEligibleFor(employmentTypeId) &&
+        (JobClassification is null || string.Equals(JobClassification, classification, StringComparison.OrdinalIgnoreCase)) &&
+        (MinimumTenureMonths == 0 || employmentStart.HasValue && employmentStart.Value.AddMonths(MinimumTenureMonths) <= date);
+
+    public LeavePolicySettings Settings() => new(AnnualEntitlementDays, CreditMethod, MinimumTenureMonths,
+        JobClassification, AllowFullDay, AllowHalfDay, AllowHourly, MaximumAdvanceDays, MaximumCarryoverDays,
+        CreditExpirationDays);
+
+    public void Configure(LeavePolicySettings settings)
+    {
+        AnnualEntitlementDays = settings.AnnualEntitlementDays;
+        CreditMethod = settings.CreditMethod;
+        MinimumTenureMonths = settings.MinimumTenureMonths;
+        JobClassification = string.IsNullOrWhiteSpace(settings.JobClassification) ? null : settings.JobClassification.Trim();
+        AllowFullDay = settings.AllowFullDay;
+        AllowHalfDay = settings.AllowHalfDay;
+        AllowHourly = settings.AllowHourly;
+        MaximumAdvanceDays = settings.MaximumAdvanceDays;
+        MaximumCarryoverDays = settings.MaximumCarryoverDays;
+        CreditExpirationDays = settings.CreditExpirationDays;
+    }
+
+    public void ValidateSettings()
+    {
+        if (!Enum.IsDefined(CreditMethod) || MinimumTenureMonths is < 0 or > 600 || JobClassification is { Length: > 60 })
+            throw new ArgumentException("Select a valid credit method, job classification and tenure of 0 to 600 months.");
+        if (!AllowFullDay && !AllowHalfDay && !AllowHourly)
+            throw new ArgumentException("Enable at least one leave portion.");
+        if (MaximumAdvanceDays is int advance && (advance < MinimumNoticeDays || advance > 366))
+            throw new ArgumentException("The maximum filing advance must cover the minimum notice and be at most 366 days.");
+        if (AnnualEntitlementDays is decimal annual && (annual is <= 0 or > 366 || decimal.Round(annual, 2) != annual) ||
+            MaximumCarryoverDays is decimal carry && (carry is <= 0 or > 366 || decimal.Round(carry, 2) != carry) ||
+            CreditExpirationDays is < 1 or > 3660)
+            throw new ArgumentException("Enter valid entitlement, carryover and expiration limits.");
+        if (CreditMethod != LeaveCreditMethod.Manual && (!RequiresBalance || AnnualEntitlementDays is null) ||
+            !RequiresBalance && (MaximumCarryoverDays.HasValue || CreditExpirationDays.HasValue))
+            throw new ArgumentException("Automatic credits require an annual entitlement and a balance. Carryover and expiration require a balance.");
+    }
 }
 
 public sealed class LeaveTypeEligibility : ICompanyLeaveRecord

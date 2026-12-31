@@ -4,6 +4,20 @@ namespace HrisSys.UnitTests;
 
 public sealed class LeaveDomainTests
 {
+    [Fact]
+    public void PolicyChecksCreditSettingsAndEligibilityAtTheTenureAnniversary()
+    {
+        var type = new LeaveType { Code = "ANNUAL", Name = "Annual", RequiresBalance = true };
+        var settings = new LeavePolicySettings(12, LeaveCreditMethod.Monthly, 1, "Operations",
+            MaximumCarryoverDays: 3, CreditExpirationDays: 365);
+        type.Configure(settings);
+        type.ValidateSettings();
+        Assert.True(type.IsEligibleFor(Guid.NewGuid(), "operations", new(2027, 1, 31), new(2027, 2, 28)));
+        Assert.False(type.IsEligibleFor(Guid.NewGuid(), "Operations", new(2027, 1, 31), new(2027, 2, 27)));
+        Assert.False(type.IsEligibleFor(Guid.NewGuid(), "Finance", new(2027, 1, 31), new(2027, 2, 28)));
+        type.Configure(settings with { AnnualEntitlementDays = null });
+        Assert.Throws<ArgumentException>(type.ValidateSettings);
+    }
     private static readonly DateOnly Monday = new(2027, 1, 4);
     private static readonly DateOnly Today = new(2027, 1, 1);
 

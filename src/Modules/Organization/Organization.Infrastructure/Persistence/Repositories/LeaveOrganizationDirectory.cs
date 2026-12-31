@@ -20,6 +20,13 @@ internal sealed class LeaveOrganizationDirectory(OrganizationDbContext db, IComp
             .Select(x => new LeaveOrganizationEmploymentType(x.Id, x.Code, x.Name, x.IsActive)).ToArrayAsync(ct);
     }
 
+    public Task<string[]> JobClassificationsAsync(Guid companyId, CancellationToken ct)
+    {
+        EnsureCompany(companyId);
+        return db.Positions.Where(p => p.CompanyId == companyId && p.JobClassification != null)
+            .Select(p => p.JobClassification!).Distinct().OrderBy(x => x).ToArrayAsync(ct);
+    }
+
     public Task<LeaveOrganizationEmployment[]> EmploymentsAsync(Guid companyId, DateOnly date, Guid[]? employeeIds,
         CancellationToken ct)
     {
@@ -32,13 +39,15 @@ internal sealed class LeaveOrganizationDirectory(OrganizationDbContext db, IComp
                 let eligible = !employee.IsArchived && status.AllowsAccess && employee.CurrentEmploymentStartDate <= date &&
                     (employee.SeparationDate == null || employee.SeparationDate >= date)
                 where employeeIds != null || eligible
-                let primaryDepartment = db.EmployeeAssignments.Where(a => a.CompanyId == companyId && a.EmployeeId == employee.Id &&
+                let primary = db.EmployeeAssignments.Where(a => a.CompanyId == companyId && a.EmployeeId == employee.Id &&
                     a.IsPrimary && a.EffectiveFrom <= date && (a.EffectiveTo == null || date <= a.EffectiveTo))
-                    .OrderByDescending(a => a.EffectiveFrom).Select(a => (Guid?)a.DepartmentId).FirstOrDefault()
+                    .OrderByDescending(a => a.EffectiveFrom).ThenBy(a => a.Id).FirstOrDefault()
+                let classification = db.Positions.Where(p => p.CompanyId == companyId &&
+                    p.Id == (primary != null ? primary.PositionId : employee.PositionId)).Select(p => p.JobClassification).FirstOrDefault()
                 orderby employee.LastName, employee.FirstName, employee.EmployeeNumber
-                select new LeaveOrganizationEmployment(employee.Id, employee.PersonId, primaryDepartment ?? employee.DepartmentId,
+                select new LeaveOrganizationEmployment(employee.Id, employee.PersonId, primary != null ? primary.DepartmentId : employee.DepartmentId,
                     employee.EmploymentTypeId, employee.EmployeeNumber,
-                    employee.FirstName + " " + employee.LastName, eligible)).ToArrayAsync(ct);
+                    employee.FirstName + " " + employee.LastName, eligible, employee.CurrentEmploymentStartDate, classification)).ToArrayAsync(ct);
     }
 
     private void EnsureCompany(Guid companyId)

@@ -23,6 +23,11 @@ internal sealed class LeaveTypeConfiguration : IEntityTypeConfiguration<LeaveTyp
         b.Property(x => x.Name).HasMaxLength(100);
         b.Property(x => x.Description).HasMaxLength(500);
         b.Property(x => x.MaximumDaysPerRequest).HasPrecision(6, 2);
+        b.Property(x => x.AnnualEntitlementDays).HasPrecision(6, 2);
+        b.Property(x => x.MaximumCarryoverDays).HasPrecision(6, 2);
+        b.Property(x => x.JobClassification).HasMaxLength(60);
+        b.Property(x => x.AllowFullDay).HasDefaultValue(true).HasSentinel(true);
+        b.Property(x => x.AllowHalfDay).HasDefaultValue(true).HasSentinel(true);
         b.Property(x => x.RowVersion).IsRowVersion();
         b.Property(x => x.CreatedAtUtc).IsUtc();
         b.Property(x => x.UpdatedAtUtc).IsUtc();

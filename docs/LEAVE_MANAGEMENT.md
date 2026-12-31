@@ -11,6 +11,8 @@ Leave policies, working calendars and balances belong to one company. Portal rea
 
 ## Phase 1: leave policies and working calendar
 
+Leave V2 adds optional annual entitlement, manual/monthly/annual credit methods, minimum tenure measured from the current employment start, and eligibility by the Organization position's job classification. A company can restrict filing to full, half or hourly portions, set a maximum advance filing window, cap carryover and set credit expiration in calendar days. Existing policies retain manual crediting, full and half days and their prior notice and eligibility. Policy edits use the existing row version and the existing `LEAVE` workflow. Companies configure their own statutory and company policies.
+
 The Leave module owns the `Leave` SQL schema. The additive migration `20261227161516_InitialLeave` creates `LeaveTypes`, `LeaveTypeEligibility`, `CompanyWorkweeks`, `LeaveHolidays` and `AuditLogs`. Cross-schema foreign keys reference `Organization.EmploymentTypes` by `(CompanyId, EmploymentTypeId)`.
 
 ### Entities and rules

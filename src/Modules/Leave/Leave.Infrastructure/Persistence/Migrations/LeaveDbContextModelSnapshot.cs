@@ -670,6 +670,23 @@ namespace Leave.Infrastructure.Persistence.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool>("AllowFullDay")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("AllowHalfDay")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bit")
+                        .HasDefaultValue(true);
+
+                    b.Property<bool>("AllowHourly")
+                        .HasColumnType("bit");
+
+                    b.Property<decimal?>("AnnualEntitlementDays")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("decimal(6,2)");
+
                     b.Property<string>("Code")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -684,6 +701,12 @@ namespace Leave.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("CreatedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int?>("CreditExpirationDays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("CreditMethod")
+                        .HasColumnType("int");
+
                     b.Property<bool>("DefaultEligible")
                         .HasColumnType("bit");
 
@@ -697,11 +720,25 @@ namespace Leave.Infrastructure.Persistence.Migrations
                     b.Property<bool>("IsPaid")
                         .HasColumnType("bit");
 
+                    b.Property<string>("JobClassification")
+                        .HasMaxLength(60)
+                        .HasColumnType("nvarchar(60)");
+
+                    b.Property<int?>("MaximumAdvanceDays")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("MaximumCarryoverDays")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("decimal(6,2)");
+
                     b.Property<decimal?>("MaximumDaysPerRequest")
                         .HasPrecision(6, 2)
                         .HasColumnType("decimal(6,2)");
 
                     b.Property<int>("MinimumNoticeDays")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MinimumTenureMonths")
                         .HasColumnType("int");
 
                     b.Property<string>("Name")
