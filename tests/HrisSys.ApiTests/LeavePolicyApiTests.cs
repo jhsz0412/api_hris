@@ -20,6 +20,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Organization.Domain.Entities;
 using Organization.Infrastructure.Persistence;
+using Overtime.Infrastructure;
 using Scheduling.Application;
 using Scheduling.Domain;
 using Scheduling.Infrastructure;
@@ -51,6 +52,8 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
             services.AddDbContext<SchedulingDbContext>(o => o.UseInMemoryDatabase(database + "-scheduling"));
             services.RemoveAll<IDbContextOptionsConfiguration<ApprovalsDbContext>>();
             services.AddDbContext<ApprovalsDbContext>(o => o.UseInMemoryDatabase(database + "-approvals"));
+            services.RemoveAll<IDbContextOptionsConfiguration<OvertimeDbContext>>();
+            services.AddDbContext<OvertimeDbContext>(o => o.UseInMemoryDatabase(database + "-overtime"));
             services.RemoveAll<TimeProvider>();
             services.AddSingleton<TimeProvider>(new FixedClock());
             // Keep session issuance on the same clock as JWT issuance and validation.

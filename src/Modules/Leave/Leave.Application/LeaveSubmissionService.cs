@@ -17,7 +17,8 @@ public sealed class LeaveSubmissionService(ILeaveAccess access, ILeaveApplicatio
             if (draft.SubmissionKey is Guid committedKey) return committedKey;
             draft.RequireDraft();
             LeavePolicyService.CheckVersion(draft.RowVersion, rowVersion);
-            var selections = draft.HasExplicitDays ? draft.Days.Select(day => new LeaveDaySelection(day.Date, day.Portion)).ToArray() : null;
+            var selections = draft.HasExplicitDays ? draft.Days.Select(day =>
+                new LeaveDaySelection(day.Date, day.Portion, day.StartsAtLocal, day.EndsAtLocal)).ToArray() : null;
             var (type, period, calculation) = await drafts.CalculateAsync(actor.CompanyId, draft.EmployeeId,
                 draft.LeaveTypeId, draft.StartDate, draft.EndDate, selections, draft.Id, ct);
             if (!draft.MatchesCalendar(calculation))
@@ -35,17 +36,14 @@ public sealed class LeaveSubmissionService(ILeaveAccess access, ILeaveApplicatio
             {
                 var local = (await calendars.GetClockAsync(actor.CompanyId, ct)).LocalToday;
                 var availableOn = draft.EndDate > local ? draft.EndDate : local;
-                if (await balances.HasExpiredOvertimeCreditAsync(actor.CompanyId, draft.EmployeeId, type.Id, period.Id, availableOn, ct))
-                    throw new InvalidOperationException("A CTO credit is expired by the requested leave date. Resolve the expiration before reserving this balance.");
                 var account = await balances.GetAccountAsync(actor.CompanyId, draft.EmployeeId, type.Id, period.Id, track: true, ct)
                     ?? throw new InvalidOperationException("There is no leave balance for this type and period.");
-                var entries = await balances.BalanceEntriesAsync(actor.CompanyId, [draft.EmployeeId], type.Id, period.Id, ct);
-                var due = LeaveCreditBalances.Expiring(account, entries).Where(item => item.ExpiresOn < availableOn).Sum(item => item.Days);
-                if (account.AvailableDays - due < intent.ReservedDays)
+                if (await drafts.AvailableDaysAsync(account, availableOn, ct) < intent.ReservedDays)
                     throw new InvalidOperationException("The unexpired leave balance is insufficient for the requested dates.");
                 balances.AddEntry(account.Reserve(id, intent.Key, intent.ReservedDays));
             }
             draft.SaveDraft(type.Id, period.Id, calculation, draft.Reason, draft.HasExplicitDays);
+            draft.SnapshotPolicy(type);
             draft.BeginSubmission(intent.Key);
             submissions.Add(intent);
             applications.Record(draft, LeaveApplicationEventKind.RoutingStarted, intent.SubmittedAtUtc, actor.UserId);

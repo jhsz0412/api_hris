@@ -24,17 +24,23 @@ internal sealed class LeaveApplicationRepository(LeaveDbContext db, LeaveWriteTr
     public async Task<bool> OverlapsAsync(Guid companyId, Guid employeeId, Guid? exceptId, LeaveCalculation calculation,
         CancellationToken ct)
     {
+        var from = DateOnly.FromDayNumber(Math.Max(0, calculation.StartDate.DayNumber - 1));
+        var to = DateOnly.FromDayNumber(Math.Min(DateOnly.MaxValue.DayNumber, calculation.EndDate.DayNumber + 1));
         var existing = await db.Applications.AsNoTracking()
             .Where(app => app.CompanyId == companyId && app.EmployeeId == employeeId &&
                 (exceptId == null || app.Id != exceptId) &&
                 (app.Status == LeaveApplicationStatus.SubmissionPending || app.Status == LeaveApplicationStatus.Pending ||
                     app.Status == LeaveApplicationStatus.Approved) &&
-                app.StartDate <= calculation.EndDate && calculation.StartDate <= app.EndDate)
-            .SelectMany(app => app.Days).Where(day => calculation.StartDate <= day.Date && day.Date <= calculation.EndDate)
-            .Select(day => new { day.Date, day.Portion }).ToListAsync(ct);
-        var dayPortions = calculation.Days.ToDictionary(day => day.Date, day => day.Portion);
-        return existing.Any(day => dayPortions.TryGetValue(day.Date, out var portion) &&
-            (portion == day.Portion || portion == LeaveDayPortion.Full || day.Portion == LeaveDayPortion.Full));
+                app.StartDate <= to && from <= app.EndDate)
+            .SelectMany(app => app.Days).Where(day => from <= day.Date && day.Date <= to).ToArrayAsync(ct);
+        return existing.Select(day => day.Describe()).Any(day => calculation.Days.Any(requested =>
+        {
+            if (day.CoveredIntervals is { Length: > 0 } current && requested.CoveredIntervals is { Length: > 0 } proposed)
+                return current.Any(left => proposed.Any(right => left.Start < right.End && right.Start < left.End));
+            return day.Date == requested.Date && (day.Portion == requested.Portion ||
+                day.Portion is LeaveDayPortion.Full or LeaveDayPortion.Hourly ||
+                requested.Portion is LeaveDayPortion.Full or LeaveDayPortion.Hourly);
+        }));
     }
 
     public Task<bool> PeriodHasApplicationsAsync(Guid companyId, Guid periodId, CancellationToken ct) =>

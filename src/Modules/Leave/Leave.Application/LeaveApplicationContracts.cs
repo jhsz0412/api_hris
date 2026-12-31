@@ -32,13 +32,14 @@ public sealed record LeaveAdminOptions(LeaveBalanceEmployeeOption[] Employees, L
 public sealed record ApprovedLeaveCancellationInput([Required] byte[] RowVersion, [Required] string Reason);
 
 public sealed record LeaveDraftInput(Guid LeaveTypeId, Guid? EmployeeId, DateOnly StartDate, DateOnly EndDate,
-    LeaveDaySelection[]? Days, string? Reason, byte[]? RowVersion, Guid? ApplicationId = null);
+    LeaveDaySelection[]? Days, string? Reason, byte[]? RowVersion, Guid? ApplicationId = null, bool SelectionGuide = false);
 
-public sealed record LeaveApplicationTypeOption(Guid Id, string Name, bool RequiresBalance, bool RequiresAttachment);
+public sealed record LeaveApplicationTypeOption(Guid Id, string Name, bool RequiresBalance, bool RequiresAttachment,
+    bool AllowFullDay = true, bool AllowHalfDay = true, bool AllowHourly = false);
 public sealed record LeaveApplicationOptions(Guid? EmployeeId, LeaveApplicationTypeOption[] LeaveTypes,
     LeaveBalanceEmployeeOption[] Employees, DateOnly LocalToday);
 public sealed record LeaveApplicationPreview(Guid PeriodId, string PeriodName, decimal TotalDays,
-    LeaveCalculatedDay[] Days, bool RequiresAttachment);
+    LeaveCalculatedDay[] Days, bool RequiresAttachment, decimal? AvailableDays = null, bool SelectionGuide = false);
 public sealed record LeaveApplicationSummary(Guid Id, Guid EmployeeId, Guid LeaveTypeId, string LeaveTypeName,
     DateOnly StartDate, DateOnly EndDate, decimal TotalDays, string Status);
 public sealed record LeaveAttachmentInfo(Guid Id, string FileName, string ContentType, long Length, DateTime UploadedAtUtc);

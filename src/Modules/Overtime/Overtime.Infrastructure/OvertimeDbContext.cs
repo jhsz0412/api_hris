@@ -164,25 +164,33 @@ public sealed class OvertimeStore(OvertimeDbContext db) : IOvertimeStore
     public Task<OvertimeCompensationRevision[]> CompensationForVerificationsAsync(Guid company, Guid[] verifications, CancellationToken ct) =>
         db.Compensation.AsNoTracking().Where(x => x.CompanyId == company && verifications.Contains(x.VerificationId)).ToArrayAsync(ct);
 
-    public async Task<T> WriteAsync<T>(Guid company, Func<Task<T>> action, CancellationToken ct)
+    public Task<T> WriteAsync<T>(Guid company, Func<Task<T>> action, CancellationToken ct) =>
+        WriteAsync(company, action, false, ct);
+
+    public Task<T> WriteWithScheduleAsync<T>(Guid company, Func<Task<T>> action, CancellationToken ct) =>
+        WriteAsync(company, action, true, ct);
+
+    private async Task<T> WriteAsync<T>(Guid company, Func<Task<T>> action, bool lockSchedule, CancellationToken ct)
     {
         if (!db.Database.IsRelational())
         {
-            var result = await action();
-            await db.SaveChangesAsync(ct);
-            return result;
+            var gate = lockSchedule ? CompanyScheduleWriteLock.InMemoryGate(company) : null;
+            if (gate is not null) await gate.WaitAsync(ct);
+            try
+            {
+                var result = await action();
+                await db.SaveChangesAsync(ct);
+                return result;
+            }
+            finally { gate?.Release(); }
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var resource = $"overtime:{company:N}";
         try
         {
-            await db.Database.ExecuteSqlInterpolatedAsync($"""
-                DECLARE @result int;
-                EXEC @result = sys.sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive',
-                    @LockOwner = 'Transaction', @LockTimeout = 10000;
-                IF @result < 0 THROW 51005, 'Overtime write lock unavailable.', 1;
-                """, ct);
+            await AcquireLockAsync(resource, ct);
+            if (lockSchedule) await AcquireLockAsync(CompanyScheduleWriteLock.Resource(company), ct);
             var result = await action();
             await db.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
@@ -194,6 +202,14 @@ public sealed class OvertimeStore(OvertimeDbContext db) : IOvertimeStore
         }
         finally { db.ChangeTracker.Clear(); }
     }
+
+    private Task<int> AcquireLockAsync(string resource, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+                DECLARE @result int;
+                EXEC @result = sys.sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive',
+                    @LockOwner = 'Transaction', @LockTimeout = 10000;
+                IF @result < 0 THROW 51005, 'Overtime write lock unavailable.', 1;
+                """, ct);
 }
 
 public sealed class OvertimeSeeder(OvertimeStore store)

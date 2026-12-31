@@ -154,7 +154,7 @@ public sealed class OvertimeRequestService(IOvertimeAccess access, IOvertimeRequ
             if (remaining.Length > 0) throw new ArgumentException(string.Join(" ", remaining.Select(x => x.Message)));
             await validator.RequireAuthorizedEvidenceAsync(actor, record.EmployeeId, draft.Evidence!, ct);
             record.Submit(result.Plan, result.Issues.Select(x => x.Message).ToArray(), Guid.NewGuid(), actor.UserId);
-        }, ct, Permission(self, OvertimePermissions.RequestsManage));
+        }, ct, Permission(self, OvertimePermissions.RequestsManage), lockSchedule: true);
 
     public Task<OvertimeRequestView> WithdrawAsync(Guid id, OvertimeAction input, CancellationToken ct, bool self = false) =>
         MutateAsync(id, input, "WithdrawalRequested", (record, actor) =>
@@ -186,11 +186,11 @@ public sealed class OvertimeRequestService(IOvertimeAccess access, IOvertimeRequ
 
     private Task<OvertimeRequestView> MutateAsync(Guid id, OvertimeAction input, string action,
         Func<OvertimeRequest, OvertimeActor, Task> change, CancellationToken ct, string permission = OvertimePermissions.RequestsManage,
-        string? inputFingerprint = null)
+        string? inputFingerprint = null, bool lockSchedule = false)
     {
         if (input.OperationId == Guid.Empty) throw new ArgumentException("An operation ID is required.");
         var actor = access.Require(permission, true);
-        return store.WriteAsync(actor.CompanyId, async () =>
+        async Task<OvertimeRequestView> Mutate()
         {
             var record = await FindAsync(actor.CompanyId, id, true, ct);
             await EnsureEmployeeAsync(actor, record.EmployeeId, permission, ct);
@@ -200,7 +200,8 @@ public sealed class OvertimeRequestService(IOvertimeAccess access, IOvertimeRequ
             if (record.Version != input.Version) throw new InvalidOperationException("The request changed. Reload it before retrying.");
             await change(record, actor);
             return Record(record, actor, history, input.OperationId, action, fingerprint);
-        }, ct);
+        }
+        return lockSchedule ? store.WriteWithScheduleAsync(actor.CompanyId, Mutate, ct) : store.WriteAsync(actor.CompanyId, Mutate, ct);
     }
 
     private OvertimeRequestView Record(OvertimeRequest record, OvertimeActor actor, OvertimeRequestEvent[] history,

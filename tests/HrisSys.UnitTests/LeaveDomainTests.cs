@@ -21,6 +21,28 @@ public sealed class LeaveDomainTests
     private static readonly DateOnly Monday = new(2027, 1, 4);
     private static readonly DateOnly Today = new(2027, 1, 1);
 
+    [Fact]
+    public void HourlyLeaveUsesPublishedOvernightIntervalsAndExpectedMinutes()
+    {
+        var midnight = Monday.AddDays(1).ToDateTime(TimeOnly.MinValue);
+        var offset = TimeSpan.FromHours(8);
+        var calendar = LeaveCalendar.FromSchedule([new(Monday, true, false, false, false, "rev", "Asia/Manila",
+            [
+                new(new(midnight.AddHours(-2), offset), new(midnight.AddHours(1), offset)),
+                new(new(midnight.AddHours(2), offset), new(midnight.AddHours(6), offset))
+            ], 420)], "Asia/Manila", Today);
+        var policy = PaidType();
+        policy.Configure(new(AllowHourly: true));
+        var selection = new LeaveDaySelection(Monday, LeaveDayPortion.Hourly, midnight, midnight.AddHours(3));
+        var day = Assert.Single(LeaveCalculator.Calculate(calendar, Monday, Monday, [selection], null, policy).Days);
+        Assert.Equal(120, day.CoveredMinutes);
+        Assert.Equal(0.29m, day.Days);
+        Assert.Equal(2, day.CoveredIntervals!.Length);
+        Assert.Throws<ArgumentException>(() => LeaveCalculator.Calculate(calendar, Monday, Monday,
+            [selection with { StartsAtLocal = midnight.AddHours(1), EndsAtLocal = midnight.AddHours(2) }], null, policy));
+        Assert.Throws<ArgumentException>(() => LeaveCalculator.Calculate(Calendar(), Monday, Monday, [selection], null, policy));
+    }
+
     private static LeaveCalendar Calendar(params DateOnly[] holidays)
     {
         var workweek = CompanyWorkweek.Default(Guid.NewGuid());

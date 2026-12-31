@@ -5,18 +5,21 @@ public enum LeaveDayPortion
     Full = 1,
     Half = 2,
     Morning = 3,
-    Afternoon = 4
+    Afternoon = 4,
+    Hourly = 5
 }
 
-public sealed record LeaveDaySelection(DateOnly Date, LeaveDayPortion Portion);
+public sealed record LeaveDaySelection(DateOnly Date, LeaveDayPortion Portion,
+    DateTime? StartsAtLocal = null, DateTime? EndsAtLocal = null);
 
 public sealed record LeaveCoveredInterval(DateTimeOffset Start, DateTimeOffset End);
 
 public sealed record LeaveCalculatedDay(DateOnly Date, LeaveDayPortion Portion, decimal Days,
-    string? CalendarRevision = null, string? CalendarTimeZoneId = null, LeaveCoveredInterval[]? CoveredIntervals = null);
+    string? CalendarRevision = null, string? CalendarTimeZoneId = null, LeaveCoveredInterval[]? CoveredIntervals = null,
+    int? CoveredMinutes = null, DateTime? StartsAtLocal = null, DateTime? EndsAtLocal = null);
 
 public sealed record LeaveScheduledDay(DateOnly Date, bool Working, bool Holiday, bool Missing, bool Legacy,
-    string? Revision, string? TimeZoneId, LeaveCoveredInterval[] Intervals);
+    string? Revision, string? TimeZoneId, LeaveCoveredInterval[] Intervals, int ExpectedMinutes = 0);
 
 public sealed record LeaveCalculation(DateOnly StartDate, DateOnly EndDate, decimal TotalDays, LeaveCalculatedDay[] Days);
 
@@ -62,7 +65,12 @@ public static class LeaveCalculator
             {
                 if (!Enum.IsDefined(item.Portion))
                     throw new ArgumentException("Unsupported leave day portion.");
-                if (item.Portion == LeaveDayPortion.Full ? policy is { AllowFullDay: false } : policy is { AllowHalfDay: false })
+                if (item.Portion switch
+                {
+                    LeaveDayPortion.Full => policy is { AllowFullDay: false },
+                    LeaveDayPortion.Hourly => policy is not { AllowHourly: true },
+                    _ => policy is { AllowHalfDay: false }
+                })
                     throw new ArgumentException("The selected leave portion is disabled by this policy.");
                 if (item.Date < startDate || item.Date > endDate)
                     throw new ArgumentException($"Selected date {item.Date:yyyy-MM-dd} is outside the requested date range.");
@@ -70,7 +78,7 @@ public static class LeaveCalculator
                     throw new ArgumentException($"Selected date {item.Date:yyyy-MM-dd} is listed more than once.");
                 if (!calendar.IsWorkingDay(item.Date))
                     throw new ArgumentException($"Selected date {item.Date:yyyy-MM-dd} is not an eligible working day.");
-                days.Add(calendar.Cover(item.Date, item.Portion));
+                days.Add(item.Portion == LeaveDayPortion.Hourly ? calendar.CoverHourly(item) : calendar.Cover(item.Date, item.Portion));
             }
             days.Sort((left, right) => left.Date.CompareTo(right.Date));
         }

@@ -1,12 +1,13 @@
 using Leave.Domain;
 using Organization.Application.Interfaces;
 using Organization.Application.Services;
+using Scheduling.Application;
 
 namespace Leave.Application;
 
 public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicationRepository applications,
     ILeavePolicyRepository policies, ILeaveBalanceRepository balances, ILeaveOrganizationDirectory organization,
-    ILeaveCalendarProvider calendars, IFileMalwareScanner scanner, TimeProvider clock)
+    ILeaveCalendarProvider calendars, IFileMalwareScanner scanner, TimeProvider clock, IScheduleOvertimeCheck overtime)
 {
     public const int MaxAttachmentBytes = 5 * 1024 * 1024;
     private const int MaxAttachments = 3;
@@ -19,7 +20,8 @@ public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicati
         var employees = actor.CanApplyForOthers
             ? await organization.EmploymentsAsync(actor.CompanyId, clock.LocalToday, null, ct) : [];
         return new(actor.EmployeeId, types.Where(type => type.IsActive)
-                .Select(type => new LeaveApplicationTypeOption(type.Id, type.Name, type.RequiresBalance, type.RequiresAttachment)).ToArray(),
+                .Select(type => new LeaveApplicationTypeOption(type.Id, type.Name, type.RequiresBalance, type.RequiresAttachment,
+                    type.AllowFullDay, type.AllowHalfDay, type.AllowHourly)).ToArray(),
             employees.Select(employee => new LeaveBalanceEmployeeOption(employee.EmployeeId, employee.EmployeeNumber, employee.Name)).ToArray(),
             clock.LocalToday);
     }
@@ -51,8 +53,16 @@ public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicati
             if (draft.EmployeeId != employee) throw new ArgumentException("The applicant cannot be changed.");
         }
         var result = await CalculateAsync(actor.CompanyId, employee, input.LeaveTypeId, input.StartDate, input.EndDate,
-            input.Days, input.ApplicationId, ct);
-        return new(result.Period.Id, result.Period.Name, result.Calculation.TotalDays, result.Calculation.Days, result.Type.RequiresAttachment);
+            input.Days, input.ApplicationId, ct, input.SelectionGuide);
+        decimal? available = null;
+        if (result.Type.RequiresBalance)
+        {
+            var account = await balances.GetAccountAsync(actor.CompanyId, employee, result.Type.Id, result.Period.Id, false, ct);
+            var today = (await calendars.GetClockAsync(actor.CompanyId, ct)).LocalToday;
+            available = account is null ? 0 : await AvailableDaysAsync(account, input.EndDate > today ? input.EndDate : today, ct);
+        }
+        return new(result.Period.Id, result.Period.Name, result.Calculation.TotalDays, result.Calculation.Days,
+            result.Type.RequiresAttachment, available, input.SelectionGuide);
     }
 
     public async Task<LeaveApplicationDetails> SaveAsync(Guid? id, LeaveDraftInput input, CancellationToken ct, Guid? copyFromId = null)
@@ -162,7 +172,8 @@ public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicati
     }
 
     internal async Task<(LeaveType Type, LeavePeriod Period, LeaveCalculation Calculation)> CalculateAsync(Guid company,
-        Guid employee, Guid typeId, DateOnly start, DateOnly end, LeaveDaySelection[]? days, Guid? exceptId, CancellationToken ct)
+        Guid employee, Guid typeId, DateOnly start, DateOnly end, LeaveDaySelection[]? days, Guid? exceptId, CancellationToken ct,
+        bool selectionGuide = false)
     {
         if (start == default || end < start)
             throw new ArgumentException("Provide a start date and an end date on or after it.");
@@ -179,12 +190,31 @@ public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicati
             employment.EmploymentStartDate, start))
             throw new ArgumentException("The applicant is ineligible for the selected leave type.");
         LeaveCalculator.ValidateNotice(type, start, calendar);
-        var calculation = LeaveCalculator.Calculate(calendar, start, end, days, type.MaximumDaysPerRequest, type);
+        var calculation = selectionGuide ? LeaveCalculator.Calculate(calendar, start, end, null, null) :
+            LeaveCalculator.Calculate(calendar, start, end, days, type.MaximumDaysPerRequest, type);
         var period = (await balances.ListPeriodsAsync(company, typeId, ct)).SingleOrDefault(p => p.StartDate <= start && end <= p.EndDate)
             ?? throw new ArgumentException("The requested dates must fit within one configured leave period.");
+        if (selectionGuide) return (type, period, calculation);
         if (await applications.OverlapsAsync(company, employee, exceptId, calculation, ct))
             throw new InvalidOperationException("The requested days overlap a pending or approved leave application.");
+        var adjacentStart = DateOnly.FromDayNumber(Math.Max(0, start.DayNumber - 1));
+        var adjacentEnd = DateOnly.FromDayNumber(Math.Min(DateOnly.MaxValue.DayNumber, end.DayNumber + 1));
+        var overtimeRows = await overtime.OpenAsync(company, [employee], adjacentStart, adjacentEnd, ct);
+        if (overtimeRows.Any(request => calculation.Days.Any(day => day.CoveredIntervals is { Length: > 0 } intervals
+            ? intervals.Any(interval => interval.Start < request.EndsAt && request.StartsAt < interval.End)
+            : day.Date == request.WorkDate)))
+            throw new InvalidOperationException("The requested leave overlaps submitted or approved overtime. Resolve the overtime conflict before filing.");
         return (type, period, calculation);
+    }
+
+    internal async Task<decimal> AvailableDaysAsync(LeaveAccount account, DateOnly availableOn, CancellationToken ct)
+    {
+        if (await balances.HasExpiredOvertimeCreditAsync(account.CompanyId, account.EmployeeId,
+                account.LeaveTypeId, account.LeavePeriodId, availableOn, ct))
+            return 0;
+        var entries = await balances.BalanceEntriesAsync(account.CompanyId, [account.EmployeeId], account.LeaveTypeId, account.LeavePeriodId, ct);
+        var due = LeaveCreditBalances.Expiring(account, entries).Where(item => item.ExpiresOn < availableOn).Sum(item => item.Days);
+        return account.AvailableDays - due;
     }
 
     private static Guid ResolveApplicant(LeaveActor actor, Guid? employeeId)
@@ -226,5 +256,6 @@ public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicati
     }
 
     internal static LeaveApplicationSummary Summary(LeaveApplication app, string typeName) =>
-        new(app.Id, app.EmployeeId, app.LeaveTypeId, typeName, app.StartDate, app.EndDate, app.TotalDays, app.Status.ToString());
+        new(app.Id, app.EmployeeId, app.LeaveTypeId, app.SubmittedPolicyName ?? typeName, app.StartDate, app.EndDate,
+            app.TotalDays, app.Status.ToString());
 }

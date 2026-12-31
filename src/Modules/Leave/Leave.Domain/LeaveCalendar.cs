@@ -161,7 +161,37 @@ public sealed class LeaveCalendar
             }
             intervals = covered.ToArray();
         }
-        return new(date, portion, amount, day.Revision, day.TimeZoneId, intervals);
+        return new(date, portion, amount, day.Revision, day.TimeZoneId, intervals,
+            day.Legacy ? null : (int)intervals.Sum(item => (item.End - item.Start).TotalMinutes));
+    }
+
+    public LeaveCalculatedDay CoverHourly(LeaveDaySelection selection)
+    {
+        if (scheduledDays is null || !scheduledDays.TryGetValue(selection.Date, out var day) ||
+            day.Legacy || day.Intervals.Length == 0 || day.ExpectedMinutes <= 0)
+            throw new ArgumentException("Hourly leave requires published working hours for the selected work date.");
+        if (selection.StartsAtLocal is not DateTime start || selection.EndsAtLocal is not DateTime end || start >= end)
+            throw new ArgumentException("Choose both local times for hourly leave, with the end after the start.");
+        var zone = TimeZoneInfo.FindSystemTimeZoneById(day.TimeZoneId ?? TimeZoneId);
+        DateTimeOffset Resolve(DateTime local)
+        {
+            if (local.Kind != DateTimeKind.Unspecified || local.Ticks % TimeSpan.TicksPerMinute != 0 ||
+                zone.IsAmbiguousTime(local) || zone.IsInvalidTime(local))
+                throw new ArgumentException("Hourly leave must use unambiguous local times in whole minutes.");
+            return new DateTimeOffset(local, zone.GetUtcOffset(local));
+        }
+        var from = Resolve(start);
+        var to = Resolve(end);
+        if (from < day.Intervals.Min(item => item.Start) || to > day.Intervals.Max(item => item.End))
+            throw new ArgumentException("Hourly leave must be within the published shift's working hours.");
+        var covered = day.Intervals.Select(item => new LeaveCoveredInterval(
+                item.Start > from ? item.Start : from, item.End < to ? item.End : to))
+            .Where(item => item.Start < item.End).ToArray();
+        var minutes = (int)covered.Sum(item => (item.End - item.Start).TotalMinutes);
+        if (minutes <= 0 || minutes > day.ExpectedMinutes)
+            throw new ArgumentException("Hourly leave must cover working minutes within the expected duration of the shift.");
+        var days = Math.Max(0.01m, decimal.Round((decimal)minutes / day.ExpectedMinutes, 2, MidpointRounding.AwayFromZero));
+        return new(selection.Date, selection.Portion, days, day.Revision, day.TimeZoneId, covered, minutes, start, end);
     }
 
     public DateOnly[] HolidaysIn(DateOnly startDate, DateOnly endDate) =>

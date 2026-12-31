@@ -237,6 +237,14 @@ namespace Leave.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("SubmissionKey")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("SubmittedPolicyName")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("SubmittedPolicyVersion")
+                        .HasMaxLength(8)
+                        .HasColumnType("varbinary(8)");
+
                     b.Property<decimal>("TotalDays")
                         .HasPrecision(6, 2)
                         .HasColumnType("decimal(6,2)");
@@ -285,14 +293,27 @@ namespace Leave.Infrastructure.Persistence.Migrations
                     b.Property<string>("CoveredIntervalsJson")
                         .HasColumnType("nvarchar(max)");
 
+                    b.Property<int?>("CoveredMinutes")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime?>("EndsAtLocal")
+                        .HasColumnType("datetime2");
+
+                    b.Property<decimal?>("HourlyDays")
+                        .HasPrecision(3, 2)
+                        .HasColumnType("decimal(3,2)");
+
                     b.Property<int>("Portion")
                         .HasColumnType("int");
+
+                    b.Property<DateTime?>("StartsAtLocal")
+                        .HasColumnType("datetime2");
 
                     b.HasKey("CompanyId", "ApplicationId", "Date");
 
                     b.ToTable("LeaveApplicationDays", "Leave", t =>
                         {
-                            t.HasCheckConstraint("CK_LeaveApplicationDays_Portion", "[Portion] IN (1, 3, 4)");
+                            t.HasCheckConstraint("CK_LeaveApplicationDays_Portion", "([Portion] IN (1, 3, 4) AND [HourlyDays] IS NULL) OR ([Portion] = 5 AND [HourlyDays] IS NOT NULL AND [HourlyDays] > 0 AND [HourlyDays] <= 1 AND [CoveredMinutes] IS NOT NULL AND [CoveredMinutes] > 0 AND [StartsAtLocal] IS NOT NULL AND [EndsAtLocal] IS NOT NULL AND [StartsAtLocal] < [EndsAtLocal])");
                         });
                 });
 

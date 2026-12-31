@@ -45,7 +45,8 @@ internal sealed class LeaveCalendarProvider(ICompanyCalendarConfiguration config
         return LeaveCalendar.FromSchedule(schedule.Select(day => new LeaveScheduledDay(day.WorkDate,
             day.Status == ScheduleDayStatus.Working, day.Status == ScheduleDayStatus.Holiday,
             day.Status == ScheduleDayStatus.Missing, day.IsLegacy, day.CalendarRevision, day.TimeZoneId,
-            (day.WorkingIntervals ?? []).Select(interval => new LeaveCoveredInterval(interval.Start, interval.End)).ToArray())),
+            (day.WorkingIntervals ?? []).Select(interval => new LeaveCoveredInterval(interval.Start, interval.End)).ToArray(),
+            day.ExpectedMinutes)),
             clockInfo.TimeZoneId, clockInfo.LocalToday);
     }
 }

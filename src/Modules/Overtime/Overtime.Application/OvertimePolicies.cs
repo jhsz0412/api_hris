@@ -20,6 +20,8 @@ public partial interface IOvertimeStore
     Task<OvertimePolicyRevision[]> PoliciesAsync(Guid company, CancellationToken ct);
     Task<OvertimePolicyRevision?> PolicyAtAsync(Guid company, DateOnly date, CancellationToken ct);
     Task<T> WriteAsync<T>(Guid company, Func<Task<T>> action, CancellationToken ct);
+    Task<T> WriteWithScheduleAsync<T>(Guid company, Func<Task<T>> action, CancellationToken ct) =>
+        WriteAsync(company, action, ct);
     void Add(OvertimePolicyRevision revision);
 }
 

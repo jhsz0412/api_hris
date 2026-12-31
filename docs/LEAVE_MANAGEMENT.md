@@ -111,6 +111,10 @@ dotnet run --project src\HrisSys.DatabaseSetup\HrisSys.DatabaseSetup.csproj -- -
 
 ## Phase 3 — Leave application drafts
 
+Leave V2 adds hourly filing per work date alongside full and half days, including requests covering several work dates. Enter local start and end times. For overnight shifts, the local end can be on the next date. Calculation intersects the requested time with published working intervals, excludes unpaid breaks and split gaps, and charges covered minutes divided by expected shift minutes to two decimal places in the existing day ledger. Flexible shifts use their published reference intervals and required net duration. Hourly leave requires a published shift. Full and half days remain available on the configured legacy workweek.
+
+The preview shows the covered intervals and unexpired balance for the proposed dates. Submission rechecks policy and coverage, preserves the policy version and name, and uses the existing reservation and approval flow. Existing Leave overlap checks compare timed intervals when available and fall back to legacy day portions. Leave rejects overlap with filed Overtime. Overtime submission and Leave writes share Scheduling's company lock so concurrent filings evaluate against committed records.
+
 `AddLeaveApplicationDrafts` adds `LeaveApplications`, `LeaveApplicationDays`, `LeaveAttachments` and `LeaveAttachmentContents`. Applications belong to a company employment and one period. **Workspace → Leave Management → My Leave** supports create, update, delete, list, details and a server calculation preview under `/api/leave/applications`. Editing and deleting require the draft's current row version.
 
 The server checks eligibility, notice, active policy, calendar coverage and the inclusive period range. A day counts as a full day, morning or afternoon. A full day overlaps either half, while morning and afternoon can coexist. Overlap checks include submission-pending, pending and approved applications. Drafts can overlap other drafts. The preview is advisory and draft rules are checked again at submission.

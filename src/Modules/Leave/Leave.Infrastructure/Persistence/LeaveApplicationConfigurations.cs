@@ -25,6 +25,8 @@ internal sealed class LeaveApplicationConfigurations : IEntityTypeConfiguration<
         b.Property(x => x.Reason).HasMaxLength(1000);
         b.Property(x => x.SubmissionError).HasMaxLength(500);
         b.Property(x => x.TotalDays).HasPrecision(6, 2);
+        b.Property(x => x.SubmittedPolicyName).HasMaxLength(100);
+        b.Property(x => x.SubmittedPolicyVersion).HasMaxLength(8);
         b.Property(x => x.Status).HasConversion<string>().HasMaxLength(24);
         b.Property(x => x.CreatedAtUtc).IsUtc();
         b.Property(x => x.UpdatedAtUtc).IsUtc();
@@ -35,9 +37,14 @@ internal sealed class LeaveApplicationConfigurations : IEntityTypeConfiguration<
 
     public void Configure(EntityTypeBuilder<LeaveApplicationDay> b)
     {
-        b.ToTable("LeaveApplicationDays", t => t.HasCheckConstraint("CK_LeaveApplicationDays_Portion", "[Portion] IN (1, 3, 4)"));
+        b.ToTable("LeaveApplicationDays", t => t.HasCheckConstraint("CK_LeaveApplicationDays_Portion",
+            "([Portion] IN (1, 3, 4) AND [HourlyDays] IS NULL) OR " +
+            "([Portion] = 5 AND [HourlyDays] IS NOT NULL AND [HourlyDays] > 0 AND [HourlyDays] <= 1 AND " +
+            "[CoveredMinutes] IS NOT NULL AND [CoveredMinutes] > 0 AND [StartsAtLocal] IS NOT NULL AND " +
+            "[EndsAtLocal] IS NOT NULL AND [StartsAtLocal] < [EndsAtLocal])"));
         b.HasKey(x => new { x.CompanyId, x.ApplicationId, x.Date });
         b.Ignore(x => x.Days);
+        b.Property(x => x.HourlyDays).HasPrecision(3, 2);
         b.Property(x => x.CalendarRevision).HasMaxLength(180);
         b.Property(x => x.CalendarTimeZoneId).HasMaxLength(128);
     }

@@ -247,7 +247,8 @@ public sealed class SchedulingShiftSqlServerTests
             await schedules.SaveAsync(null, new([employee], revised.RevisionId, overnight, overnight, overnight, null), default);
             var publishedLeaveDay = Assert.Single((await schedules.PublishAsync(new([employee], overnight, overnight), false, default)).Days);
             var leaveType = await sp.GetRequiredService<LeavePolicyService>().SaveAsync(null,
-                new("PERSONAL", "Personal leave", null, false, false, false, 0, null, true, true, null, null), default);
+                new("PERSONAL", "Personal leave", null, false, false, false, 0, null, true, true, null, null,
+                    new(AllowHourly: true)), default);
             await sp.GetRequiredService<LeaveBalanceService>().SavePeriodAsync(null, new(leaveType.Id, "Period", overnight, overnight.AddDays(5), null), default);
             var leaveDrafts = sp.GetRequiredService<LeaveApplicationService>();
             var leaveInput = new LeaveDraftInput(leaveType.Id, null, overnight, overnight,
@@ -258,6 +259,16 @@ public sealed class SchedulingShiftSqlServerTests
             Assert.Equal(165, coverage.CoveredIntervals!.Sum(item => (item.End - item.Start).TotalMinutes));
             Assert.All(coverage.CoveredIntervals!, item => Assert.Equal(overnight.AddDays(1), DateOnly.FromDateTime(item.End.Date)));
             Assert.Equal(publishedLeaveDay.RevisionId!.Value.ToString("D"), coverage.CalendarRevision);
+            var hourlyStart = publishedLeaveDay.WorkingIntervals![0].Start.DateTime;
+            var hourly = await leaveDrafts.SaveAsync(null, leaveInput with
+            {
+                Days = [new(overnight, Leave.Domain.LeaveDayPortion.Hourly, hourlyStart, hourlyStart.AddMinutes(60))],
+                Reason = "One hour on the published shift"
+            }, default);
+            var savedHour = Assert.Single((await leaveDrafts.GetAsync(hourly.Application.Id, default)).Days);
+            Assert.Equal(60, savedHour.CoveredMinutes);
+            Assert.Equal(0.18m, savedHour.Days);
+            Assert.Equal(hourlyStart, savedHour.StartsAtLocal);
 
             var replace = new ScheduleChangeInput(employee, overnight, publishedLeaveDay.RevisionId!.Value,
                 longShift.RevisionId, false, "Update overnight staffing", null);
