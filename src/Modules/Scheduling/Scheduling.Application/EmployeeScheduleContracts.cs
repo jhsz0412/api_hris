@@ -18,7 +18,8 @@ public sealed record ScheduleDayView(Guid EmployeeId, DateOnly WorkDate, Schedul
     bool IsPublished, Guid? RevisionId, int? Revision, Guid? PatternVersionId, Guid? ShiftRevisionId, string? ShiftName,
     string? TimeZoneId, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, int ExpectedMinutes, IReadOnlyList<ResolvedBreak> Breaks,
     IReadOnlyList<ShiftInterval>? WorkingIntervals = null, string? CalendarRevision = null,
-    string? HolidayName = null, bool IsLegacy = false);
+    string? HolidayName = null, bool IsLegacy = false, ShiftOvertimeInput? ShiftOvertime = null,
+    ShiftNightDifferentialInput[]? NightDifferential = null);
 public sealed record SchedulePublication(ScheduleDayView[] Days, string[] Errors, int Created);
 
 /// <summary>Read-only published schedule access for consumers that already authorized their source operation.</summary>

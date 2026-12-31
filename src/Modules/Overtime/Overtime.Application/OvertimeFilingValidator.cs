@@ -27,10 +27,19 @@ public sealed class OvertimeFilingValidator(IOvertimeStore store, IOvertimeReque
             DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(shiftEnd, zone).DateTime) != first))
             throw new ArgumentException("The previous day does not have a published overnight shift ending on the start date.");
 
-        var segments = OvertimeDuration.Split(window, draft.UnpaidBreakMinutes, zone, rules, days);
+        var shiftOvertime = target?.ShiftOvertime;
+        var grossMinutes = (int)(window.End - window.Start).TotalMinutes;
+        var effectiveBreak = draft.UnpaidBreakMinutes;
+        if (shiftOvertime?.AutoBreakThresholdMinutes is > 0 &&
+            grossMinutes >= shiftOvertime.AutoBreakThresholdMinutes &&
+            shiftOvertime.AutoBreakDeductionMinutes is int deduction && deduction > 0)
+        {
+            effectiveBreak = Math.Max(effectiveBreak, deduction);
+        }
+        var segments = OvertimeDuration.Split(window, effectiveBreak, zone, rules, days);
         var amount = segments.Sum(x => x.Minutes);
         var plan = new OvertimePlan(employment, zone.Id, revision?.Id, revision?.Name, rules, window,
-            draft.UnpaidBreakMinutes, amount, draft.PreferCto, segments, schedule);
+            effectiveBreak, amount, draft.PreferCto, segments, schedule, shiftOvertime);
         var issues = new List<OvertimeIssue>();
         if (!employment.Eligible) issues.Add(new("Employment is not active on the target work date.", false));
         if (rules is null) issues.Add(new("There is no published overtime policy for the target work date.", false));
@@ -55,8 +64,17 @@ public sealed class OvertimeFilingValidator(IOvertimeStore store, IOvertimeReque
         if ((rules.EmploymentTypeIds.Length > 0 && !rules.EmploymentTypeIds.Contains(employment.TypeId)) ||
             (rules.EmploymentStatusIds.Length > 0 && !rules.EmploymentStatusIds.Contains(employment.StatusId)))
             issues.Add(new("The employment classification is outside policy eligibility.", true));
-        if (amount < rules.MinimumMinutes || draft.UnpaidBreakMinutes < rules.MinimumUnpaidBreakMinutes)
+        var minimumApplication = Math.Max(rules.MinimumMinutes ?? 0, shiftOvertime?.MinimumApplicationMinutes ?? 0);
+        if (amount < minimumApplication || effectiveBreak < rules.MinimumUnpaidBreakMinutes)
             issues.Add(new("The requested minutes or unpaid break fall below the policy minimum.", true));
+        if (shiftOvertime?.MinimumDailyMinutes is > 0 &&
+            segments.GroupBy(x => x.Date).Where(group => group.Sum(x => x.Minutes) > 0)
+                .Any(group => group.Sum(x => x.Minutes) < shiftOvertime.MinimumDailyMinutes))
+            issues.Add(new("The request is below the shift minimum daily overtime.", true));
+        if (shiftOvertime?.MaximumApplicationMinutes is int applicationLimit && amount > applicationLimit)
+            issues.Add(new("The request exceeds the shift overtime application limit.", true));
+        if (shiftOvertime?.MaximumUnpaidBreakMinutes is int breakLimit && effectiveBreak > breakLimit)
+            issues.Add(new("The unpaid break exceeds the shift maximum.", true));
         if (draft.PreferCto && rules.Cto is null)
             issues.Add(new("CTO is unavailable under this policy.", false));
         if (rules.RequiresReason && string.IsNullOrWhiteSpace(draft.Reason))
@@ -64,8 +82,8 @@ public sealed class OvertimeFilingValidator(IOvertimeStore store, IOvertimeReque
         if (rules.RequiresAttachment && (draft.Evidence?.Length ?? 0) == 0)
             issues.Add(new("Select an authorized Employee Files attachment.", false));
 
-        ValidateSchedule(window, target, days, segments, rules, issues);
-        ValidateLimits(existing, segments, rules, issues);
+        ValidateSchedule(window, target, days, segments, rules, shiftOvertime, issues);
+        ValidateLimits(existing, segments, rules, shiftOvertime, issues);
         var canOverride = rules.AllowPolicyExceptions && (await directory.VisibleAsync(actor, OvertimePermissions.ExceptionsManage, ct))
             .Any(x => x.Id == draft.EmployeeId);
         return new(plan, issues.ToArray(), canOverride);
@@ -82,7 +100,8 @@ public sealed class OvertimeFilingValidator(IOvertimeStore store, IOvertimeReque
     }
 
     private static void ValidateSchedule(OvertimeWindow window, OvertimeScheduleDay? workDay,
-        IReadOnlyDictionary<DateOnly, OvertimeScheduleDay> days, OvertimeSegment[] segments, OvertimeRules rules, List<OvertimeIssue> issues)
+        IReadOnlyDictionary<DateOnly, OvertimeScheduleDay> days, OvertimeSegment[] segments, OvertimeRules rules,
+        OvertimeShiftOverrides? shiftOvertime, List<OvertimeIssue> issues)
     {
         if (workDay?.Published != true || segments.Any(segment => days.GetValueOrDefault(segment.Date)?.Published != true))
             issues.Add(new("A scheduled day is missing or unpublished and requires authorized review.", true));
@@ -91,19 +110,25 @@ public sealed class OvertimeFilingValidator(IOvertimeStore store, IOvertimeReque
             issues.Add(new("The policy does not allow rest-day overtime.", true));
         if (!rules.AllowHolidays && classes.Contains(OvertimeWorkClass.Holiday))
             issues.Add(new("The policy does not allow holiday overtime.", true));
-        if (workDay?.StartsAt is DateTimeOffset start && window.End <= start && !rules.AllowBeforeShift)
+        var allowBefore = rules.AllowBeforeShift && (shiftOvertime?.AllowBeforeShift ?? true);
+        var allowAfter = rules.AllowAfterShift && (shiftOvertime?.AllowAfterShift ?? true);
+        if (workDay?.StartsAt is DateTimeOffset start && window.End <= start && !allowBefore)
             issues.Add(new("The policy does not allow pre-shift overtime.", true));
-        if (workDay?.EndsAt is DateTimeOffset end && window.Start >= end && !rules.AllowAfterShift)
+        if (workDay?.EndsAt is DateTimeOffset end && window.Start >= end && !allowAfter)
             issues.Add(new("The policy does not allow post-shift overtime.", true));
     }
 
-    private static void ValidateLimits(OvertimeRequest[] existing, OvertimeSegment[] segments, OvertimeRules rules, List<OvertimeIssue> issues)
+    private static void ValidateLimits(OvertimeRequest[] existing, OvertimeSegment[] segments, OvertimeRules rules,
+        OvertimeShiftOverrides? shiftOvertime, List<OvertimeIssue> issues)
     {
         var prior = existing.SelectMany(x => x.Plan().Segments).ToArray();
         var totals = prior.Concat(segments).ToArray();
+        var dailyLimit = rules.MaximumDailyMinutes;
+        if (shiftOvertime?.MaximumDailyMinutes is int shiftDaily)
+            dailyLimit = dailyLimit is int companyDaily ? Math.Min(companyDaily, shiftDaily) : shiftDaily;
         var periods = new (int? Limit, string Description, Func<DateOnly, DateOnly> Key)[]
         {
-            (rules.MaximumDailyMinutes, "daily", day => day),
+            (dailyLimit, "daily", day => day),
             (rules.MaximumWeeklyMinutes, "weekly", day => day.AddDays(-((int)day.DayOfWeek + 6) % 7)),
             (rules.MaximumMonthlyMinutes, "monthly", day => new(day.Year, day.Month, 1))
         };

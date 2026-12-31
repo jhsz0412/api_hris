@@ -28,6 +28,8 @@ public sealed partial class SchedulingDbContext(DbContextOptions<SchedulingDbCon
                     "[SchedulingMode] IN (1, 2, 3) AND [GracePeriodMinutes] BETWEEN 0 AND 240 AND [PreCaptureMinutes] BETWEEN 0 AND 720 AND [PostCaptureMinutes] BETWEEN 0 AND 720 AND [BreakRule] IN (1, 2) AND ([RequiredNetMinutes] IS NULL OR [RequiredNetMinutes] BETWEEN 1 AND 1440)");
                 table.HasCheckConstraint("CK_ShiftDefinitions_FlexibleHours",
                     "([CoreStart] IS NULL AND [CoreEnd] IS NULL) OR ([CoreStart] IS NOT NULL AND [CoreEnd] IS NOT NULL AND [CoreStart] < [CoreEnd])");
+                table.HasCheckConstraint("CK_ShiftDefinitions_Overtime",
+                    "([OvertimeMaximumApplicationMinutes] IS NULL OR [OvertimeMaximumApplicationMinutes] BETWEEN 0 AND 1440) AND ([OvertimeMaximumUnpaidBreakMinutes] IS NULL OR [OvertimeMaximumUnpaidBreakMinutes] BETWEEN 0 AND 1439) AND ([OvertimeMaximumDailyMinutes] IS NULL OR [OvertimeMaximumDailyMinutes] BETWEEN 0 AND 1440) AND ([OvertimeMinimumDailyMinutes] IS NULL OR [OvertimeMinimumDailyMinutes] BETWEEN 0 AND 1440) AND ([OvertimeMinimumApplicationMinutes] IS NULL OR [OvertimeMinimumApplicationMinutes] BETWEEN 0 AND 1440) AND ([OvertimeAutoBreakThresholdMinutes] IS NULL OR [OvertimeAutoBreakThresholdMinutes] BETWEEN 0 AND 1440) AND ([OvertimeAutoBreakDeductionMinutes] IS NULL OR [OvertimeAutoBreakDeductionMinutes] BETWEEN 0 AND 1440)");
             });
             b.HasAlternateKey(x => new { x.CompanyId, x.Id });
             b.HasIndex(x => new { x.CompanyId, x.ShiftId, x.Version }).IsUnique();
@@ -48,6 +50,8 @@ public sealed partial class SchedulingDbContext(DbContextOptions<SchedulingDbCon
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id });
             b.HasMany(x => x.Segments).WithOne().HasForeignKey(x => new { x.CompanyId, x.ShiftDefinitionId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id });
+            b.HasMany(x => x.NightDifferentialWindows).WithOne().HasForeignKey(x => new { x.CompanyId, x.ShiftDefinitionId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id });
         });
         model.Entity<ShiftBreak>(b =>
         {
@@ -59,6 +63,13 @@ public sealed partial class SchedulingDbContext(DbContextOptions<SchedulingDbCon
             b.ToTable("ShiftSegments", table => table.HasCheckConstraint("CK_ShiftSegments_Interval",
                 "[StartMinute] >= 0 AND [EndMinute] > [StartMinute] AND [EndMinute] <= 2880"));
             b.HasKey(x => new { x.CompanyId, x.ShiftDefinitionId, x.StartMinute });
+        });
+        model.Entity<ShiftNightDifferentialWindow>(b =>
+        {
+            b.ToTable("ShiftNightDifferentialWindows", table => table.HasCheckConstraint(
+                "CK_ShiftNightDifferentialWindows_KindOffsets",
+                "[Kind] IN (1, 2) AND [StartDayOffset] BETWEEN 0 AND 2 AND [EndDayOffset] BETWEEN 0 AND 2"));
+            b.HasKey(x => new { x.CompanyId, x.ShiftDefinitionId, x.Kind });
         });
     }
 }

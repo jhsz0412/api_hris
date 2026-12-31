@@ -10,16 +10,22 @@ public sealed record OvertimeWindow(DateTimeOffset Start, DateTimeOffset End)
 }
 public sealed record OvertimeSegment(DateOnly Date, DateTimeOffset Start, DateTimeOffset End, int Minutes,
     OvertimeWorkClass Classification, string? CalendarRevision);
+public sealed record OvertimeShiftOverrides(
+    int? MaximumApplicationMinutes = null, int? MaximumUnpaidBreakMinutes = null,
+    int? MaximumDailyMinutes = null, int? MinimumDailyMinutes = null, int? MinimumApplicationMinutes = null,
+    bool? AllowBeforeShift = null, bool? AllowAfterShift = null,
+    int? AutoBreakThresholdMinutes = null, int? AutoBreakDeductionMinutes = null);
 public sealed record OvertimeScheduleDay(DateOnly Date, bool Published, OvertimeWorkClass Classification,
     Guid? RevisionId, string? CalendarRevision, string? Shift, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt,
-    string? Holiday, OvertimeWindow[] WorkingIntervals);
+    string? Holiday, OvertimeWindow[] WorkingIntervals, OvertimeShiftOverrides? ShiftOvertime = null);
 public sealed record OvertimeEmployment(Guid EmployeeId, string EmployeeNumber, string Name, Guid DepartmentId,
     Guid PositionId, Guid TypeId, Guid StatusId, bool Eligible, Guid PersonId = default);
 public sealed record OvertimeEvidence(Guid DocumentId, Guid VersionId);
 public sealed record OvertimeAuthorization(OvertimeWindow Window, int UnpaidBreakMinutes, int Minutes);
 public sealed record OvertimePlan(OvertimeEmployment Employment, string TimeZone, Guid? PolicyId, string? PolicyName,
     OvertimeRules? PolicyRules, OvertimeWindow Window, int UnpaidBreakMinutes, int RequestedMinutes,
-    bool PreferCto, OvertimeSegment[] Segments, OvertimeScheduleDay[] Schedule);
+    bool PreferCto, OvertimeSegment[] Segments, OvertimeScheduleDay[] Schedule,
+    OvertimeShiftOverrides? ShiftOvertime = null);
 
 public sealed class OvertimeRequest
 {

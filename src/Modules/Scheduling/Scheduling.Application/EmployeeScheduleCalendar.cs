@@ -22,6 +22,14 @@ public sealed class EmployeeScheduleCalendar(ISchedulingStore store, ICompanyCon
         if ((await organization.EmploymentsAsync(companyId, from, [employeeId], ct)).Length == 0)
             throw new KeyNotFoundException("Employment not found in this company.");
         var days = (await store.PublishedAsync(companyId, [employeeId], from, to, ct)).ToDictionary(day => day.WorkDate);
+        var revisionIds = days.Values.Where(day => day.ShiftRevisionId is not null)
+            .Select(day => day.ShiftRevisionId!.Value).Distinct().ToArray();
+        var shiftRevisions = new Dictionary<Guid, ShiftDefinition>();
+        if (revisionIds.Length > 0)
+        {
+            foreach (var shift in await store.ShiftRevisionsAsync(companyId, revisionIds, ct))
+                shiftRevisions[shift.Id] = shift;
+        }
         var holidays = (await store.HolidaysAsync(companyId, from, to, ct)).ToDictionary(holiday => holiday.Date);
         var effective = allowLegacy ? await store.FirstScheduledDateAsync(companyId, employeeId, ct) : from;
         var workweek = allowLegacy && (effective == null || from < effective) ? await store.WorkweekAsync(companyId, false, ct) : null;
@@ -34,6 +42,10 @@ public sealed class EmployeeScheduleCalendar(ISchedulingStore store, ICompanyCon
             if (days.TryGetValue(date, out var published))
             {
                 var view = Describe(published, true);
+                if (published.ShiftRevisionId is Guid shiftRevision && shiftRevisions.TryGetValue(shiftRevision, out var shift))
+                {
+                    view = view with { ShiftOvertime = OvertimeSnapshot(shift), NightDifferential = NightDifferentialSnapshot(shift) };
+                }
                 if (holiday is null) return view;
                 return published.HolidayWorkAuthorized ? view with { HolidayName = holiday.Name, CalendarRevision = HolidayRevision(view, holiday) }
                     : OverrideHoliday(view, holiday);
@@ -81,6 +93,17 @@ public sealed class EmployeeScheduleCalendar(ISchedulingStore store, ICompanyCon
 
     internal static ScheduleDayView Missing(Guid employee, DateOnly date) => new(employee, date, ScheduleDayStatus.Missing,
         false, null, null, null, null, null, null, null, null, 0, []);
+
+    private static ShiftOvertimeInput OvertimeSnapshot(ShiftDefinition shift) =>
+        new(shift.OvertimeMaximumApplicationMinutes, shift.OvertimeMaximumUnpaidBreakMinutes,
+            shift.OvertimeMaximumDailyMinutes, shift.OvertimeMinimumDailyMinutes, shift.OvertimeMinimumApplicationMinutes,
+            shift.OvertimeAllowBeforeShift, shift.OvertimeAllowAfterShift, shift.OvertimeAutoBreakThresholdMinutes,
+            shift.OvertimeAutoBreakDeductionMinutes);
+
+    private static ShiftNightDifferentialInput[] NightDifferentialSnapshot(ShiftDefinition shift) =>
+        shift.NightDifferentialWindows.Where(item => item.Enabled).OrderBy(item => item.Kind)
+            .Select(item => new ShiftNightDifferentialInput(item.Kind, item.Enabled, item.StartDayOffset,
+                item.StartTime, item.EndDayOffset, item.EndTime)).ToArray();
 }
 
 internal static class ScheduleDates

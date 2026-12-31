@@ -3,6 +3,16 @@ namespace Scheduling.Domain;
 public enum ShiftType { Day = 1, Mid = 2, Night = 3, Split = 4, Flexible = 5 }
 public enum SchedulingMode { Fixed = 1, FlexibleCore = 2, FlexibleDuration = 3 }
 public enum FlexibleBreakRule { Fixed = 1, Flexible = 2 }
+public enum NightDifferentialKind { Early = 1, Late = 2 }
+
+public sealed record ShiftOvertimeInput(
+    int? MaximumApplicationMinutes = null, int? MaximumUnpaidBreakMinutes = null,
+    int? MaximumDailyMinutes = null, int? MinimumDailyMinutes = null, int? MinimumApplicationMinutes = null,
+    bool? AllowBeforeShift = null, bool? AllowAfterShift = null,
+    int? AutoBreakThresholdMinutes = null, int? AutoBreakDeductionMinutes = null);
+public sealed record ShiftNightDifferentialInput(NightDifferentialKind Kind, bool Enabled,
+    int StartDayOffset, TimeOnly StartTime, int EndDayOffset, TimeOnly EndTime);
+public sealed record ResolvedNightDifferentialWindow(NightDifferentialKind Kind, ShiftInterval Interval);
 
 public sealed record ShiftBreakInput(int StartMinute, int EndMinute, bool IsPaid);
 public sealed record ShiftSegmentInput(int StartDayOffset, TimeOnly StartTime, int EndDayOffset, TimeOnly EndTime);
@@ -18,7 +28,8 @@ public sealed record ResolvedFlexibleWindow(DateTimeOffset EarliestTimeIn, DateT
 public sealed record ResolvedShift(DateOnly WorkDate, string TimeZoneId, ShiftInterval Interval,
     IReadOnlyList<ShiftInterval> UnpaidBreaks, int ExpectedMinutes, IReadOnlyList<ResolvedBreak> Breaks,
     SchedulingMode SchedulingMode = SchedulingMode.Fixed, GracePeriodPreview? GracePeriod = null,
-    ResolvedFlexibleWindow? Flexible = null);
+    ResolvedFlexibleWindow? Flexible = null, ShiftOvertimeInput? Overtime = null,
+    IReadOnlyList<ResolvedNightDifferentialWindow>? NightDifferentialWindows = null);
 
 public sealed class ShiftDefinition
 {
@@ -48,6 +59,15 @@ public sealed class ShiftDefinition
     public TimeOnly? CoreStart { get; private set; }
     public TimeOnly? CoreEnd { get; private set; }
     public FlexibleBreakRule BreakRule { get; private set; } = FlexibleBreakRule.Fixed;
+    public int? OvertimeMaximumApplicationMinutes { get; private set; }
+    public int? OvertimeMaximumUnpaidBreakMinutes { get; private set; }
+    public int? OvertimeMaximumDailyMinutes { get; private set; }
+    public int? OvertimeMinimumDailyMinutes { get; private set; }
+    public int? OvertimeMinimumApplicationMinutes { get; private set; }
+    public bool? OvertimeAllowBeforeShift { get; private set; }
+    public bool? OvertimeAllowAfterShift { get; private set; }
+    public int? OvertimeAutoBreakThresholdMinutes { get; private set; }
+    public int? OvertimeAutoBreakDeductionMinutes { get; private set; }
     public bool IsCurrent { get; private set; } = true;
     public byte[] RowVersion { get; private set; } = [];
     public DateTime CreatedAtUtc { get; private set; }
@@ -56,6 +76,7 @@ public sealed class ShiftDefinition
     public Guid? UpdatedByUserId { get; private set; }
     public List<ShiftBreak> Breaks { get; private set; } = [];
     public List<ShiftSegment> Segments { get; private set; } = [];
+    public List<ShiftNightDifferentialWindow> NightDifferentialWindows { get; private set; } = [];
 
     private int StartMinuteOfDay => (int)(StartTime - TimeOnly.MinValue).TotalMinutes;
     private int EndMinuteFromWorkDate => (int)(EndTime - TimeOnly.MinValue).TotalMinutes + EndDayOffset * 1440;
@@ -75,7 +96,8 @@ public sealed class ShiftDefinition
         TimeOnly start, TimeOnly end, int endDayOffset, bool active, IEnumerable<ShiftBreakInput> breaks,
         string? description = null, ShiftType shiftType = ShiftType.Day, IEnumerable<ShiftSegmentInput>? segments = null,
         SchedulingMode schedulingMode = SchedulingMode.Fixed, GracePeriodInput? gracePeriod = null,
-        FlexibleSettingsInput? flexible = null)
+        FlexibleSettingsInput? flexible = null, ShiftOvertimeInput? overtime = null,
+        IEnumerable<ShiftNightDifferentialInput>? nightDifferential = null)
     {
         code = code?.Trim().ToUpperInvariant() ?? "";
         name = name?.Trim() ?? "";
@@ -224,9 +246,72 @@ public sealed class ShiftDefinition
             shift.CoreEnd = flexible.CoreEnd;
             shift.BreakRule = flexible.BreakRule;
         }
+
+        var overtimeSettings = overtime ?? new ShiftOvertimeInput();
+        CheckRange(overtimeSettings.MaximumApplicationMinutes, 0, 1440, "Overtime application limit");
+        CheckRange(overtimeSettings.MaximumUnpaidBreakMinutes, 0, 1439, "Maximum unpaid break");
+        CheckRange(overtimeSettings.MaximumDailyMinutes, 0, 1440, "Maximum daily overtime");
+        CheckRange(overtimeSettings.MinimumDailyMinutes, 0, 1440, "Minimum daily overtime");
+        CheckRange(overtimeSettings.MinimumApplicationMinutes, 0, 1440, "Minimum application overtime");
+        CheckRange(overtimeSettings.AutoBreakThresholdMinutes, 0, 1440, "Auto break threshold");
+        CheckRange(overtimeSettings.AutoBreakDeductionMinutes, 0, 1440, "Auto break deduction");
+        if (overtimeSettings.AutoBreakThresholdMinutes is > 0)
+        {
+            if (overtimeSettings.AutoBreakDeductionMinutes is not int deduction || deduction <= 0)
+                throw new ArgumentException("An active auto break threshold requires a positive break deduction.");
+            if (deduction >= overtimeSettings.AutoBreakThresholdMinutes)
+                throw new ArgumentException("Auto break deduction must be less than its threshold.");
+        }
+        else if (overtimeSettings.AutoBreakDeductionMinutes is > 0)
+            throw new ArgumentException("Auto break deduction requires a positive auto break threshold.");
+        shift.OvertimeMaximumApplicationMinutes = overtimeSettings.MaximumApplicationMinutes;
+        shift.OvertimeMaximumUnpaidBreakMinutes = overtimeSettings.MaximumUnpaidBreakMinutes;
+        shift.OvertimeMaximumDailyMinutes = overtimeSettings.MaximumDailyMinutes;
+        shift.OvertimeMinimumDailyMinutes = overtimeSettings.MinimumDailyMinutes;
+        shift.OvertimeMinimumApplicationMinutes = overtimeSettings.MinimumApplicationMinutes;
+        shift.OvertimeAllowBeforeShift = overtimeSettings.AllowBeforeShift;
+        shift.OvertimeAllowAfterShift = overtimeSettings.AllowAfterShift;
+        shift.OvertimeAutoBreakThresholdMinutes = overtimeSettings.AutoBreakThresholdMinutes;
+        shift.OvertimeAutoBreakDeductionMinutes = overtimeSettings.AutoBreakDeductionMinutes;
+
+        var requestedWindows = nightDifferential?.ToArray() ?? [];
+        if (requestedWindows.Length > 2 || requestedWindows.GroupBy(item => item.Kind).Any(group => group.Count() > 1))
+            throw new ArgumentException("Configure at most one early and one late night differential window.");
+        var enabledWindows = new List<(int Start, int End)>();
+        foreach (var window in requestedWindows)
+        {
+            if (!Enum.IsDefined(window.Kind)) throw new ArgumentException("Select a valid night differential window type.");
+            if (window.StartDayOffset is < 0 or > 2 || window.EndDayOffset is < 0 or > 2)
+                throw new ArgumentException("Night differential day offsets must be from 0 to 2.");
+            if (window.StartTime.Ticks % TimeSpan.TicksPerMinute != 0 || window.EndTime.Ticks % TimeSpan.TicksPerMinute != 0)
+                throw new ArgumentException("Night differential times must use whole minutes.");
+            var windowStart = window.StartDayOffset * 1440 + MinuteOf(window.StartTime);
+            var windowEnd = window.EndDayOffset * 1440 + MinuteOf(window.EndTime);
+            if (window.Enabled)
+            {
+                if (windowEnd <= windowStart) throw new ArgumentException("Night differential windows must end after they start.");
+                if (windowEnd - windowStart > 1440) throw new ArgumentException("Night differential windows cannot exceed 24 hours.");
+                enabledWindows.Add((windowStart, windowEnd));
+            }
+            shift.NightDifferentialWindows.Add(new ShiftNightDifferentialWindow(companyId, shift.Id, window.Kind,
+                window.Enabled, window.StartDayOffset, window.StartTime, window.EndDayOffset, window.EndTime));
+        }
+        var orderedWindows = enabledWindows.OrderBy(item => item.Start).ToArray();
+        for (var index = 1; index < orderedWindows.Length; index++)
+        {
+            if (orderedWindows[index].Start < orderedWindows[index - 1].End)
+                throw new ArgumentException("Night differential windows must not overlap or double count.");
+        }
+
         if (shift.ExpectedMinutes <= 0)
             throw new ArgumentException("Net working minutes must be greater than zero.");
         return shift;
+    }
+
+    private static void CheckRange(int? value, int minimum, int maximum, string name)
+    {
+        if (value is not null && (value < minimum || value > maximum))
+            throw new ArgumentException($"{name} must be between {minimum} and {maximum} minutes.");
     }
 
     private static int MinuteOf(TimeOnly time) => (int)(time - TimeOnly.MinValue).TotalMinutes;
@@ -283,7 +368,17 @@ public sealed class ShiftDefinition
                 CoreStart is TimeOnly coreStart ? Convert(MinuteOf(coreStart)) : null,
                 CoreEnd is TimeOnly coreEnd ? Convert(MinuteOf(coreEnd)) : null, net, BreakRule);
         }
-        return new(workDate, zone.Id, interval, unpaid, (int)expected, ordered, SchedulingMode, grace, flexible);
+        var overtimeSettings = new ShiftOvertimeInput(OvertimeMaximumApplicationMinutes,
+            OvertimeMaximumUnpaidBreakMinutes, OvertimeMaximumDailyMinutes, OvertimeMinimumDailyMinutes,
+            OvertimeMinimumApplicationMinutes, OvertimeAllowBeforeShift, OvertimeAllowAfterShift,
+            OvertimeAutoBreakThresholdMinutes, OvertimeAutoBreakDeductionMinutes);
+        var nightWindows = NightDifferentialWindows.Where(item => item.Enabled)
+            .OrderBy(item => item.StartDayOffset * 1440 + MinuteOf(item.StartTime))
+            .Select(item => new ResolvedNightDifferentialWindow(item.Kind, new ShiftInterval(
+                Convert(item.StartDayOffset * 1440 + MinuteOf(item.StartTime)),
+                Convert(item.EndDayOffset * 1440 + MinuteOf(item.EndTime))))).ToArray();
+        return new(workDate, zone.Id, interval, unpaid, (int)expected, ordered, SchedulingMode, grace, flexible,
+            overtimeSettings, nightWindows);
     }
 }
 
@@ -302,4 +397,17 @@ public sealed class ShiftSegment(Guid companyId, Guid shiftDefinitionId, int sta
     public Guid ShiftDefinitionId { get; private init; } = shiftDefinitionId;
     public int StartMinute { get; private init; } = startMinute;
     public int EndMinute { get; private init; } = endMinute;
+}
+
+public sealed class ShiftNightDifferentialWindow(Guid companyId, Guid shiftDefinitionId, NightDifferentialKind kind,
+    bool enabled, int startDayOffset, TimeOnly startTime, int endDayOffset, TimeOnly endTime)
+{
+    public Guid CompanyId { get; private init; } = companyId;
+    public Guid ShiftDefinitionId { get; private init; } = shiftDefinitionId;
+    public NightDifferentialKind Kind { get; private init; } = kind;
+    public bool Enabled { get; private init; } = enabled;
+    public int StartDayOffset { get; private init; } = startDayOffset;
+    public TimeOnly StartTime { get; private init; } = startTime;
+    public int EndDayOffset { get; private init; } = endDayOffset;
+    public TimeOnly EndTime { get; private init; } = endTime;
 }

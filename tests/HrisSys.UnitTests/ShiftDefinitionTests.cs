@@ -191,4 +191,52 @@ public sealed class ShiftDefinitionTests
             new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Split, null, SchedulingMode.FlexibleDuration, null,
             flexible));
     }
+
+    [Fact]
+    public void NightDifferentialWindowsResolveWithoutOverlapOrDoubleCounting()
+    {
+        var shift = ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "NIGHT", "Night shift",
+            new(22, 0), new(6, 0), 1, true, [], null, ShiftType.Night, null, SchedulingMode.Fixed, null, null, null,
+            [new(NightDifferentialKind.Early, true, 0, new(22, 0), 1, new(0, 0)),
+             new(NightDifferentialKind.Late, true, 1, new(0, 0), 1, new(2, 0))]);
+        var resolved = shift.Resolve(new DateOnly(2027, 1, 4), TimeZoneInfo.Utc);
+        Assert.Equal(2, resolved.NightDifferentialWindows!.Count);
+        Assert.Equal(new TimeOnly(22, 0), TimeOnly.FromDateTime(resolved.NightDifferentialWindows[0].Interval.Start.DateTime));
+        Assert.Equal(new TimeOnly(2, 0), TimeOnly.FromDateTime(resolved.NightDifferentialWindows[1].Interval.End.DateTime));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "DUP", "Dup",
+            new(22, 0), new(6, 0), 1, true, [], null, ShiftType.Night, null, SchedulingMode.Fixed, null, null, null,
+            [new(NightDifferentialKind.Early, true, 0, new(22, 0), 1, new(1, 0)),
+             new(NightDifferentialKind.Early, false, 1, new(1, 0), 1, new(2, 0))]));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "OVR", "Overlap",
+            new(22, 0), new(6, 0), 1, true, [], null, ShiftType.Night, null, SchedulingMode.Fixed, null, null, null,
+            [new(NightDifferentialKind.Early, true, 0, new(22, 0), 1, new(1, 0)),
+             new(NightDifferentialKind.Late, true, 1, new(0, 0), 1, new(2, 0))]));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "BAD", "Bad",
+            new(22, 0), new(6, 0), 1, true, [], null, ShiftType.Night, null, SchedulingMode.Fixed, null, null, null,
+            [new(NightDifferentialKind.Early, true, 3, new(22, 0), 1, new(0, 0))]));
+    }
+
+    [Fact]
+    public void ShiftOvertimeSettingsValidateNullableRangesAndZeroSemantics()
+    {
+        var overtime = new ShiftOvertimeInput(0, 0, 0, 0, 0, false, false, 360, 30);
+        var shift = ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "OT", "Overtime shift",
+            new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Day, null, SchedulingMode.Fixed, null, null, overtime);
+        Assert.Equal(0, shift.OvertimeMaximumApplicationMinutes);
+        Assert.Equal(0, shift.OvertimeMaximumDailyMinutes);
+        Assert.Equal(0, shift.OvertimeMinimumDailyMinutes);
+        Assert.False(shift.OvertimeAllowAfterShift);
+        var resolved = shift.Resolve(new DateOnly(2027, 1, 4), TimeZoneInfo.Utc);
+        Assert.Equal(360, resolved.Overtime!.AutoBreakThresholdMinutes);
+        Assert.Equal(30, resolved.Overtime.AutoBreakDeductionMinutes);
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "OT2", "Bad",
+            new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Day, null, SchedulingMode.Fixed, null, null,
+            new ShiftOvertimeInput(AutoBreakThresholdMinutes: 30, AutoBreakDeductionMinutes: 30)));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "OT3", "Bad",
+            new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Day, null, SchedulingMode.Fixed, null, null,
+            new ShiftOvertimeInput(AutoBreakThresholdMinutes: 0, AutoBreakDeductionMinutes: 15)));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "OT4", "Bad",
+            new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Day, null, SchedulingMode.Fixed, null, null,
+            new ShiftOvertimeInput(MaximumDailyMinutes: -1)));
+    }
 }

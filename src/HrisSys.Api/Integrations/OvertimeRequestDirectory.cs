@@ -64,9 +64,15 @@ internal sealed class OvertimeRequestDirectory(IOrganizationRepository organizat
                 _ => OvertimeWorkClass.MissingSchedule
             };
             var revision = day.CalendarRevision ?? (holiday is null ? null : $"holiday:{holiday.Id:D}/{Convert.ToBase64String(holiday.RowVersion)}");
+            var overtime = day.ShiftOvertime is null ? null : new OvertimeShiftOverrides(
+                day.ShiftOvertime.MaximumApplicationMinutes, day.ShiftOvertime.MaximumUnpaidBreakMinutes,
+                day.ShiftOvertime.MaximumDailyMinutes, day.ShiftOvertime.MinimumDailyMinutes,
+                day.ShiftOvertime.MinimumApplicationMinutes, day.ShiftOvertime.AllowBeforeShift,
+                day.ShiftOvertime.AllowAfterShift, day.ShiftOvertime.AutoBreakThresholdMinutes,
+                day.ShiftOvertime.AutoBreakDeductionMinutes);
             return new OvertimeScheduleDay(day.WorkDate, day.IsPublished, classification, day.RevisionId, revision, day.ShiftName,
                 day.StartsAt, day.EndsAt, holiday?.Name ?? day.HolidayName,
-                (day.WorkingIntervals ?? []).Select(x => new OvertimeWindow(x.Start, x.End)).ToArray());
+                (day.WorkingIntervals ?? []).Select(x => new OvertimeWindow(x.Start, x.End)).ToArray(), overtime);
         }).ToArray();
     }
 
