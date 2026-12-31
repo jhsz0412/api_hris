@@ -80,6 +80,7 @@ if (organizationEnabled)
     services.AddAttendanceApprovalIntegration<SchedulingBackgroundCompany>();
     services.AddScoped<IAttendanceApplicationAccess, AttendanceApplicationAccess>();
     services.AddScoped<IAttendanceEvidence, AttendanceEmployeeEvidence>();
+    services.AddScoped<IAttendanceWorkConflicts, AttendanceWorkConflicts>();
     services.AddScoped<IScheduleChangeEvidence, AttendanceEmployeeEvidence>();
     services.AddScoped<ITimekeepingAccess, TimekeepingAccess>();
     services.AddPersonnelManagementInfrastructure(config);

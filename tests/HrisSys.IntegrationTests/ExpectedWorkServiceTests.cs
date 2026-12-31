@@ -12,6 +12,21 @@ public sealed class ExpectedWorkServiceTests
     private static readonly DateOnly To = new(2027, 1, 6);
 
     [Fact]
+    public void TardinessEstimateNeedsTaggedTimeInAndRespectsGraceBaseline()
+    {
+        var start = new DateTimeOffset(2027, 1, 4, 8, 0, 0, TimeSpan.FromHours(8));
+        var end = start.AddHours(8);
+        var schedule = new ExpectedWorkDay(VisibleEmployee, From, ExpectedWorkStatus.Working, true, Guid.NewGuid(),
+            "DAY", "Day shift", "Day", "Fixed", 1, false, "Asia/Manila", start, end, 480, [], [], null,
+            new(start, end, true, 10, true, 0, 0, start.AddMinutes(10)), [], null, null);
+        var unknown = new AttendancePunch("one", "unknown", start.AddMinutes(5), "test", null);
+        var tagged = new AttendancePunch("two", "0", start.AddMinutes(25), "test", null);
+        Assert.Null(new AttendanceWorkContext(schedule, [unknown], "Asia/Manila").Arrival);
+        Assert.Equal(15, new AttendanceWorkContext(schedule, [unknown, tagged], "Asia/Manila").Arrival!.Minutes);
+        Assert.Equal(0, new AttendanceWorkContext(schedule, [tagged with { Time = start.AddMinutes(10) }], "Asia/Manila").Arrival!.Minutes);
+    }
+
+    [Fact]
     public async Task ReadsVisibleExpectedWorkAndScopesEmployeeRequests()
     {
         var source = new FakeSource();

@@ -178,3 +178,7 @@ The existing Scheduling application supports a range of up to 31 dates. Select o
 ### Phase 4 DTR corrections
 
 One work date can have several correction lines for missing or incorrect in, out or break punches. Validation uses company-local timestamps, the published shift and matching raw evidence. Approval writes a separate authorization with the requested values, original punch references and approval ID. An authorized cancellation retains the snapshot and records the reason in history. The raw punch table remains append-only.
+
+### Phase 5 attendance exceptions
+
+Tardiness previews use an explicitly tagged time-in punch, the published shift and its grace settings. Undertime previews compute requested remaining working minutes from the proposed time out and published working intervals. A tagged time-out punch is shown when available. Leave overlaps block filing. Approval records the exception and evidence for later processing.

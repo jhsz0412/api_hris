@@ -61,7 +61,10 @@ internal sealed class AttendanceApplicationStore(TimekeepingDbContext db) : IAtt
 
     public Task<bool> HasConflictAsync(AttendanceApplication application, CancellationToken ct) =>
         db.AttendanceApplications.AnyAsync(app => app.CompanyId == application.CompanyId && app.EmployeeId == application.EmployeeId &&
-            app.Id != application.Id && app.Type == application.Type && app.From <= application.To && application.From <= app.To &&
+            app.Id != application.Id && (app.Type == application.Type ||
+                app.Type == AttendanceApplicationType.Dtr && (application.Type == AttendanceApplicationType.ExcuseTardiness || application.Type == AttendanceApplicationType.Undertime) ||
+                application.Type == AttendanceApplicationType.Dtr && (app.Type == AttendanceApplicationType.ExcuseTardiness || app.Type == AttendanceApplicationType.Undertime)) &&
+            app.From <= application.To && application.From <= app.To &&
             (app.Status == AttendanceApplicationStatus.Submitted || app.Status == AttendanceApplicationStatus.UnderApproval ||
                 app.Status == AttendanceApplicationStatus.Approved), ct);
 

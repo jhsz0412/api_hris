@@ -5,7 +5,11 @@ using Timekeeping.Domain;
 namespace Timekeeping.Application;
 
 public sealed record AttendancePunch(string Id, string State, DateTimeOffset Time, string Source, string? Terminal);
-public sealed record AttendanceWorkContext(ExpectedWorkDay Schedule, AttendancePunch[] Punches, string TimeZone);
+public sealed record AttendanceWorkContext(ExpectedWorkDay Schedule, AttendancePunch[] Punches, string TimeZone)
+{
+    public AttendanceArrival? Arrival => AttendancePunchEstimates.Arrival(this);
+    public AttendancePunch? Departure => AttendancePunchEstimates.Departure(this);
+}
 
 public interface IAttendanceRawEvidence
 {
