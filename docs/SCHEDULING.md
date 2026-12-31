@@ -8,6 +8,8 @@ Missing capabilities identified for Phases 1–7 are shift description/type, spl
 
 ## Shift definitions
 
+Phase 1 adds optional shift descriptions (up to 500 characters) and explicit shift types: Day, Mid, Night, Split and Flexible. Split shifts store ordered working segments with start/end day offsets and clock times; segments must be chronological, non-overlapping, separated by a gap, start on the work date and end no later than the next day. The overall start/end time and end-day offset are derived from the first and last segments. Existing shifts are backfilled as Day with a single segment. Dated resolution returns both the segment gaps and breaks as unpaid intervals, so expected minutes equal gross segment time minus unpaid breaks. The shift editor previews gross, break, unpaid and net minutes, edits split segments conditionally, and shows type, description, segments and resolved breaks in details.
+
 Company administrators manage shift definitions in **Workspace → Workshift & Schedules → Shift Definitions**. The API uses `/api/scheduling/shifts` and the Organization-scope permissions `scheduling.shifts.read` and `scheduling.shifts.manage`. Every request selects a single company and writes require the explicit write company.
 
 A shift has an explicit end-day offset of zero or one and is shorter than 24 hours. Breaks are measured in elapsed wall-clock minutes from the local start. Paid breaks count toward expected minutes. Unpaid breaks are deducted. Overlapping breaks and breaks outside the shift are rejected. Editing or deactivating a shift creates a revision under the same stable shift ID. Existing revision IDs remain available for schedule snapshots.

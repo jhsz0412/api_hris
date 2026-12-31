@@ -28,15 +28,27 @@ public sealed partial class SchedulingDbContext(DbContextOptions<SchedulingDbCon
             b.HasOne<SchedulingCompany>().WithMany().HasForeignKey(x => x.CompanyId).OnDelete(DeleteBehavior.NoAction);
             b.Property(x => x.Code).HasMaxLength(30);
             b.Property(x => x.Name).HasMaxLength(100);
+            b.Property(x => x.Description).HasMaxLength(500);
             b.Property(x => x.RowVersion).IsRowVersion();
             b.Ignore(x => x.DurationMinutes);
+            b.Ignore(x => x.GrossMinutes);
+            b.Ignore(x => x.BreakMinutes);
+            b.Ignore(x => x.UnpaidBreakMinutes);
             b.Ignore(x => x.ExpectedMinutes);
             b.HasMany(x => x.Breaks).WithOne().HasForeignKey(x => new { x.CompanyId, x.ShiftDefinitionId })
+                .HasPrincipalKey(x => new { x.CompanyId, x.Id });
+            b.HasMany(x => x.Segments).WithOne().HasForeignKey(x => new { x.CompanyId, x.ShiftDefinitionId })
                 .HasPrincipalKey(x => new { x.CompanyId, x.Id });
         });
         model.Entity<ShiftBreak>(b =>
         {
             b.ToTable("ShiftBreaks", table => table.HasCheckConstraint("CK_ShiftBreaks_Interval", "[StartMinute] >= 0 AND [EndMinute] > [StartMinute]"));
+            b.HasKey(x => new { x.CompanyId, x.ShiftDefinitionId, x.StartMinute });
+        });
+        model.Entity<ShiftSegment>(b =>
+        {
+            b.ToTable("ShiftSegments", table => table.HasCheckConstraint("CK_ShiftSegments_Interval",
+                "[StartMinute] >= 0 AND [EndMinute] > [StartMinute] AND [EndMinute] <= 2880"));
             b.HasKey(x => new { x.CompanyId, x.ShiftDefinitionId, x.StartMinute });
         });
     }

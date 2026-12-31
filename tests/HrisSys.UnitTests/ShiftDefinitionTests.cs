@@ -76,4 +76,44 @@ public sealed class ShiftDefinitionTests
 
     private static SchedulePattern Pattern(SchedulePatternKind kind, int length, PatternDayInput[] days) =>
         SchedulePattern.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "P", "Pattern", kind, length, true, days);
+
+    [Fact]
+    public void SplitShiftCalculatesGrossBreakAndNetMinutesWithExplicitSegments()
+    {
+        var shift = ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "SPLIT", "Split shift",
+            new(8, 0), new(17, 0), 0, true, [new(120, 150, false)], "Front desk split", ShiftType.Split,
+            [new(0, new(8, 0), 0, new(12, 0)), new(0, new(13, 0), 0, new(17, 0))]);
+        Assert.Equal(480, shift.GrossMinutes);
+        Assert.Equal(30, shift.BreakMinutes);
+        Assert.Equal(30, shift.UnpaidBreakMinutes);
+        Assert.Equal(450, shift.ExpectedMinutes);
+        var resolved = shift.Resolve(new DateOnly(2027, 1, 4), TimeZoneInfo.Utc);
+        Assert.Equal(450, resolved.ExpectedMinutes);
+        Assert.Equal(new TimeOnly(8, 0), TimeOnly.FromDateTime(resolved.Interval.Start.DateTime));
+        Assert.Equal(new TimeOnly(17, 0), TimeOnly.FromDateTime(resolved.Interval.End.DateTime));
+        Assert.Equal(2, resolved.UnpaidBreaks.Count);
+        Assert.Contains(resolved.Breaks, item => item.IsSegmentGap && (item.Interval.End - item.Interval.Start).TotalMinutes == 60);
+    }
+
+    [Fact]
+    public void SplitShiftSupportsOvernightSegmentsAndRejectsInvalidSegments()
+    {
+        var shift = ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "NSPLIT", "Night split",
+            new(22, 0), new(6, 0), 1, true, [], null, ShiftType.Split,
+            [new(0, new(22, 0), 1, new(2, 0)), new(1, new(3, 0), 1, new(6, 0))]);
+        Assert.Equal(420, shift.ExpectedMinutes);
+        var resolved = shift.Resolve(new DateOnly(2027, 1, 4), TimeZoneInfo.Utc);
+        Assert.Equal(420, resolved.ExpectedMinutes);
+        Assert.Equal(new DateOnly(2027, 1, 5), DateOnly.FromDateTime(resolved.Interval.End.Date));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "BAD", "Bad split",
+            new(8, 0), new(17, 0), 0, true, [], null, ShiftType.Split,
+            [new(0, new(8, 0), 0, new(12, 0)), new(0, new(11, 0), 0, new(17, 0))]));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "GAP", "Break across gap",
+            new(8, 0), new(17, 0), 0, true, [new(230, 250, false)], null, ShiftType.Split,
+            [new(0, new(8, 0), 0, new(12, 0)), new(0, new(13, 0), 0, new(17, 0))]));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "NET", "Zero net",
+            new(8, 0), new(12, 0), 0, true, [new(0, 240, false)]));
+        Assert.Throws<ArgumentException>(() => ShiftDefinition.Create(Guid.NewGuid(), Guid.NewGuid(), 1, "SEG", "Segments on fixed",
+            new(8, 0), new(12, 0), 0, true, [], null, ShiftType.Day, [new(0, new(8, 0), 0, new(12, 0))]));
+    }
 }

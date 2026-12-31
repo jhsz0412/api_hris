@@ -34,11 +34,13 @@ public partial interface ISchedulingStore
     void Add(ShiftDefinition shift);
 }
 
-public sealed record ShiftInput([Required] string Code, [Required] string Name, [Required] TimeOnly? StartTime,
-    [Required] TimeOnly? EndTime, [Required] int? EndDayOffset, bool IsActive, ShiftBreakInput[]? Breaks, byte[]? RowVersion);
+public sealed record ShiftInput([Required] string Code, [Required] string Name, TimeOnly? StartTime,
+    TimeOnly? EndTime, int? EndDayOffset, bool IsActive, ShiftBreakInput[]? Breaks, byte[]? RowVersion,
+    string? Description = null, ShiftType? ShiftType = null, ShiftSegmentInput[]? Segments = null);
 public sealed record ShiftDetails(Guid Id, Guid RevisionId, int Version, string Code, string Name,
-    TimeOnly StartTime, TimeOnly EndTime, int EndDayOffset, bool IsActive, int ExpectedMinutes,
-    ShiftBreakInput[] Breaks, byte[] RowVersion);
+    string Description, ShiftType ShiftType, TimeOnly StartTime, TimeOnly EndTime, int EndDayOffset, bool IsActive,
+    int GrossMinutes, int BreakMinutes, int UnpaidBreakMinutes, int ExpectedMinutes,
+    ShiftBreakInput[] Breaks, ShiftSegmentInput[] Segments, byte[] RowVersion);
 
 public sealed class ShiftService(ISchedulingAccess access, ISchedulingStore store, ILeaveOrganizationDirectory organization)
 {
@@ -63,11 +65,27 @@ public sealed class ShiftService(ISchedulingAccess access, ISchedulingStore stor
         {
             var old = id is Guid shiftId ? await FindAsync(company, shiftId, true, ct) : null;
             if (old is not null) CheckVersion(old.RowVersion, input.RowVersion);
+            var type = input.ShiftType ?? ShiftType.Day;
+            var segments = (input.Segments ?? []).ToArray();
+            TimeOnly start;
+            TimeOnly end;
+            int offset;
+            if (type == ShiftType.Split)
+            {
+                if (segments.Length < 2) throw new ArgumentException("Split shifts require at least two working segments.");
+                var ordered = segments.OrderBy(segment => segment.StartDayOffset * 1440 + ToMinute(segment.StartTime)).ToArray();
+                start = ordered[0].StartTime;
+                end = ordered[^1].EndTime;
+                offset = ordered[^1].EndDayOffset;
+            }
+            else
+            {
+                start = input.StartTime ?? throw new ArgumentException("A start time is required.");
+                end = input.EndTime ?? throw new ArgumentException("An end time is required.");
+                offset = input.EndDayOffset ?? throw new ArgumentException("An end day offset is required.");
+            }
             var shift = ShiftDefinition.Create(company, id ?? Guid.NewGuid(), (old?.Version ?? 0) + 1, input.Code, input.Name,
-                input.StartTime ?? throw new ArgumentException("A start time is required."),
-                input.EndTime ?? throw new ArgumentException("An end time is required."),
-                input.EndDayOffset ?? throw new ArgumentException("An end day offset is required."),
-                input.IsActive, input.Breaks ?? []);
+                start, end, offset, input.IsActive, input.Breaks ?? [], input.Description, type, segments);
             if ((await store.ShiftsAsync(company, ct)).Any(other => other.ShiftId != id && other.Code == shift.Code))
                 throw new InvalidOperationException("That shift code is already in use.");
             old?.Retire();
@@ -84,8 +102,21 @@ public sealed class ShiftService(ISchedulingAccess access, ISchedulingStore stor
     }
 
     internal static ShiftDetails Describe(ShiftDefinition row) => new(row.ShiftId, row.Id, row.Version, row.Code, row.Name,
-        row.StartTime, row.EndTime, row.EndDayOffset, row.IsActive, row.ExpectedMinutes,
-        row.Breaks.OrderBy(item => item.StartMinute).Select(item => new ShiftBreakInput(item.StartMinute, item.EndMinute, item.IsPaid)).ToArray(), row.RowVersion);
+        row.Description, row.ShiftType, row.StartTime, row.EndTime, row.EndDayOffset, row.IsActive,
+        row.GrossMinutes, row.BreakMinutes, row.UnpaidBreakMinutes, row.ExpectedMinutes,
+        row.Breaks.OrderBy(item => item.StartMinute).Select(item => new ShiftBreakInput(item.StartMinute, item.EndMinute, item.IsPaid)).ToArray(),
+        row.ShiftType == ShiftType.Split
+            ? row.Segments.OrderBy(item => item.StartMinute).Select(item => DescribeSegment(item)).ToArray()
+            : [],
+        row.RowVersion);
+
+    private static ShiftSegmentInput DescribeSegment(ShiftSegment segment) => new(
+        segment.StartMinute / 1440,
+        TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(segment.StartMinute % 1440)),
+        segment.EndMinute / 1440,
+        TimeOnly.FromTimeSpan(TimeSpan.FromMinutes(segment.EndMinute % 1440)));
+
+    internal static int ToMinute(TimeOnly time) => (int)(time - TimeOnly.MinValue).TotalMinutes;
 
     private async Task<ShiftDefinition> FindAsync(Guid company, Guid id, bool track, CancellationToken ct) =>
         await store.CurrentShiftAsync(company, id, track, ct) ?? throw new KeyNotFoundException("Shift not found.");

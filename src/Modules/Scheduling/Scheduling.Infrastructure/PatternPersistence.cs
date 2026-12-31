@@ -45,7 +45,7 @@ internal sealed partial class SchedulingStore
 
     public Task<ShiftDefinition[]> ShiftRevisionsAsync(Guid companyId, Guid[] ids, CancellationToken ct) =>
         db.Shifts.AsNoTracking().Where(shift => shift.CompanyId == companyId && ids.Contains(shift.Id))
-            .Include(shift => shift.Breaks).ToArrayAsync(ct);
+            .Include(shift => shift.Breaks).Include(shift => shift.Segments).ToArrayAsync(ct);
 
     public void Add(SchedulePattern pattern) => db.Patterns.Add(pattern);
 }

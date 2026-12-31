@@ -578,6 +578,11 @@ namespace Scheduling.Infrastructure.Migrations
                     b.Property<Guid?>("CreatedByUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<int>("EndDayOffset")
                         .HasColumnType("int");
 
@@ -604,6 +609,9 @@ namespace Scheduling.Infrastructure.Migrations
                     b.Property<Guid>("ShiftId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<int>("ShiftType")
+                        .HasColumnType("int");
+
                     b.Property<TimeOnly>("StartTime")
                         .HasColumnType("time");
 
@@ -626,6 +634,28 @@ namespace Scheduling.Infrastructure.Migrations
                     b.ToTable("ShiftDefinitions", "Scheduling", t =>
                         {
                             t.HasCheckConstraint("CK_ShiftDefinitions_Duration", "[EndDayOffset] IN (0, 1) AND DATEDIFF(minute, [StartTime], [EndTime]) + [EndDayOffset] * 1440 BETWEEN 1 AND 1439");
+                        });
+                });
+
+            modelBuilder.Entity("Scheduling.Domain.ShiftSegment", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ShiftDefinitionId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<int>("StartMinute")
+                        .HasColumnType("int");
+
+                    b.Property<int>("EndMinute")
+                        .HasColumnType("int");
+
+                    b.HasKey("CompanyId", "ShiftDefinitionId", "StartMinute");
+
+                    b.ToTable("ShiftSegments", "Scheduling", t =>
+                        {
+                            t.HasCheckConstraint("CK_ShiftSegments_Interval", "[StartMinute] >= 0 AND [EndMinute] > [StartMinute] AND [EndMinute] <= 2880");
                         });
                 });
 
@@ -801,6 +831,16 @@ namespace Scheduling.Infrastructure.Migrations
                         .IsRequired();
                 });
 
+            modelBuilder.Entity("Scheduling.Domain.ShiftSegment", b =>
+                {
+                    b.HasOne("Scheduling.Domain.ShiftDefinition", null)
+                        .WithMany("Segments")
+                        .HasForeignKey("CompanyId", "ShiftDefinitionId")
+                        .HasPrincipalKey("CompanyId", "Id")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
             modelBuilder.Entity("Scheduling.Domain.SchedulePattern", b =>
                 {
                     b.Navigation("Days");
@@ -809,6 +849,8 @@ namespace Scheduling.Infrastructure.Migrations
             modelBuilder.Entity("Scheduling.Domain.ShiftDefinition", b =>
                 {
                     b.Navigation("Breaks");
+
+                    b.Navigation("Segments");
                 });
 #pragma warning restore 612, 618
         }

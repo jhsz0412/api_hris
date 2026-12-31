@@ -48,10 +48,10 @@ internal sealed partial class SchedulingStore(SchedulingDbContext db) : ISchedul
 
     public Task<ShiftDefinition[]> ShiftsAsync(Guid companyId, CancellationToken ct) => db.Shifts.AsNoTracking()
         .Where(shift => shift.CompanyId == companyId && shift.IsCurrent).Include(shift => shift.Breaks)
-        .OrderBy(shift => shift.Code).ToArrayAsync(ct);
+        .Include(shift => shift.Segments).OrderBy(shift => shift.Code).ToArrayAsync(ct);
 
     public Task<ShiftDefinition?> CurrentShiftAsync(Guid companyId, Guid shiftId, bool track, CancellationToken ct) =>
-        (track ? db.Shifts.AsTracking() : db.Shifts.AsNoTracking()).Include(shift => shift.Breaks)
+        (track ? db.Shifts.AsTracking() : db.Shifts.AsNoTracking()).Include(shift => shift.Breaks).Include(shift => shift.Segments)
             .SingleOrDefaultAsync(shift => shift.CompanyId == companyId && shift.ShiftId == shiftId && shift.IsCurrent, ct);
 
     public void Add(ShiftDefinition shift) => db.Shifts.Add(shift);
