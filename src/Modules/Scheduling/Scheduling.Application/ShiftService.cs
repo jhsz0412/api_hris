@@ -36,11 +36,14 @@ public partial interface ISchedulingStore
 
 public sealed record ShiftInput([Required] string Code, [Required] string Name, TimeOnly? StartTime,
     TimeOnly? EndTime, int? EndDayOffset, bool IsActive, ShiftBreakInput[]? Breaks, byte[]? RowVersion,
-    string? Description = null, ShiftType? ShiftType = null, ShiftSegmentInput[]? Segments = null);
+    string? Description = null, ShiftType? ShiftType = null, ShiftSegmentInput[]? Segments = null,
+    SchedulingMode? SchedulingMode = null, GracePeriodInput? GracePeriod = null, FlexibleSettingsInput? Flexible = null);
 public sealed record ShiftDetails(Guid Id, Guid RevisionId, int Version, string Code, string Name,
     string Description, ShiftType ShiftType, TimeOnly StartTime, TimeOnly EndTime, int EndDayOffset, bool IsActive,
     int GrossMinutes, int BreakMinutes, int UnpaidBreakMinutes, int ExpectedMinutes,
-    ShiftBreakInput[] Breaks, ShiftSegmentInput[] Segments, byte[] RowVersion);
+    ShiftBreakInput[] Breaks, ShiftSegmentInput[] Segments, byte[] RowVersion,
+    SchedulingMode SchedulingMode = SchedulingMode.Fixed, GracePeriodInput? GracePeriod = null,
+    FlexibleSettingsInput? Flexible = null);
 
 public sealed class ShiftService(ISchedulingAccess access, ISchedulingStore store, ILeaveOrganizationDirectory organization)
 {
@@ -85,7 +88,8 @@ public sealed class ShiftService(ISchedulingAccess access, ISchedulingStore stor
                 offset = input.EndDayOffset ?? throw new ArgumentException("An end day offset is required.");
             }
             var shift = ShiftDefinition.Create(company, id ?? Guid.NewGuid(), (old?.Version ?? 0) + 1, input.Code, input.Name,
-                start, end, offset, input.IsActive, input.Breaks ?? [], input.Description, type, segments);
+                start, end, offset, input.IsActive, input.Breaks ?? [], input.Description, type, segments,
+                input.SchedulingMode ?? SchedulingMode.Fixed, input.GracePeriod, input.Flexible);
             if ((await store.ShiftsAsync(company, ct)).Any(other => other.ShiftId != id && other.Code == shift.Code))
                 throw new InvalidOperationException("That shift code is already in use.");
             old?.Retire();
@@ -108,7 +112,12 @@ public sealed class ShiftService(ISchedulingAccess access, ISchedulingStore stor
         row.ShiftType == ShiftType.Split
             ? row.Segments.OrderBy(item => item.StartMinute).Select(item => DescribeSegment(item)).ToArray()
             : [],
-        row.RowVersion);
+        row.RowVersion, row.SchedulingMode,
+        new GracePeriodInput(row.GracePeriodEnabled, row.GracePeriodMinutes, row.StartFromGrace,
+            row.PreCaptureMinutes, row.PostCaptureMinutes),
+        row.SchedulingMode == SchedulingMode.Fixed ? null : new FlexibleSettingsInput(
+            row.RequiredNetMinutes ?? 0, row.EarliestTimeIn ?? default, row.LatestTimeIn ?? default,
+            row.LatestTimeOut ?? default, row.BreakRule, row.CoreStart, row.CoreEnd));
 
     private static ShiftSegmentInput DescribeSegment(ShiftSegment segment) => new(
         segment.StartMinute / 1440,

@@ -1,13 +1,24 @@
 namespace Scheduling.Domain;
 
 public enum ShiftType { Day = 1, Mid = 2, Night = 3, Split = 4, Flexible = 5 }
+public enum SchedulingMode { Fixed = 1, FlexibleCore = 2, FlexibleDuration = 3 }
+public enum FlexibleBreakRule { Fixed = 1, Flexible = 2 }
 
 public sealed record ShiftBreakInput(int StartMinute, int EndMinute, bool IsPaid);
 public sealed record ShiftSegmentInput(int StartDayOffset, TimeOnly StartTime, int EndDayOffset, TimeOnly EndTime);
+public sealed record GracePeriodInput(bool Enabled, int Minutes, bool StartFromGrace, int PreCaptureMinutes, int PostCaptureMinutes);
+public sealed record FlexibleSettingsInput(int RequiredNetMinutes, TimeOnly EarliestTimeIn, TimeOnly LatestTimeIn,
+    TimeOnly LatestTimeOut, FlexibleBreakRule BreakRule = FlexibleBreakRule.Fixed, TimeOnly? CoreStart = null, TimeOnly? CoreEnd = null);
 public sealed record ShiftInterval(DateTimeOffset Start, DateTimeOffset End);
 public sealed record ResolvedBreak(ShiftInterval Interval, bool IsPaid, bool IsSegmentGap = false);
+public sealed record GracePeriodPreview(bool Enabled, int Minutes, bool StartFromGrace, int PreCaptureMinutes,
+    int PostCaptureMinutes, DateTimeOffset CaptureStart, DateTimeOffset CaptureEnd, DateTimeOffset? GraceUntil);
+public sealed record ResolvedFlexibleWindow(DateTimeOffset EarliestTimeIn, DateTimeOffset LatestTimeIn,
+    DateTimeOffset LatestTimeOut, DateTimeOffset? CoreStart, DateTimeOffset? CoreEnd, int RequiredNetMinutes, FlexibleBreakRule BreakRule);
 public sealed record ResolvedShift(DateOnly WorkDate, string TimeZoneId, ShiftInterval Interval,
-    IReadOnlyList<ShiftInterval> UnpaidBreaks, int ExpectedMinutes, IReadOnlyList<ResolvedBreak> Breaks);
+    IReadOnlyList<ShiftInterval> UnpaidBreaks, int ExpectedMinutes, IReadOnlyList<ResolvedBreak> Breaks,
+    SchedulingMode SchedulingMode = SchedulingMode.Fixed, GracePeriodPreview? GracePeriod = null,
+    ResolvedFlexibleWindow? Flexible = null);
 
 public sealed class ShiftDefinition
 {
@@ -24,6 +35,19 @@ public sealed class ShiftDefinition
     public TimeOnly EndTime { get; private init; }
     public int EndDayOffset { get; private init; }
     public bool IsActive { get; private init; }
+    public SchedulingMode SchedulingMode { get; private set; } = SchedulingMode.Fixed;
+    public bool GracePeriodEnabled { get; private set; }
+    public int GracePeriodMinutes { get; private set; }
+    public bool StartFromGrace { get; private set; }
+    public int PreCaptureMinutes { get; private set; }
+    public int PostCaptureMinutes { get; private set; }
+    public int? RequiredNetMinutes { get; private set; }
+    public TimeOnly? EarliestTimeIn { get; private set; }
+    public TimeOnly? LatestTimeIn { get; private set; }
+    public TimeOnly? LatestTimeOut { get; private set; }
+    public TimeOnly? CoreStart { get; private set; }
+    public TimeOnly? CoreEnd { get; private set; }
+    public FlexibleBreakRule BreakRule { get; private set; } = FlexibleBreakRule.Fixed;
     public bool IsCurrent { get; private set; } = true;
     public byte[] RowVersion { get; private set; } = [];
     public DateTime CreatedAtUtc { get; private set; }
@@ -43,11 +67,15 @@ public sealed class ShiftDefinition
     public int DurationMinutes => GrossMinutes;
     public int BreakMinutes => Breaks.Sum(item => item.EndMinute - item.StartMinute);
     public int UnpaidBreakMinutes => Breaks.Where(item => !item.IsPaid).Sum(item => item.EndMinute - item.StartMinute);
-    public int ExpectedMinutes => GrossMinutes - UnpaidBreakMinutes;
+    public int ExpectedMinutes => SchedulingMode == SchedulingMode.Fixed
+        ? GrossMinutes - UnpaidBreakMinutes
+        : RequiredNetMinutes ?? (GrossMinutes - UnpaidBreakMinutes);
 
     public static ShiftDefinition Create(Guid companyId, Guid shiftId, int version, string code, string name,
         TimeOnly start, TimeOnly end, int endDayOffset, bool active, IEnumerable<ShiftBreakInput> breaks,
-        string? description = null, ShiftType shiftType = ShiftType.Day, IEnumerable<ShiftSegmentInput>? segments = null)
+        string? description = null, ShiftType shiftType = ShiftType.Day, IEnumerable<ShiftSegmentInput>? segments = null,
+        SchedulingMode schedulingMode = SchedulingMode.Fixed, GracePeriodInput? gracePeriod = null,
+        FlexibleSettingsInput? flexible = null)
     {
         code = code?.Trim().ToUpperInvariant() ?? "";
         name = name?.Trim() ?? "";
@@ -130,10 +158,78 @@ public sealed class ShiftDefinition
             shift.Breaks.Add(new ShiftBreak(companyId, shift.Id, item.StartMinute, item.EndMinute, item.IsPaid));
             previousEnd = item.EndMinute;
         }
+
+        if (!Enum.IsDefined(schedulingMode)) throw new ArgumentException("Select a valid scheduling mode.");
+        var grace = gracePeriod ?? new GracePeriodInput(false, 0, false, 0, 0);
+        if (grace.Minutes is < 0 or > 240) throw new ArgumentException("Grace period minutes must be between 0 and 240.");
+        if (grace.Enabled && grace.Minutes == 0) throw new ArgumentException("Enabled grace periods require at least one minute.");
+        if (grace.PreCaptureMinutes is < 0 or > 720) throw new ArgumentException("Pre-shift capture window must be between 0 and 720 minutes.");
+        if (grace.PostCaptureMinutes is < 0 or > 720) throw new ArgumentException("Post-shift capture window must be between 0 and 720 minutes.");
+        if (flexible is not null && !Enum.IsDefined(flexible.BreakRule))
+            throw new ArgumentException("Select a valid flexible break rule.");
+        if (schedulingMode == SchedulingMode.Fixed)
+        {
+            if (flexible is not null) throw new ArgumentException("Flexible settings require a flexible scheduling mode.");
+            if (shiftType == ShiftType.Flexible) throw new ArgumentException("Flexible shifts require a flexible scheduling mode.");
+        }
+        else
+        {
+            if (flexible is null) throw new ArgumentException("Flexible scheduling modes require flexible settings.");
+            if (shiftType == ShiftType.Split) throw new ArgumentException("Split shifts require fixed scheduling.");
+            TimeOnly[] times = [flexible.EarliestTimeIn, flexible.LatestTimeIn, flexible.LatestTimeOut];
+            if (times.Any(time => time.Ticks % TimeSpan.TicksPerMinute != 0))
+                throw new ArgumentException("Flexible times must use whole minutes.");
+            var earliest = MinuteOf(flexible.EarliestTimeIn);
+            var latestIn = MinuteOf(flexible.LatestTimeIn);
+            var latestOut = MinuteOf(flexible.LatestTimeOut);
+            if (earliest >= latestIn) throw new ArgumentException("Latest time-in must be after earliest time-in.");
+            if (latestIn >= latestOut) throw new ArgumentException("Latest time-out must be after latest time-in.");
+            if (flexible.RequiredNetMinutes is <= 0 or > 1440)
+                throw new ArgumentException("Required net minutes must be between 1 and 1440.");
+            var available = latestOut - earliest;
+            if (flexible.RequiredNetMinutes > available)
+                throw new ArgumentException("Required net minutes cannot exceed the flexible window.");
+            if ((flexible.CoreStart is null) != (flexible.CoreEnd is null))
+                throw new ArgumentException("Core hours require both a core start and a core end.");
+            if (flexible.CoreStart is TimeOnly coreStart && flexible.CoreEnd is TimeOnly coreEnd)
+            {
+                if (coreStart.Ticks % TimeSpan.TicksPerMinute != 0 || coreEnd.Ticks % TimeSpan.TicksPerMinute != 0)
+                    throw new ArgumentException("Core hours must use whole minutes.");
+                var coreStartMinute = MinuteOf(coreStart);
+                var coreEndMinute = MinuteOf(coreEnd);
+                if (coreStartMinute >= coreEndMinute) throw new ArgumentException("Core end time must be after core start time.");
+                if (coreStartMinute < earliest || coreEndMinute > latestOut)
+                    throw new ArgumentException("Core hours must fall inside the flexible window.");
+                if (latestIn > coreStartMinute)
+                    throw new ArgumentException("Latest time-in cannot be after core start time.");
+            }
+            var deduction = flexible.BreakRule == FlexibleBreakRule.Fixed ? shift.UnpaidBreakMinutes : 0;
+            if ((long)flexible.RequiredNetMinutes + deduction > available)
+                throw new ArgumentException("Required net minutes and fixed unpaid breaks must fit within the flexible window.");
+        }
+
+        shift.SchedulingMode = schedulingMode;
+        shift.GracePeriodEnabled = grace.Enabled;
+        shift.GracePeriodMinutes = grace.Minutes;
+        shift.StartFromGrace = grace.StartFromGrace;
+        shift.PreCaptureMinutes = grace.PreCaptureMinutes;
+        shift.PostCaptureMinutes = grace.PostCaptureMinutes;
+        if (flexible is not null)
+        {
+            shift.RequiredNetMinutes = flexible.RequiredNetMinutes;
+            shift.EarliestTimeIn = flexible.EarliestTimeIn;
+            shift.LatestTimeIn = flexible.LatestTimeIn;
+            shift.LatestTimeOut = flexible.LatestTimeOut;
+            shift.CoreStart = flexible.CoreStart;
+            shift.CoreEnd = flexible.CoreEnd;
+            shift.BreakRule = flexible.BreakRule;
+        }
         if (shift.ExpectedMinutes <= 0)
             throw new ArgumentException("Net working minutes must be greater than zero.");
         return shift;
     }
+
+    private static int MinuteOf(TimeOnly time) => (int)(time - TimeOnly.MinValue).TotalMinutes;
 
     public void Retire() => IsCurrent = false;
 
@@ -174,7 +270,20 @@ public sealed class ShiftDefinition
         var ordered = resolvedBreaks.OrderBy(item => item.Interval.Start).ToArray();
         var unpaid = ordered.Where(item => !item.IsPaid).Select(item => item.Interval).ToArray();
         var expected = elapsed - unpaid.Sum(item => (item.End - item.Start).TotalMinutes);
-        return new(workDate, zone.Id, interval, unpaid, (int)expected, ordered);
+        if (SchedulingMode != SchedulingMode.Fixed && RequiredNetMinutes is int required) expected = required;
+        var grace = new GracePeriodPreview(GracePeriodEnabled, GracePeriodMinutes, StartFromGrace,
+            PreCaptureMinutes, PostCaptureMinutes, interval.Start.AddMinutes(-PreCaptureMinutes),
+            interval.End.AddMinutes(PostCaptureMinutes),
+            GracePeriodEnabled && StartFromGrace ? interval.Start.AddMinutes(GracePeriodMinutes) : null);
+        ResolvedFlexibleWindow? flexible = null;
+        if (SchedulingMode != SchedulingMode.Fixed && RequiredNetMinutes is int net &&
+            EarliestTimeIn is TimeOnly earliest && LatestTimeIn is TimeOnly latestIn && LatestTimeOut is TimeOnly latestOut)
+        {
+            flexible = new(Convert(MinuteOf(earliest)), Convert(MinuteOf(latestIn)), Convert(MinuteOf(latestOut)),
+                CoreStart is TimeOnly coreStart ? Convert(MinuteOf(coreStart)) : null,
+                CoreEnd is TimeOnly coreEnd ? Convert(MinuteOf(coreEnd)) : null, net, BreakRule);
+        }
+        return new(workDate, zone.Id, interval, unpaid, (int)expected, ordered, SchedulingMode, grace, flexible);
     }
 }
 

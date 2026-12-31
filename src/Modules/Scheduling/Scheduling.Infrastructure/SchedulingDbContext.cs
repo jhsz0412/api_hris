@@ -20,8 +20,15 @@ public sealed partial class SchedulingDbContext(DbContextOptions<SchedulingDbCon
         model.Entity<SchedulingCompany>().ToTable("Companies", "Organization", table => table.ExcludeFromMigrations());
         model.Entity<ShiftDefinition>(b =>
         {
-            b.ToTable("ShiftDefinitions", table => table.HasCheckConstraint("CK_ShiftDefinitions_Duration",
-                "[EndDayOffset] IN (0, 1) AND DATEDIFF(minute, [StartTime], [EndTime]) + [EndDayOffset] * 1440 BETWEEN 1 AND 1439"));
+            b.ToTable("ShiftDefinitions", table =>
+            {
+                table.HasCheckConstraint("CK_ShiftDefinitions_Duration",
+                    "[EndDayOffset] IN (0, 1) AND DATEDIFF(minute, [StartTime], [EndTime]) + [EndDayOffset] * 1440 BETWEEN 1 AND 1439");
+                table.HasCheckConstraint("CK_ShiftDefinitions_Scheduling",
+                    "[SchedulingMode] IN (1, 2, 3) AND [GracePeriodMinutes] BETWEEN 0 AND 240 AND [PreCaptureMinutes] BETWEEN 0 AND 720 AND [PostCaptureMinutes] BETWEEN 0 AND 720 AND [BreakRule] IN (1, 2) AND ([RequiredNetMinutes] IS NULL OR [RequiredNetMinutes] BETWEEN 1 AND 1440)");
+                table.HasCheckConstraint("CK_ShiftDefinitions_FlexibleHours",
+                    "([CoreStart] IS NULL AND [CoreEnd] IS NULL) OR ([CoreStart] IS NOT NULL AND [CoreEnd] IS NOT NULL AND [CoreStart] < [CoreEnd])");
+            });
             b.HasAlternateKey(x => new { x.CompanyId, x.Id });
             b.HasIndex(x => new { x.CompanyId, x.ShiftId, x.Version }).IsUnique();
             b.HasIndex(x => new { x.CompanyId, x.IsCurrent, x.Code });
@@ -29,6 +36,8 @@ public sealed partial class SchedulingDbContext(DbContextOptions<SchedulingDbCon
             b.Property(x => x.Code).HasMaxLength(30);
             b.Property(x => x.Name).HasMaxLength(100);
             b.Property(x => x.Description).HasMaxLength(500);
+            b.Property(x => x.SchedulingMode).HasDefaultValue(SchedulingMode.Fixed);
+            b.Property(x => x.BreakRule).HasDefaultValue(FlexibleBreakRule.Fixed);
             b.Property(x => x.RowVersion).IsRowVersion();
             b.Ignore(x => x.DurationMinutes);
             b.Ignore(x => x.GrossMinutes);
