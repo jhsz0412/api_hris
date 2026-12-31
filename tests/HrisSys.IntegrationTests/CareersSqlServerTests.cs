@@ -89,8 +89,11 @@ public sealed class CareersSqlServerTests
             Assert.NotNull(verifiedCandidate.EmailVerifiedAtUtc);
             await Task.WhenAll(hostedServices.Select(service => service.StartAsync(default)));
             Assert.Equal("Application received", await mail.ApplicantUpdateSent.Task.WaitAsync(TimeSpan.FromSeconds(5)));
+            // The sender signals before the worker saves the sent time.
+            using (var saved = new CancellationTokenSource(TimeSpan.FromSeconds(5)))
+                while (!await db.ApplicantCommunications.AnyAsync(item => item.SentAtUtc != null, saved.Token))
+                    await Task.Delay(50, saved.Token);
             db.ChangeTracker.Clear();
-            Assert.NotNull((await db.ApplicantCommunications.SingleAsync()).SentAtUtc);
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => careers.TrackAsync("EXAMPLE", new(application.AccessCode), default));
             await Assert.ThrowsAsync<UnauthorizedAccessException>(() => careers.TrackAsync("OTHER", new(retry.AccessCode), default));
             Assert.Equal("Received", (await careers.TrackAsync("EXAMPLE", new(retry.AccessCode), default)).Status);
