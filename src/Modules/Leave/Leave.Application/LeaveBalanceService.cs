@@ -294,6 +294,7 @@ public sealed class LeaveBalanceService(ILeaveAccess access, ILeaveBalanceReposi
         var next = remaining.Where(item => item.ExpiresOn.HasValue).Min(item => item.ExpiresOn);
         return response with
         {
+            AvailableDays = Math.Max(0, account.AvailableDays - remaining.Where(item => item.ExpiresOn < today).Sum(item => item.Days)),
             ExpiredDays = -entries.Where(entry => entry.EntryType is LeaveLedgerEntryType.Expiration or LeaveLedgerEntryType.OvertimeExpiration)
                 .Sum(entry => entry.AdjustedDelta),
             NextExpiry = next,

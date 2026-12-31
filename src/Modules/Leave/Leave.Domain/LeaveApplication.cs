@@ -28,6 +28,7 @@ public sealed class LeaveApplication : ICompanyLeaveRecord
     public decimal TotalDays { get; private set; }
     public string? SubmittedPolicyName { get; private set; }
     public byte[]? SubmittedPolicyVersion { get; private set; }
+    public bool? SubmittedPaidLeave { get; private set; }
     public LeaveApplicationStatus Status { get; private set; } = LeaveApplicationStatus.Draft;
     public Guid? SubmissionKey { get; private set; }
     public string? SubmissionError { get; private set; }
@@ -88,6 +89,7 @@ public sealed class LeaveApplication : ICompanyLeaveRecord
         RequireDraft();
         SubmittedPolicyName = type.Name;
         SubmittedPolicyVersion = (byte[])type.RowVersion.Clone();
+        SubmittedPaidLeave = type.IsPaid;
     }
 
     public void BeginSubmission(Guid key)

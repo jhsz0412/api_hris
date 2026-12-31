@@ -2,6 +2,8 @@ using Leave.Application;
 using Leave.Infrastructure;
 using Leave.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Organization.Application.Interfaces;
@@ -37,8 +39,34 @@ public sealed class LeaveBalanceSqlServerTests
         {
             await organization.Database.MigrateAsync();
             await new OrganizationSeeder(organization).SeedAsync();
+            await db.GetService<IMigrator>().MigrateAsync("20261230091208_AddLeaveOvertimeCreditReferences");
+            var oldTypeId = Guid.NewGuid();
+            var oldPeriodId = Guid.NewGuid();
+            var oldAppId = Guid.NewGuid();
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO [Leave].[LeaveTypes] ([Id], [CompanyId], [Code], [NormalizedCode], [Name],
+                    [IsPaid], [RequiresBalance], [RequiresAttachment], [MinimumNoticeDays], [DefaultEligible], [IsActive], [CreatedAtUtc])
+                VALUES ({oldTypeId}, {Company.DefaultId}, 'LEGACY', 'LEGACY', 'Legacy policy', 1, 0, 0, 2, 1, 1, SYSUTCDATETIME());
+                INSERT INTO [Leave].[LeavePeriods] ([Id], [CompanyId], [LeaveTypeId], [Name], [StartDate], [EndDate], [CreatedAtUtc])
+                VALUES ({oldPeriodId}, {Company.DefaultId}, {oldTypeId}, 'Historical', '20250101', '20251231', SYSUTCDATETIME());
+                INSERT INTO [Leave].[LeaveApplications] ([Id], [CompanyId], [EmployeeId], [AuthorUserId],
+                    [LeaveTypeId], [LeavePeriodId], [StartDate], [EndDate], [Reason], [HasExplicitDays],
+                    [TotalDays], [Status], [Revision], [CreatedAtUtc])
+                VALUES ({oldAppId}, {Company.DefaultId}, {OrganizationSeeder.DefaultEmployeeId}, {Guid.Empty},
+                    {oldTypeId}, {oldPeriodId}, '20250203', '20250203', 'Legacy approved leave', 1, 0.5, 'Approved', 1, SYSUTCDATETIME());
+                INSERT INTO [Leave].[LeaveApplicationDays] ([CompanyId], [ApplicationId], [Date], [Portion])
+                VALUES ({Company.DefaultId}, {oldAppId}, '20250203', 3);
+                """);
             await db.Database.MigrateAsync();
             var policy = setup.ServiceProvider.GetRequiredService<LeavePolicyService>();
+            var legacy = await policy.GetAsync(oldTypeId, default);
+            Assert.Equal(new Leave.Domain.LeavePolicySettings(), legacy.Settings);
+            Assert.Equal(2, legacy.MinimumNoticeDays);
+            var oldCoverage = Assert.Single(await setup.ServiceProvider.GetRequiredService<IApprovedLeaveCoverageReader>()
+                .ReadApprovedAsync(Company.DefaultId, OrganizationSeeder.DefaultEmployeeId, new(2025, 2, 3), new(2025, 2, 3), default));
+            Assert.Equal(oldAppId, oldCoverage.ApplicationId);
+            Assert.Equal(0.5m, oldCoverage.Day.Days);
+            Assert.Null(oldCoverage.IsPaid);
             var type = await policy.SaveAsync(null, new("VAC", "Vacation", null, true, true, false, 0, null,
                 true, true, null, null), default);
             var balances = setup.ServiceProvider.GetRequiredService<LeaveBalanceService>();

@@ -237,6 +237,9 @@ namespace Leave.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("SubmissionKey")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<bool?>("SubmittedPaidLeave")
+                        .HasColumnType("bit");
+
                     b.Property<string>("SubmittedPolicyName")
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");

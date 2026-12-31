@@ -33,6 +33,8 @@ public sealed class SchedulingShiftSqlServerTests
         services.AddLogging();
         services.AddOrganizationInfrastructure(config);
         services.AddSchedulingInfrastructure(config);
+        var overtime = new TestOvertimeCheck();
+        services.AddSingleton<IScheduleOvertimeCheck>(overtime);
         services.AddLeaveInfrastructure(config);
         services.AddApprovalsInfrastructure(config);
         services.AddScheduleChangeIntegration<TestScope>();
@@ -260,11 +262,17 @@ public sealed class SchedulingShiftSqlServerTests
             Assert.All(coverage.CoveredIntervals!, item => Assert.Equal(overnight.AddDays(1), DateOnly.FromDateTime(item.End.Date)));
             Assert.Equal(publishedLeaveDay.RevisionId!.Value.ToString("D"), coverage.CalendarRevision);
             var hourlyStart = publishedLeaveDay.WorkingIntervals![0].Start.DateTime;
-            var hourly = await leaveDrafts.SaveAsync(null, leaveInput with
+            var hourlyInput = leaveInput with
             {
                 Days = [new(overnight, Leave.Domain.LeaveDayPortion.Hourly, hourlyStart, hourlyStart.AddMinutes(60))],
                 Reason = "One hour on the published shift"
-            }, default);
+            };
+            var scheduledStart = publishedLeaveDay.WorkingIntervals[0].Start;
+            overtime.Rows.Add(new(Guid.NewGuid(), employee, overnight, scheduledStart.AddMinutes(30), scheduledStart.AddHours(2), "Approved"));
+            var overtimeConflict = await Assert.ThrowsAsync<InvalidOperationException>(() => leaveDrafts.PreviewAsync(hourlyInput, default));
+            Assert.Contains("overlaps submitted or approved overtime", overtimeConflict.Message);
+            overtime.Rows.Clear();
+            var hourly = await leaveDrafts.SaveAsync(null, hourlyInput, default);
             var savedHour = Assert.Single((await leaveDrafts.GetAsync(hourly.Application.Id, default)).Days);
             Assert.Equal(60, savedHour.CoveredMinutes);
             Assert.Equal(0.18m, savedHour.Days);
@@ -323,6 +331,14 @@ public sealed class SchedulingShiftSqlServerTests
             Assert.Equal(1, (await service.SaveAsync(null, input, default)).Version);
         }
         finally { await database.Database.EnsureDeletedAsync(); }
+    }
+
+    private sealed class TestOvertimeCheck : IScheduleOvertimeCheck
+    {
+        public List<ScheduleOvertimeConflict> Rows { get; } = [];
+        public Task<ScheduleOvertimeConflict[]> OpenAsync(Guid companyId, Guid[] employees, DateOnly from, DateOnly to,
+            CancellationToken ct) => Task.FromResult(Rows.Where(row =>
+                employees.Contains(row.EmployeeId) && row.WorkDate >= from && row.WorkDate <= to).ToArray());
     }
 
     private sealed class TestScope : ISchedulingAccess, ICompanyContext, IApprovalAccess, IApprovalExecutionAccess,

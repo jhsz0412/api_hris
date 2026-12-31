@@ -83,6 +83,8 @@ public sealed class LeaveApprovalSqlServerTests
             sp.GetRequiredService<ReceiptLoss>().Interrupt = true;
             var queued = await applicant.SubmitAsync(draft.Application.Id, blocked.RowVersion, default);
             Assert.Equal("SubmissionPending", queued.Application.Status);
+            var approvedReader = sp.GetRequiredService<IApprovedLeaveCoverageReader>();
+            Assert.Empty(await approvedReader.ReadApprovedAsync(Company.DefaultId, employee, start, start.AddDays(1), default));
             Assert.Equal(2m, Assert.Single(await balances.MyBalancesAsync(default)).ReservedDays);
             var request = await approvals.Requests.AsNoTracking().Include(r => r.Levels).ThenInclude(l => l.Tasks).SingleAsync();
             Assert.Equal("Review", Assert.Single((await applicant.ProgressAsync(draft.Application.Id, default))!.Levels).Name);
@@ -100,6 +102,14 @@ public sealed class LeaveApprovalSqlServerTests
             await handler.ApplyAsync(lease.Outcome, default);
             var approved = await drafts.GetAsync(draft.Application.Id, default);
             Assert.Equal("Approved", approved.Application.Status);
+            var approvedCoverage = await approvedReader.ReadApprovedAsync(Company.DefaultId, employee, start, start.AddDays(1), default);
+            Assert.Equal(2, approvedCoverage.Length);
+            Assert.All(approvedCoverage, row => Assert.True(row.IsPaid));
+            var admin = sp.GetRequiredService<LeaveAdministrationService>();
+            Assert.Equal(2, (await admin.CalendarAsync(null, start, start.AddDays(1), default)).Length);
+            Assert.Equal(1, (await admin.OverviewAsync(null, default)).Applications.Upcoming);
+            await Assert.ThrowsAsync<UnauthorizedAccessException>(() =>
+                approvedReader.ReadApprovedAsync(Guid.NewGuid(), employee, start, start, default));
             Assert.Equal(request.Id, (await db.SubmissionIntents.SingleAsync(i => i.Key == request.SubmissionKey)).RequestId);
             Assert.Single(await db.ApprovalReceipts.ToArrayAsync());
             var balance = Assert.Single(await balances.MyBalancesAsync(default));
@@ -147,6 +157,7 @@ public sealed class LeaveApprovalSqlServerTests
             Assert.Equal(4m, Assert.Single(await balances.MyBalancesAsync(default)).AvailableDays);
             Assert.Equal(ApprovalRequestStatus.Approved, await approvals.Requests.AsNoTracking().Where(r => r.Id == request.Id).Select(r => r.Status).SingleAsync());
             Assert.Equal("Cancelled", (await drafts.GetAsync(draft.Application.Id, default)).Application.Status);
+            Assert.Empty(await approvedReader.ReadApprovedAsync(Company.DefaultId, employee, start, start.AddDays(1), default));
 
             var copied = await drafts.SaveAsync(null, new(type.Id, null, start.AddDays(3), start.AddDays(3), null, "Reapply", null),
                 default, copyFromId: next.Application.Id);

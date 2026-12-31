@@ -172,7 +172,11 @@ dotnet ef migrations has-pending-model-changes -c ApprovalsDbContext -p src\Modu
 dotnet ef migrations script --idempotent -c LeaveDbContext -p src\Modules\Leave\Leave.Infrastructure -s src\HrisSys.Api -o leave-upgrade.sql
 ```
 
-After setup, sign in again for synchronized permissions. Configure holidays and either publish staff schedules or use the legacy workweek for employments that have not reached their scheduling effective date. Create a leave type and period, grant an opening balance where needed, and activate a `LEAVE` approval workflow. Applicants and delegated authors with access can see their application reasons and files. Company-wide access to sensitive details is controlled by `leave.administration.sensitive`. Payroll, carryover, accrual, and partial or retroactive cancellation remain deferred.
+After setup, sign in again for synchronized permissions. Configure holidays and publish staff schedules, or use the legacy workweek for employments that have not reached their scheduling effective date. Create a leave type and period, preview and run credits as needed, and activate a `LEAVE` approval workflow. Applicants and delegated authors with access can see their application reasons and files. Company-wide access to sensitive details is controlled by `leave.administration.sensitive`.
+
+Leave V2 adds policy fields, credit-expiration references and hourly snapshots through additive migrations. The company-scoped `IApprovedLeaveCoverageReader` exposes the approved day equivalent, working minutes, covered intervals and the originally recorded paid classification for future Timekeeping and Payroll consumers. Earlier records may have unknown paid classification and retain their stored day and interval data. Pending and cancelled leave are excluded from the approved coverage contract. Full attendance and payroll processing, partial cancellation and retroactive cancellation remain deferred.
+
+Leave V2 release verification passed 74 unit, 137 integration (including SQL Server), 91 API and 2 architecture backend tests, plus frontend lint, build and 205 tests. EF reported no pending model changes for all 15 database contexts. A full DatabaseSetup run followed by `--reference-only` against a disposable LocalDB database left row counts unchanged.
 
 ### API test clocks
 
