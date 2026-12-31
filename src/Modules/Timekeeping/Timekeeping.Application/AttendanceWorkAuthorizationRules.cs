@@ -17,7 +17,8 @@ public interface IAttendanceWindowSnapshot
     ExpectedWorkInterval[] Windows { get; }
 }
 
-public sealed record AuthorizedWorkDay(ExpectedWorkDay Schedule, ExpectedWorkInterval[] Intervals, int RequestedMinutes);
+public sealed record AuthorizedWorkDay(ExpectedWorkDay Schedule, ExpectedWorkInterval[] Intervals, int RequestedMinutes,
+    ExpectedWorkInterval? PlannedSpan = null, ExpectedWorkInterval? PlannedBreak = null);
 public sealed record AuthorizedWorkSnapshot(string Category, string Location, string Purpose, string Activities,
     AuthorizedWorkDay[] Days, string? Organization = null, string? Contact = null, string? Phone = null)
     : IAttendanceWindowSnapshot

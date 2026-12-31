@@ -33,6 +33,29 @@ public sealed class ExpectedWorkServiceTests
     }
 
     [Fact]
+    public async Task RemoteWorkFollowsFlexibleOvernightWindowAndRequiredBreak()
+    {
+        var start = new DateTimeOffset(2027, 1, 4, 20, 0, 0, TimeSpan.FromHours(8));
+        var day = new ExpectedWorkDay(VisibleEmployee, From, ExpectedWorkStatus.Working, true, Guid.NewGuid(), "NIGHT",
+            "Night shift", "Night", "Flexible", 1, true, "Asia/Manila", start, start.AddHours(9), 480,
+            [new(start.AddHours(4), start.AddHours(5), false, false)], [new(start, start.AddHours(9))],
+            new(start, start.AddHours(1), start.AddHours(10), start.AddHours(2), start.AddHours(4), 480, "Flexible"),
+            null, [], null, null);
+        var organization = new FakeOrganization();
+        var rule = new RemoteWorkRules(new(new FakeSource(day), organization, organization, new TestRaw()), new TestCategories(), new TestConflicts());
+        var app = new AttendanceApplication { CompanyId = CompanyId, EmployeeId = VisibleEmployee, Type = AttendanceApplicationType.RemoteWork };
+        app.Edit(null, From, From, "Remote work", null, null,
+            """{"portion":1,"category":"Work From Home","location":"Home","activities":"Review","fromTime":"21:00:00","toTime":"06:00:00","endDayOffset":1,"breakStart":"01:00:00","breakEnd":"02:00:00","breakStartDayOffset":1,"breakEndDayOffset":1}""");
+        var preview = Assert.IsType<AuthorizedWorkSnapshot>(await rule.PreviewAsync(app, default));
+        Assert.Equal(480, preview.RequestedMinutes);
+        Assert.Equal(start.AddHours(5), Assert.Single(preview.Days).PlannedBreak!.Start);
+        Assert.Equal(2, preview.Windows.Length);
+        app.Edit(null, From, From, "Remote work", null, null,
+            """{"portion":1,"category":"Work From Home","location":"Home","activities":"Review","fromTime":"21:00:00","toTime":"06:00:00","endDayOffset":1}""");
+        await Assert.ThrowsAsync<ArgumentException>(() => rule.PreviewAsync(app, default));
+    }
+
+    [Fact]
     public void TardinessEstimateNeedsTaggedTimeInAndRespectsGraceBaseline()
     {
         var start = new DateTimeOffset(2027, 1, 4, 8, 0, 0, TimeSpan.FromHours(8));

@@ -26,6 +26,7 @@ public static class DependencyInjection
         services.AddScoped<IAttendanceTypeRules, ExcuseTardinessRules>();
         services.AddScoped<IAttendanceTypeRules, UndertimeApplicationRules>();
         services.AddScoped<IAttendanceTypeRules, OfficialBusinessRules>();
+        services.AddScoped<IAttendanceTypeRules, RemoteWorkRules>();
         return services;
     }
 

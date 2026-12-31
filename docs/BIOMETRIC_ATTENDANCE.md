@@ -186,3 +186,7 @@ Tardiness previews use an explicitly tagged time-in punch, the published shift a
 ### Phase 6 Official Business
 
 Official Business uses the existing `OFFICIAL_BUSINESS` approval type. Full-day, half-day and hourly previews use published working intervals, excluding unpaid breaks. Approval records authorized offsite minutes and the visit details. Company administrators can configure a category list under `AttendanceCategories:<company-id>:OfficialBusiness` in application configuration.
+
+### Phase 7 Remote Work
+
+Remote Work uses the Attendance Application approval workflow and retains the published shifts, planned spans, breaks and requested minutes in its authorization. The preview supports a date range with one planned time pattern, applies explicit overnight day offsets and checks active leave, overtime and attendance application conflicts. An eligible employment and applicable published shifts are required. Company administrators can configure categories under `AttendanceCategories:<company-id>:RemoteWork`.
