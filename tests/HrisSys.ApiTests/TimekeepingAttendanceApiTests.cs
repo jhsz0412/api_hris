@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Approvals.Application;
 using Identity.Application.DTOs;
 using Identity.Domain.Entities;
 using Identity.Infrastructure.Persistence;
@@ -25,6 +26,40 @@ namespace HrisSys.ApiTests;
 
 public sealed class TimekeepingAttendanceApiTests : WebApplicationFactory<Program>
 {
+    [Fact]
+    public async Task AttendanceCorrectionOutcomeIsIdempotentAndCancellationRetainsTheAuthorizedSnapshot()
+    {
+        using var client = await StartAsync();
+        const string root = "/api/timekeeping/applications";
+        var options = (await client.GetFromJsonAsync<AttendanceApplicationOptions>(root + "/options"))!;
+        var employee = options.Employees.First().Id;
+        await using var scope = Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<TimekeepingDbContext>();
+        var row = new AttendanceApplication { CompanyId = Company.DefaultId, EmployeeId = employee,
+            Type = AttendanceApplicationType.Dtr, ApplicationDate = options.LocalToday };
+        row.Edit(null, options.LocalToday, options.LocalToday, "Correct missing time", null, null, null);
+        const string snapshot = """{"corrections":[{"type":1,"timeIn":"2027-01-01T08:00:00+08:00","original":[]}]}""";
+        row.Submit(Guid.NewGuid(), employee, snapshot, DateTime.UtcNow);
+        db.AttendanceApplications.Add(row);
+        await db.SaveChangesAsync();
+        var outcome = new ApprovalOutcomeV1(Guid.NewGuid(), row.CompanyId, AttendanceApproval.Code, row.Id, employee,
+            Guid.NewGuid(), row.SubmissionKey!.Value, ApprovalOutcome.Approved, DateTime.UtcNow);
+        var handler = scope.ServiceProvider.GetServices<IApprovalOutcomeHandler>().Single(item => item.ApplicationTypeCode == AttendanceApproval.Code);
+        await handler.ApplyAsync(outcome, default);
+        await handler.ApplyAsync(outcome, default);
+        var approved = (await db.AttendanceApplications.AsNoTracking().SingleAsync());
+        Assert.Equal(AttendanceApplicationStatus.Approved, approved.Status);
+        var authorization = Assert.Single(await db.AttendanceAuthorizations.AsNoTracking().ToArrayAsync());
+        Assert.Equal(outcome.RequestId, authorization.ApprovalRequestId);
+        Assert.Equal(snapshot, authorization.SnapshotJson);
+        var cancelled = await client.PostAsJsonAsync($"{root}/{row.Id}/cancel",
+            new AttendanceApplicationAction(approved.Version, AttendanceApplicationStatus.Cancelled, "New evidence"));
+        cancelled.EnsureSuccessStatusCode();
+        Assert.Equal(AttendanceApplicationStatus.Cancelled, (await db.AttendanceApplications.AsNoTracking().SingleAsync()).Status);
+        Assert.Single(await db.AttendanceAuthorizations.AsNoTracking().ToArrayAsync());
+        Assert.Single(await db.AttendanceApprovalReceipts.AsNoTracking().ToArrayAsync());
+    }
+
     [Fact]
     public async Task AttendanceApplicationsPreserveOwnersAndAuditScopedDraftEdits()
     {

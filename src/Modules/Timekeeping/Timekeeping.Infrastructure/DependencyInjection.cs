@@ -20,6 +20,9 @@ public static class DependencyInjection
         services.AddScoped<RawAttendanceService>();
         services.AddScoped<ExpectedWorkService>();
         services.AddScoped<IAttendanceApplicationStore, AttendanceApplicationStore>();
+        services.AddScoped<IAttendanceRawEvidence, RawAttendanceRepository>();
+        services.AddScoped<AttendanceWorkContextService>();
+        services.AddScoped<IAttendanceTypeRules, DtrApplicationRules>();
         return services;
     }
 

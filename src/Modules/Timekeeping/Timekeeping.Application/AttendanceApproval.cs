@@ -126,6 +126,10 @@ public sealed class AttendanceApprovalOutcome(IAttendanceApplicationStore store)
                 _ => throw new ArgumentException("Unknown approval outcome.")
             };
             row.Complete(status, outcome.RequestId);
+            if (status == AttendanceApplicationStatus.Approved)
+                store.Add(new AttendanceAuthorization(row.CompanyId, row.Id, row.EmployeeId, row.Type, row.From, row.To,
+                    outcome.RequestId, outcome.OccurredAtUtc,
+                    row.SubmittedSnapshotJson ?? throw new InvalidOperationException("The approved application has no submitted snapshot.")));
             store.Add(new AttendanceApprovalReceipt(row.CompanyId, outcome.EventId, row.Id, outcome.SubmissionKey, outcome.RequestId));
             store.Add(new AttendanceApplicationEvent(row.CompanyId, row.Id, row.Version, row.Status.ToString(),
                 row.Status, outcome.OccurredAtUtc, null));

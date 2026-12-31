@@ -5,8 +5,13 @@ using Timekeeping.Infrastructure.Persistence;
 
 namespace Timekeeping.Infrastructure.Repositories;
 
-public sealed class RawAttendanceRepository(TimekeepingDbContext db) : IRawAttendanceRepository
+public sealed class RawAttendanceRepository(TimekeepingDbContext db) : IRawAttendanceRepository, IAttendanceRawEvidence
 {
+    public Task<RawAttendanceTransaction[]> BetweenAsync(Guid company, Guid employee, DateTime startUtc, DateTime endUtc, CancellationToken ct) =>
+        db.RawAttendanceTransactions.AsNoTracking().Where(row => row.CompanyId == company && row.EmployeeId == employee &&
+            row.PunchTimeUtc >= startUtc && row.PunchTimeUtc <= endUtc).OrderBy(row => row.PunchTimeUtc)
+            .ThenBy(row => row.SourceSystem).ThenBy(row => row.SourceInstance).ThenBy(row => row.SourceTransactionId).Take(201).ToArrayAsync(ct);
+
     public Task<bool> ExistsAsync(Guid companyId, string sourceSystem, string sourceInstance,
         string sourceTransactionId, CancellationToken ct) =>
         db.RawAttendanceTransactions.IgnoreQueryFilters().AnyAsync(x => x.CompanyId == companyId &&

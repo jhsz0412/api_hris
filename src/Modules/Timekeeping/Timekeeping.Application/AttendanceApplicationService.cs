@@ -8,7 +8,7 @@ namespace Timekeeping.Application;
 public sealed class AttendanceApplicationService(IAttendanceApplicationAccess access, IAttendanceApplicationStore store,
     ITimekeepingOrganizationDirectory scope, IEmployeeReadScopeResolver scopes, ILeaveOrganizationDirectory employments,
     IAttendanceEvidence evidence, IEnumerable<IAttendanceTypeRules> rules, IApprovalConsumerService approvals,
-    AttendanceApprovalAttempt attempt, AttendanceApprovalProcessor processor, TimeProvider clock)
+    AttendanceApprovalAttempt attempt, AttendanceApprovalProcessor processor, TimeProvider clock, AttendanceWorkContextService workContext)
 {
     public async Task<AttendanceApplicationOptions> OptionsAsync(bool mine, CancellationToken ct)
     {
@@ -56,6 +56,24 @@ public sealed class AttendanceApplicationService(IAttendanceApplicationAccess ac
         return await evidence.ListAsync(employee, actor.EmployeeId == employee, ct);
     }
 
+    public async Task<AttendanceWorkContext> WorkContextAsync(Guid? employeeId, DateOnly workDate, CancellationToken ct)
+    {
+        var actor = access.Require(AttendanceApplicationPermissions.Manage, false);
+        var employee = Applicant(actor, employeeId);
+        await RequireEmployeeAsync(actor, employee, AttendanceApplicationPermissions.Manage, ct);
+        return await workContext.EvidenceAsync(actor.CompanyId, employee, workDate, ct);
+    }
+
+    public async Task<object> PreviewAsync(AttendanceApplicationInput input, CancellationToken ct)
+    {
+        var actor = access.Require(AttendanceApplicationPermissions.Manage, false);
+        var employee = Applicant(actor, input.EmployeeId);
+        await RequireEmployeeAsync(actor, employee, AttendanceApplicationPermissions.Manage, ct);
+        var row = new AttendanceApplication { CompanyId = actor.CompanyId, EmployeeId = employee, Type = input.Type };
+        row.Edit(null, input.From, input.To, input.Reason, input.Remarks, null, ApplicationDetails(input));
+        return await Rule(row).PreviewAsync(row, ct);
+    }
+
     public async Task<AttendanceApplicationView> SaveAsync(Guid? id, AttendanceApplicationInput input, CancellationToken ct)
     {
         var actor = access.Require(AttendanceApplicationPermissions.Manage, true);
@@ -70,8 +88,7 @@ public sealed class AttendanceApplicationService(IAttendanceApplicationAccess ac
         var chosen = files.Length == 0 ? [] : (await evidence.ListAsync(employee, employee == actor.EmployeeId, ct))
             .Where(file => files.Contains(new AttendanceEvidenceInput(file.DocumentId, file.VersionId))).ToArray();
         if (files.Length != chosen.Length) throw new ArgumentException("A selected supporting file is unavailable.");
-        var details = input.Details?.GetRawText();
-        if (details is { Length: > 24000 }) throw new ArgumentException("Application details exceed the supported size.");
+        var details = ApplicationDetails(input);
 
         var row = await store.WriteAsync(actor.CompanyId, async () =>
         {
@@ -99,12 +116,10 @@ public sealed class AttendanceApplicationService(IAttendanceApplicationAccess ac
             if (row.Status is AttendanceApplicationStatus.Submitted or AttendanceApplicationStatus.UnderApproval) return false;
             CheckVersion(row, version);
             if (!row.IsEditable) throw new InvalidOperationException("This application is already closed.");
-            var rule = rules.SingleOrDefault(item => item.Type == row.Type)
-                ?? throw new InvalidOperationException("Filing for this type is unavailable.");
             if (await store.HasConflictAsync(row, ct))
                 throw new InvalidOperationException("An active application already covers these work dates.");
-            var snapshot = await rule.PreviewAsync(row, ct);
-            row.Submit(actor.UserId, actor.EmployeeId, JsonSerializer.Serialize(snapshot), clock.GetUtcNow().UtcDateTime);
+            var snapshot = await Rule(row).PreviewAsync(row, ct);
+            row.Submit(actor.UserId, actor.EmployeeId, JsonSerializer.Serialize(snapshot, AttendanceRuleInput.Json), clock.GetUtcNow().UtcDateTime);
             Record(row, "Submitted", actor.UserId);
             return true;
         }, ct);
@@ -122,8 +137,17 @@ public sealed class AttendanceApplicationService(IAttendanceApplicationAccess ac
         var row = await store.WriteAsync(actor.CompanyId, async () =>
         {
             var app = await RequiredAsync(actor, id, permission, false, true, ct);
-            if (app.Status == target || app.CancellationTarget == target) return app;
+            if (app.Status == target || app.CancellationTarget == target && pending(app.Status)) return app;
             CheckVersion(app, input.Version);
+            if (app.Status == AttendanceApplicationStatus.Approved && target == AttendanceApplicationStatus.Cancelled)
+            {
+                var reason = input.Reason?.Trim() ?? "";
+                if (reason.Length is < 1 or > 500) throw new ArgumentException("Enter a cancellation reason of up to 500 characters.");
+                app.CancelApproved();
+                store.Add(new AttendanceApplicationEvent(app.CompanyId, app.Id, app.Version, "Approved authorization cancelled",
+                    app.Status, clock.GetUtcNow().UtcDateTime, actor.UserId, reason));
+                return app;
+            }
             app.RequestCancellation(target);
             Record(app, app.Status == target ? target.ToString() : $"{target} requested", actor.UserId);
             return app;
@@ -132,6 +156,9 @@ public sealed class AttendanceApplicationService(IAttendanceApplicationAccess ac
         attempt.CancellationPermission = permission;
         try { await approvals.CancelAsync(AttendanceApproval.Cycle(row), ct); }
         finally { attempt.CancellationPermission = null; }
+
+        static bool pending(AttendanceApplicationStatus status) =>
+            status is AttendanceApplicationStatus.Submitted or AttendanceApplicationStatus.UnderApproval;
     }
 
     private async Task<AttendanceApplication> RequiredAsync(TimekeepingActor actor, Guid id, string permission, bool mine,
@@ -189,4 +216,14 @@ public sealed class AttendanceApplicationService(IAttendanceApplicationAccess ac
     }
 
     private static JsonElement? Json(string? json) => json is null ? null : JsonSerializer.Deserialize<JsonElement>(json);
+
+    private IAttendanceTypeRules Rule(AttendanceApplication row) => rules.SingleOrDefault(item => item.Type == row.Type)
+        ?? throw new InvalidOperationException("Filing for this type is unavailable.");
+
+    private static string? ApplicationDetails(AttendanceApplicationInput input)
+    {
+        var details = input.Details?.GetRawText();
+        if (details is { Length: > 24000 }) throw new ArgumentException("Application details exceed the supported size.");
+        return details;
+    }
 }

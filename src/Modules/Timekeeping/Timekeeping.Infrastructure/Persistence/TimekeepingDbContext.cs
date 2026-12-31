@@ -96,7 +96,7 @@ public sealed partial class TimekeepingDbContext(
 
     private void GuardWrites()
     {
-        if (ChangeTracker.Entries().Any(entry => entry.Entity is AttendanceApplicationEvent or AttendanceApprovalReceipt &&
+        if (ChangeTracker.Entries().Any(entry => entry.Entity is AttendanceApplicationEvent or AttendanceApprovalReceipt or AttendanceAuthorization &&
             entry.State is EntityState.Modified or EntityState.Deleted))
             throw new InvalidOperationException("Attendance application history is append-only.");
         foreach (var entry in ChangeTracker.Entries<RawAttendanceTransaction>())

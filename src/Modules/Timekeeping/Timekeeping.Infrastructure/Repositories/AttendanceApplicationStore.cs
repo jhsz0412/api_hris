@@ -83,4 +83,5 @@ internal sealed class AttendanceApplicationStore(TimekeepingDbContext db) : IAtt
     public void Add(AttendanceApplication application) => db.AttendanceApplications.Add(application);
     public void Add(AttendanceApplicationEvent entry) => db.AttendanceApplicationEvents.Add(entry);
     public void Add(AttendanceApprovalReceipt receipt) => db.AttendanceApprovalReceipts.Add(receipt);
+    public void Add(AttendanceAuthorization authorization) => db.AttendanceAuthorizations.Add(authorization);
 }

@@ -174,3 +174,7 @@ CTO filing continues in My Leave. The filing marker keeps CTO tied to a publishe
 ### Phase 3 multi-date Change Schedule
 
 The existing Scheduling application supports a range of up to 31 dates. Select only the rows to change, compare current and proposed schedules, and optionally attach authorized Employee Files versions. The existing approval cycle applies all proposed revisions in one company transaction. Adjacent work, open overtime, leave and other pending changes are checked. A stale source revision blocks the entire change and keeps the original publication history.
+
+### Phase 4 DTR corrections
+
+One work date can have several correction lines for missing or incorrect in, out or break punches. Validation uses company-local timestamps, the published shift and matching raw evidence. Approval writes a separate authorization with the requested values, original punch references and approval ID. An authorized cancellation retains the snapshot and records the reason in history. The raw punch table remains append-only.

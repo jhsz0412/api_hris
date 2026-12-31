@@ -24,6 +24,13 @@ public sealed class AttendanceApplicationsController(AttendanceApplicationServic
     public Task<AttendanceEvidence[]> Evidence([FromQuery] Guid? employeeId, CancellationToken ct) =>
         applications.EvidenceAsync(employeeId, ct);
 
+    [HttpGet("work-context"), Authorize(Policy = "permission:" + AttendanceApplicationPermissions.Manage)]
+    public Task<AttendanceWorkContext> Context([FromQuery] Guid? employeeId, [FromQuery] DateOnly workDate, CancellationToken ct) =>
+        applications.WorkContextAsync(employeeId, workDate, ct);
+
+    [HttpPost("preview"), Authorize(Policy = "permission:" + AttendanceApplicationPermissions.Manage)]
+    public Task<object> Preview(AttendanceApplicationInput input, CancellationToken ct) => applications.PreviewAsync(input, ct);
+
     [HttpPost, Authorize(Policy = "permission:" + AttendanceApplicationPermissions.Manage)]
     public Task<AttendanceApplicationView> Create(AttendanceApplicationInput input, CancellationToken ct) =>
         applications.SaveAsync(null, input, ct);

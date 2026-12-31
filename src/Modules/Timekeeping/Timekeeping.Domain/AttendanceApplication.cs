@@ -129,8 +129,18 @@ public sealed class AttendanceApplication
         Status = outcome == AttendanceApplicationStatus.Cancelled ? CancellationTarget ?? outcome : outcome;
         Version++;
     }
+
+    public void CancelApproved()
+    {
+        if (Status != AttendanceApplicationStatus.Approved)
+            throw new InvalidOperationException("Only an approved attendance authorization can be cancelled this way.");
+        Status = AttendanceApplicationStatus.Cancelled;
+        Version++;
+    }
 }
 
 public sealed record AttendanceApplicationEvent(Guid CompanyId, Guid ApplicationId, int Version, string Action,
-    AttendanceApplicationStatus Status, DateTime OccurredAtUtc, Guid? ActorUserId);
+    AttendanceApplicationStatus Status, DateTime OccurredAtUtc, Guid? ActorUserId, string? Notes = null);
 public sealed record AttendanceApprovalReceipt(Guid CompanyId, Guid EventId, Guid ApplicationId, Guid SubmissionKey, Guid RequestId);
+public sealed record AttendanceAuthorization(Guid CompanyId, Guid ApplicationId, Guid EmployeeId, AttendanceApplicationType Type,
+    DateOnly From, DateOnly To, Guid ApprovalRequestId, DateTime ApprovedAtUtc, string SnapshotJson);

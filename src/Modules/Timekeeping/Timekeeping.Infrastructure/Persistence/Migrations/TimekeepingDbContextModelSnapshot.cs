@@ -168,6 +168,10 @@ namespace Timekeeping.Infrastructure.Persistence.Migrations
                     b.Property<Guid?>("ActorUserId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("Notes")
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<DateTime>("OccurredAtUtc")
                         .HasColumnType("datetime2");
 
@@ -201,6 +205,43 @@ namespace Timekeeping.Infrastructure.Persistence.Migrations
                     b.HasIndex("CompanyId", "ApplicationId");
 
                     b.ToTable("AttendanceApprovalReceipts", "Timekeeping");
+                });
+
+            modelBuilder.Entity("Timekeeping.Domain.AttendanceAuthorization", b =>
+                {
+                    b.Property<Guid>("CompanyId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ApplicationId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<Guid>("ApprovalRequestId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateTime>("ApprovedAtUtc")
+                        .HasColumnType("datetime2");
+
+                    b.Property<Guid>("EmployeeId")
+                        .HasColumnType("uniqueidentifier");
+
+                    b.Property<DateOnly>("From")
+                        .HasColumnType("date");
+
+                    b.Property<string>("SnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("nvarchar(max)");
+
+                    b.Property<DateOnly>("To")
+                        .HasColumnType("date");
+
+                    b.Property<int>("Type")
+                        .HasColumnType("int");
+
+                    b.HasKey("CompanyId", "ApplicationId");
+
+                    b.HasIndex("CompanyId", "EmployeeId", "From");
+
+                    b.ToTable("AttendanceAuthorizations", "Timekeeping");
                 });
 
             modelBuilder.Entity("Timekeeping.Domain.RawAttendanceTransaction", b =>
@@ -378,6 +419,15 @@ namespace Timekeeping.Infrastructure.Persistence.Migrations
                 });
 
             modelBuilder.Entity("Timekeeping.Domain.AttendanceApprovalReceipt", b =>
+                {
+                    b.HasOne("Timekeeping.Domain.AttendanceApplication", null)
+                        .WithMany()
+                        .HasForeignKey("CompanyId", "ApplicationId")
+                        .OnDelete(DeleteBehavior.NoAction)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("Timekeeping.Domain.AttendanceAuthorization", b =>
                 {
                     b.HasOne("Timekeeping.Domain.AttendanceApplication", null)
                         .WithMany()

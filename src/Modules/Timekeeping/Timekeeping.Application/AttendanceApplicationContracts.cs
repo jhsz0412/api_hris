@@ -38,7 +38,7 @@ public sealed record AttendanceApplicationRow(Guid Id, string Number, Guid Emplo
 public sealed record AttendanceApplicationView(AttendanceApplicationRow Item, string Reason, string? Remarks, int Version,
     AttendanceEvidence[] Evidence, JsonElement? Details, JsonElement? SubmittedSnapshot, string? RoutingError,
     AttendanceApplicationEvent[] History, ApprovalConsumerStatus? Approval);
-public sealed record AttendanceApplicationAction(int Version, AttendanceApplicationStatus? Target = null);
+public sealed record AttendanceApplicationAction(int Version, AttendanceApplicationStatus? Target = null, string? Reason = null);
 
 public interface IAttendanceTypeRules
 {
@@ -58,4 +58,5 @@ public interface IAttendanceApplicationStore
     void Add(AttendanceApplication application);
     void Add(AttendanceApplicationEvent entry);
     void Add(AttendanceApprovalReceipt receipt);
+    void Add(AttendanceAuthorization authorization);
 }
