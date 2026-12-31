@@ -41,6 +41,8 @@ public interface IOvertimeRequestDirectory
     Task<OvertimeScheduleDay[]> ScheduleAsync(Guid company, Guid employee, DateOnly from, DateOnly to, CancellationToken ct);
     Task<bool> LeaveConflictAsync(Guid company, Guid employee, DateOnly workDate, OvertimeWindow window,
         TimeZoneInfo zone, CancellationToken ct);
+    Task<bool> AttendanceConflictAsync(Guid company, Guid employee, DateOnly workDate, OvertimeWindow window,
+        CancellationToken ct) => Task.FromResult(false);
     Task<OvertimeEvidenceChoice[]> EvidenceAsync(OvertimeActor actor, Guid employee, CancellationToken ct);
 }
 

@@ -2,13 +2,15 @@ using System.Data;
 using System.Text.Json;
 using BuildingBlocks.Infrastructure;
 using Microsoft.EntityFrameworkCore;
+using Organization.Application.Interfaces;
 using Timekeeping.Application;
 using Timekeeping.Domain;
 using Timekeeping.Infrastructure.Persistence;
 
 namespace Timekeeping.Infrastructure.Repositories;
 
-internal sealed class AttendanceApplicationStore(TimekeepingDbContext db) : IAttendanceApplicationStore
+internal sealed class AttendanceApplicationStore(TimekeepingDbContext db, ICompanyContext companies)
+    : IAttendanceApplicationStore, IAttendanceAuthorizationReader
 {
     public async Task<T> WriteAsync<T>(Guid company, Func<Task<T>> action, CancellationToken ct)
     {
@@ -92,6 +94,68 @@ internal sealed class AttendanceApplicationStore(TimekeepingDbContext db) : IAtt
         }
     }
 
+    public Task<int> OutstandingAsync(Guid company, Guid employee, CancellationToken ct)
+    {
+        RequireCompany(company);
+        return db.AttendanceApplications.AsNoTracking().CountAsync(app => app.CompanyId == company &&
+            app.EmployeeId == employee && (app.Status == AttendanceApplicationStatus.Submitted ||
+                app.Status == AttendanceApplicationStatus.UnderApproval || app.Status == AttendanceApplicationStatus.Returned), ct);
+    }
+
+    public Task<AttendanceAuthorization[]> ApprovedAsync(Guid company, Guid employee, DateOnly rangeFrom, DateOnly rangeTo, CancellationToken ct)
+    {
+        RequireCompany(company);
+        new ExpectedWorkQuery { FromDate = rangeFrom, ToDate = rangeTo }.Validate();
+        return (from authorization in db.AttendanceAuthorizations.AsNoTracking()
+                join application in db.AttendanceApplications.AsNoTracking()
+                    on new { authorization.CompanyId, Id = authorization.ApplicationId } equals new { application.CompanyId, application.Id }
+                where authorization.CompanyId == company && authorization.EmployeeId == employee &&
+                    authorization.From <= rangeTo && authorization.To >= rangeFrom && application.Status == AttendanceApplicationStatus.Approved
+                orderby authorization.From, authorization.ApprovedAtUtc, authorization.ApplicationId
+                select authorization).ToArrayAsync(ct);
+    }
+
+    public async Task<bool> HasWorkConflictAsync(Guid company, Guid employee, DateOnly date, ExpectedWorkInterval? interval,
+        bool overtimeFiling, CancellationToken ct)
+    {
+        RequireCompany(company);
+        var from = DateOnly.FromDayNumber(Math.Max(DateOnly.MinValue.DayNumber, date.DayNumber - 1));
+        var to = DateOnly.FromDayNumber(Math.Min(DateOnly.MaxValue.DayNumber, date.DayNumber + 1));
+        var rows = await db.AttendanceApplications.AsNoTracking()
+            .Where(app => app.CompanyId == company && app.EmployeeId == employee && app.From <= to && from <= app.To &&
+                (app.Type == AttendanceApplicationType.OfficialBusiness || app.Type == AttendanceApplicationType.RemoteWork ||
+                    app.Type == AttendanceApplicationType.RestDayWork) &&
+                (app.Status == AttendanceApplicationStatus.Submitted || app.Status == AttendanceApplicationStatus.UnderApproval ||
+                    app.Status == AttendanceApplicationStatus.Approved) && app.SubmittedSnapshotJson != null)
+            .Select(app => new { app.Type, app.Status, app.From, app.To, app.SubmittedSnapshotJson }).ToArrayAsync(ct);
+        foreach (var row in rows)
+        {
+            using var snapshot = JsonDocument.Parse(row.SubmittedSnapshotJson!);
+            var root = snapshot.RootElement;
+            if (interval is null)
+            {
+                if (root.TryGetProperty("days", out var days)
+                    ? days.EnumerateArray().Any(day => day.GetProperty("schedule").GetProperty("workDate").Deserialize<DateOnly>() == date)
+                    : row.From <= date && date <= row.To)
+                    return true;
+                continue;
+            }
+            var windows = ReadWindows(root);
+            if (overtimeFiling && row.Type == AttendanceApplicationType.RestDayWork && row.Status == AttendanceApplicationStatus.Approved &&
+                root.TryGetProperty("requiresOvertime", out var required) && required.GetBoolean() &&
+                windows.Any(window => window.Start <= interval.Start && interval.End <= window.End))
+                continue;
+            if (windows.Any(window => window.Start < interval.End && interval.Start < window.End)) return true;
+        }
+        return false;
+    }
+
+    private void RequireCompany(Guid company)
+    {
+        if (companies.CompanyId != company || !companies.CanReadCompany(company))
+            throw new UnauthorizedAccessException();
+    }
+
     public async Task<bool> HasConflictAsync(AttendanceApplication application, ExpectedWorkInterval[] windows, CancellationToken ct)
     {
         var from = DateOnly.FromDayNumber(Math.Max(0, application.From.DayNumber - 1));
@@ -110,14 +174,19 @@ internal sealed class AttendanceApplicationStore(TimekeepingDbContext db) : IAtt
                 return true;
             if (windows.Length == 0 || other.SubmittedSnapshotJson is null) return false;
             using var snapshot = JsonDocument.Parse(other.SubmittedSnapshotJson);
-            var previous = snapshot.RootElement.TryGetProperty("windows", out var group) ? group.EnumerateArray().ToArray() :
-                snapshot.RootElement.TryGetProperty("window", out var single) ? [single] : [];
-            return previous.Any(prior => windows.Any(item =>
-                prior.GetProperty("start").GetDateTimeOffset() < item.End && item.Start < prior.GetProperty("end").GetDateTimeOffset()));
+            return ReadWindows(snapshot.RootElement).Any(prior => windows.Any(item => prior.Start < item.End && item.Start < prior.End));
         }
 
         static bool Placement(AttendanceApplicationType type) => type is AttendanceApplicationType.OfficialBusiness or
             AttendanceApplicationType.RemoteWork or AttendanceApplicationType.RestDayWork;
+    }
+
+    private static ExpectedWorkInterval[] ReadWindows(JsonElement root)
+    {
+        var windows = root.TryGetProperty("windows", out var group) ? group.EnumerateArray().ToArray() :
+            root.TryGetProperty("window", out var single) ? [single] : [];
+        return windows.Select(item => new ExpectedWorkInterval(item.GetProperty("start").GetDateTimeOffset(),
+            item.GetProperty("end").GetDateTimeOffset())).ToArray();
     }
 
     public Task<AttendanceApplicationEvent[]> HistoryAsync(Guid company, Guid id, CancellationToken ct) =>

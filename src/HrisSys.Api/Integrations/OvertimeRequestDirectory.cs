@@ -5,12 +5,13 @@ using Overtime.Application;
 using Overtime.Domain;
 using Scheduling.Application;
 using Scheduling.Domain;
+using Timekeeping.Application;
 
 namespace HrisSys.Api.Integrations;
 
 internal sealed class OvertimeRequestDirectory(IOrganizationRepository organization, IApprovalOrganizationDirectory companyDirectory,
     IEmployeeReadScopeResolver scopes, IEmployeeScheduleCalendar schedule, ICompanyCalendarConfiguration calendar,
-    ILeaveWorkConflictReader leave, EmployeeDocumentService documents) : IOvertimeRequestDirectory
+    ILeaveWorkConflictReader leave, EmployeeDocumentService documents, IAttendanceApplicationStore attendance) : IOvertimeRequestDirectory
 {
     public async Task<OvertimeEmployeeChoice[]> VisibleAsync(OvertimeActor actor, string permission, CancellationToken ct)
     {
@@ -94,6 +95,9 @@ internal sealed class OvertimeRequestDirectory(IOrganizationRepository organizat
             ? intervals.Any(interval => window.Overlaps(new(interval.Start, interval.End)))
             : day.Date == workDate || start <= day.Date && day.Date <= end);
     }
+
+    public Task<bool> AttendanceConflictAsync(Guid company, Guid employee, DateOnly workDate, OvertimeWindow window, CancellationToken ct) =>
+        attendance.HasWorkConflictAsync(company, employee, workDate, new(window.Start, window.End), true, ct);
 
     public async Task<OvertimeEvidenceChoice[]> EvidenceAsync(OvertimeActor actor, Guid employee, CancellationToken ct)
     {

@@ -7,12 +7,13 @@ using Organization.Application.Interfaces;
 using PersonnelManagement.Application;
 using PersonnelManagement.Domain;
 using Scheduling.Application;
+using Timekeeping.Application;
 
 namespace HrisSys.Api.Integrations;
 
 internal sealed class OffboardingReadiness(ICompanyContext company, IOrganizationRepository organization,
     IEmploymentContractRepository contracts, IIdentityRepository identity, ILeaveApplicationRepository leave,
-    IEmployeeScheduleCalendar schedule) : IOffboardingReadiness
+    IEmployeeScheduleCalendar schedule, IAttendanceApplicationStore attendance) : IOffboardingReadiness
 {
     public async Task<ClearanceReadiness> CheckAsync(OffboardingCase record, CancellationToken ct)
     {
@@ -83,7 +84,7 @@ internal sealed class OffboardingReadiness(ICompanyContext company, IOrganizatio
                 }
                 from = to.AddDays(1);
             }
-            scheduleReviewed = !anyPublished;
+            scheduleReviewed = !anyPublished && await attendance.OutstandingAsync(record.CompanyId, record.EmployeeId, ct) == 0;
         }
 
         return new(contractClosed, accountInactive, leaveReviewed, scheduleReviewed, documentTypes);

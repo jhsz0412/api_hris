@@ -26,8 +26,14 @@ namespace HrisSys.ApiTests;
 
 public sealed class TimekeepingAttendanceApiTests : WebApplicationFactory<Program>
 {
-    [Fact]
-    public async Task AttendanceCorrectionOutcomeIsIdempotentAndCancellationRetainsTheAuthorizedSnapshot()
+    [Theory]
+    [InlineData(AttendanceApplicationType.Dtr, AttendanceApproval.Code)]
+    [InlineData(AttendanceApplicationType.ExcuseTardiness, AttendanceApproval.Code)]
+    [InlineData(AttendanceApplicationType.OfficialBusiness, AttendanceApproval.OfficialBusinessCode)]
+    [InlineData(AttendanceApplicationType.RemoteWork, AttendanceApproval.Code)]
+    [InlineData(AttendanceApplicationType.Undertime, AttendanceApproval.Code)]
+    [InlineData(AttendanceApplicationType.RestDayWork, AttendanceApproval.Code)]
+    public async Task AttendanceOutcomeIsIdempotentAndCancellationRetainsTheAuthorizedSnapshot(AttendanceApplicationType type, string code)
     {
         using var client = await StartAsync();
         const string root = "/api/timekeeping/applications";
@@ -36,15 +42,22 @@ public sealed class TimekeepingAttendanceApiTests : WebApplicationFactory<Progra
         await using var scope = Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TimekeepingDbContext>();
         var row = new AttendanceApplication { CompanyId = Company.DefaultId, EmployeeId = employee,
-            Type = AttendanceApplicationType.Dtr, ApplicationDate = options.LocalToday };
+            Type = type, ApplicationDate = options.LocalToday };
         row.Edit(null, options.LocalToday, options.LocalToday, "Correct missing time", null, null, null);
-        const string snapshot = """{"corrections":[{"type":1,"timeIn":"2027-01-01T08:00:00+08:00","original":[]}]}""";
+        var start = new DateTimeOffset(options.LocalToday.ToDateTime(new TimeOnly(8, 0)), TimeSpan.FromHours(8));
+        var window = new ExpectedWorkInterval(start, start.AddHours(1));
+        var snapshot = System.Text.Json.JsonSerializer.Serialize(new { windows = new[] { window }, requiresOvertime = true },
+            new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web));
         row.Submit(Guid.NewGuid(), employee, snapshot, DateTime.UtcNow);
         db.AttendanceApplications.Add(row);
         await db.SaveChangesAsync();
-        var outcome = new ApprovalOutcomeV1(Guid.NewGuid(), row.CompanyId, AttendanceApproval.Code, row.Id, employee,
+        var outcome = new ApprovalOutcomeV1(Guid.NewGuid(), row.CompanyId, code, row.Id, employee,
             Guid.NewGuid(), row.SubmissionKey!.Value, ApprovalOutcome.Approved, DateTime.UtcNow);
-        var handler = scope.ServiceProvider.GetServices<IApprovalOutcomeHandler>().Single(item => item.ApplicationTypeCode == AttendanceApproval.Code);
+        var handler = scope.ServiceProvider.GetServices<IApprovalOutcomeHandler>().Single(item => item.ApplicationTypeCode == code);
+        using var company = scope.ServiceProvider.GetRequiredService<IAttendanceBackgroundCompany>().Enter(row.CompanyId);
+        var reader = scope.ServiceProvider.GetRequiredService<IAttendanceAuthorizationReader>();
+        var store = scope.ServiceProvider.GetRequiredService<IAttendanceApplicationStore>();
+        Assert.Equal(1, await store.OutstandingAsync(row.CompanyId, employee, default));
         await handler.ApplyAsync(outcome, default);
         await handler.ApplyAsync(outcome, default);
         var approved = (await db.AttendanceApplications.AsNoTracking().SingleAsync());
@@ -52,12 +65,26 @@ public sealed class TimekeepingAttendanceApiTests : WebApplicationFactory<Progra
         var authorization = Assert.Single(await db.AttendanceAuthorizations.AsNoTracking().ToArrayAsync());
         Assert.Equal(outcome.RequestId, authorization.ApprovalRequestId);
         Assert.Equal(snapshot, authorization.SnapshotJson);
+        Assert.Single(await reader.ApprovedAsync(row.CompanyId, employee, row.From, row.To, default));
+        await Assert.ThrowsAsync<UnauthorizedAccessException>(() => reader.ApprovedAsync(Guid.NewGuid(), employee, row.From, row.To, default));
+        var placement = type is AttendanceApplicationType.OfficialBusiness or AttendanceApplicationType.RemoteWork or AttendanceApplicationType.RestDayWork;
+        Assert.Equal(placement, await store.HasWorkConflictAsync(row.CompanyId, employee, row.From, window, false, default));
+        Assert.Equal(placement && type != AttendanceApplicationType.RestDayWork,
+            await store.HasWorkConflictAsync(row.CompanyId, employee, row.From, window, true, default));
+        var overview = await client.GetFromJsonAsync<AttendanceOverview>($"{root}/overview?from={row.From:yyyy-MM-dd}&to={row.To:yyyy-MM-dd}");
+        Assert.Equal(1, overview!.ApprovedCount);
+        Assert.Equal(row.From, Assert.Single(overview.Days).WorkDate);
+        var history = await client.GetFromJsonAsync<EmployeeAttendanceHistory>($"{root}/employees/{employee}");
+        Assert.Equal(row.Id, Assert.Single(history!.Applications).Id);
+        Assert.Equal(0, history.OutstandingCount);
         var cancelled = await client.PostAsJsonAsync($"{root}/{row.Id}/cancel",
             new AttendanceApplicationAction(approved.Version, AttendanceApplicationStatus.Cancelled, "New evidence"));
         cancelled.EnsureSuccessStatusCode();
         Assert.Equal(AttendanceApplicationStatus.Cancelled, (await db.AttendanceApplications.AsNoTracking().SingleAsync()).Status);
         Assert.Single(await db.AttendanceAuthorizations.AsNoTracking().ToArrayAsync());
         Assert.Single(await db.AttendanceApprovalReceipts.AsNoTracking().ToArrayAsync());
+        Assert.Empty(await reader.ApprovedAsync(row.CompanyId, employee, row.From, row.To, default));
+        Assert.False(await store.HasWorkConflictAsync(row.CompanyId, employee, row.From, window, false, default));
     }
 
     [Fact]

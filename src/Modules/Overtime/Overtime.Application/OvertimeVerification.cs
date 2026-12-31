@@ -103,7 +103,7 @@ public sealed class OvertimeVerificationService(IOvertimeAccess access, IOvertim
         if (id == Guid.Empty || input.OperationId == Guid.Empty) throw new ArgumentException("Record and operation IDs are required.");
         var permission = input.ResolveReview ? OvertimePermissions.VerificationReview : OvertimePermissions.VerificationManage;
         var actor = access.Require(permission, true);
-        return store.WriteAsync(actor.CompanyId, async () =>
+        return store.WriteWithScheduleAsync(actor.CompanyId, async () =>
         {
             var request = await store.RequestAsync(actor.CompanyId, id, true, ct);
             var history = await store.VerificationHistoryAsync(actor.CompanyId, id, ct);
@@ -138,7 +138,7 @@ public sealed class OvertimeVerificationService(IOvertimeAccess access, IOvertim
     {
         if (input.OperationId == Guid.Empty) throw new ArgumentException("An operation ID is required.");
         var actor = access.Require(OvertimePermissions.VerificationReview, true);
-        return store.WriteAsync(actor.CompanyId, async () =>
+        return store.WriteWithScheduleAsync(actor.CompanyId, async () =>
         {
             var (_, history, employee) = await LoadAsync(actor.CompanyId, id, ct);
             await RequireScopeAsync(actor, employee, OvertimePermissions.VerificationReview, ct);
@@ -210,6 +210,8 @@ public sealed class OvertimeVerificationService(IOvertimeAccess access, IOvertim
             issues.Add("Actual hours require review because the schedule is incomplete.");
         if (await directory.LeaveConflictAsync(company, employee, input.WorkDate, actual, zone, ct))
             issues.Add("Actual hours overlap pending or approved leave.");
+        if (await directory.AttendanceConflictAsync(company, employee, input.WorkDate, actual, ct))
+            issues.Add("Actual hours overlap a submitted or approved attendance work application.");
         if (await store.HasVerifiedOverlapAsync(company, employee, record, actual, ct))
             issues.Add("Actual hours overlap an already verified overtime interval.");
         return new(employment, zone.Id, plan?.PolicyId ?? currentPolicy?.Id, rules, actual, input.UnpaidBreakMinutes,

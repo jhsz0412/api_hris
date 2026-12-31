@@ -196,3 +196,17 @@ Remote Work uses the Attendance Application approval workflow and retains the pu
 Rest Day Work uses an explicitly published rest day, a planned interval with an overnight option, and integer break minutes. Existing overtime, active leave and adjacent published working shifts are checked before submission. A request that requires overtime authorization links to the existing Overtime workspace after approval. Overtime owns the separate filing, verification and compensation process.
 
 Run DatabaseSetup to synchronize the Timekeeping menu. Staff can filter company applications by employee and department and open the approved exception calendar and pending approval summary. The calendar displays counts by published work date. My Attendance Applications is listed under Employee Self-Service.
+
+### Phase 9 Reconciliation and source history
+
+Employee 201 and Offboarding read attendance application summaries through the existing Timekeeping read grant and employee scope. Reasons and files are available only through the authorized application detail and Employee Files checks. Scheduling clearance also checks submitted, under-approval and returned attendance applications for the departing employment.
+
+Leave and Overtime check active work authorizations during related filing. An approved Rest Day Work application flagged for overtime permits a separate overtime request within its approved interval. The Overtime policy, approval and verification stages still apply.
+
+The internal `IAttendanceAuthorizationReader` returns active authorizations for one company employment and date window, including the approval reference and original submitted snapshot. Cancellation removes an authorization from that read contract and the exception calendar while preserving the original record and cancellation event. Payroll and Timekeeping calculations remain deferred.
+
+Configure and activate the company approval workflows for `ATTENDANCE_APPLICATION` and `OFFICIAL_BUSINESS` in Centralized Approvals before accepting submissions. Use the existing approval registrations for Leave CTO and Change Schedule.
+
+The Timekeeping migration script was generated in idempotent mode. EF reported no pending model changes for Timekeeping, Scheduling, Leave, Overtime, Approvals, Organization or Navigation. Two full DatabaseSetup runs on a disposable SQL Server LocalDB verified the attendance migrations and Timekeeping navigation and preserved the row counts of 242 tables.
+
+Release verification passed 74 unit, 141 integration, 98 API and 2 architecture tests. Frontend lint, production build and all 212 tests passed.

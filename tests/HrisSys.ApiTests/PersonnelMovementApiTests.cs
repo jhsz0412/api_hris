@@ -183,7 +183,10 @@ public sealed class PersonnelMovementApiTests : WebApplicationFactory<Program>
         var options = (await client.GetFromJsonAsync<EmployeeMovementOptions>(Movements + "/options"))!;
         var promotion = options.MovementTypes.Single(t => t.Code == "PROMOTION").Id;
         var companyTransfer = options.MovementTypes.Single(t => t.Code == "COMPANY-TRANSFER").Id;
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var utcNow = DateTime.UtcNow;
+        var today = DateOnly.FromDateTime(utcNow);
+        var companyZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Manila");
+        var executionDate = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(utcNow, companyZone));
 
         var wf = await ReadAsync<ApprovalWorkflowDetails>(await client.PostAsJsonAsync("/api/approvals/workflows",
             new ApprovalWorkflowInput("EMPLOYEE_MOVEMENT", "MOVEMENT", "Movement approval", ApprovalMode.Sequential, 1,
@@ -248,7 +251,7 @@ public sealed class PersonnelMovementApiTests : WebApplicationFactory<Program>
             Movements + "/" + nowPromo.Id + "/submit", new MovementVersionInput(nowPromo.RowVersion)));
         var completedPromo = await DecideAndDeliverAsync(nowPromo.Id, ApprovalDecision.Approve);
         Assert.True(completedPromo.Status == "Completed", $"Status={completedPromo.Status}, Failure={completedPromo.FailureReason}");
-        Assert.Equal(today, completedPromo.ExecutedDate);
+        Assert.Equal(executionDate, completedPromo.ExecutedDate);
         Assert.NotNull(completedPromo.ExecutedAtUtc);
 
         await using (var scope = Services.CreateAsyncScope())

@@ -1,10 +1,20 @@
 using Leave.Application;
+using Overtime.Application;
 using Scheduling.Application;
 using Timekeeping.Application;
 
 namespace HrisSys.Api.Integrations;
 
-internal sealed class AttendanceWorkConflicts(ILeaveWorkConflictReader leave, IScheduleOvertimeCheck overtime) : IAttendanceWorkConflicts
+internal sealed class LeaveAttendanceConflict(IAttendanceApplicationStore attendance) : ILeaveAttendanceConflict
+{
+    public Task<bool> OverlapsAsync(Guid company, Guid employee, DateOnly workDate, DateTimeOffset? start,
+        DateTimeOffset? end, CancellationToken ct) =>
+        attendance.HasWorkConflictAsync(company, employee, workDate,
+            start is { } from && end is { } to ? new(from, to) : null, false, ct);
+}
+
+internal sealed class AttendanceWorkConflicts(ILeaveWorkConflictReader leave, IScheduleOvertimeCheck overtime,
+    IOvertimeStore overtimeStore) : IAttendanceWorkConflicts
 {
     public async Task<bool> LeaveAsync(Guid company, Guid employee, DateOnly date, ExpectedWorkInterval interval, CancellationToken ct)
     {
@@ -19,7 +29,8 @@ internal sealed class AttendanceWorkConflicts(ILeaveWorkConflictReader leave, IS
     {
         var (from, to) = Adjacent(date);
         return (await overtime.OpenAsync(company, [employee], from, to, ct))
-            .Any(row => row.StartsAt < interval.End && interval.Start < row.EndsAt);
+            .Any(row => row.StartsAt < interval.End && interval.Start < row.EndsAt) ||
+            await overtimeStore.HasVerifiedOverlapAsync(company, employee, Guid.Empty, new(interval.Start, interval.End), ct);
     }
 
     private static (DateOnly From, DateOnly To) Adjacent(DateOnly date) =>

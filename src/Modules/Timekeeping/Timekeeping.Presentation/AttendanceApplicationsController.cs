@@ -20,6 +20,10 @@ public sealed class AttendanceApplicationsController(AttendanceApplicationServic
     public Task<AttendanceOverview> Overview([FromQuery] AttendanceApplicationFilter filter, CancellationToken ct) =>
         applications.OverviewAsync(filter, ct);
 
+    [HttpGet("employees/{employee:guid}")]
+    public Task<EmployeeAttendanceHistory> Employee(Guid employee, CancellationToken ct) =>
+        applications.EmployeeHistoryAsync(employee, ct);
+
     [HttpGet("{id:guid}")]
     public Task<AttendanceApplicationView> Details(Guid id, [FromQuery] bool mine, CancellationToken ct) =>
         applications.DetailsAsync(id, mine, ct);

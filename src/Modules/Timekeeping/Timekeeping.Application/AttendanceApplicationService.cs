@@ -37,6 +37,16 @@ public sealed class AttendanceApplicationService(IAttendanceApplicationAccess ac
         return await store.OverviewAsync(actor.CompanyId, ids, filter with { Status = null }, ct);
     }
 
+    public async Task<EmployeeAttendanceHistory> EmployeeHistoryAsync(Guid employee, CancellationToken ct)
+    {
+        var permission = AttendanceApplicationPermissions.Read;
+        var actor = access.Require(permission, false);
+        await RequireEmployeeAsync(actor, employee, permission, ct);
+        var count = await store.OutstandingAsync(actor.CompanyId, employee, ct);
+        var rows = await store.ListAsync(actor.CompanyId, [employee], new(null, null, employee, null, null, null), ct);
+        return new(count, rows.Select(Row).ToArray());
+    }
+
     public async Task<AttendanceApplicationRow[]> ListAsync(bool mine, AttendanceApplicationFilter filter, CancellationToken ct)
     {
         var permission = mine ? AttendanceApplicationPermissions.Mine : AttendanceApplicationPermissions.Read;

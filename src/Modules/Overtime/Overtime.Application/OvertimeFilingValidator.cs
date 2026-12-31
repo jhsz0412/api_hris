@@ -48,6 +48,8 @@ public sealed class OvertimeFilingValidator(IOvertimeStore store, IOvertimeReque
             issues.Add(new("Overtime overlaps a published regular shift.", false));
         if (await directory.LeaveConflictAsync(company, draft.EmployeeId, draft.WorkDate, window, zone, ct))
             issues.Add(new("Overtime overlaps pending or approved leave.", false));
+        if (await directory.AttendanceConflictAsync(company, draft.EmployeeId, draft.WorkDate, window, ct))
+            issues.Add(new("Overtime overlaps a submitted or approved attendance work application.", false));
 
         var periodFrom = new DateOnly(first.Year, first.Month, 1).AddDays(-7);
         var periodTo = new DateOnly(last.Year, last.Month, 1).AddMonths(1).AddDays(6);

@@ -19,7 +19,9 @@ public static class DependencyInjection
         services.AddScoped<SimulationAttendanceSeeder>();
         services.AddScoped<RawAttendanceService>();
         services.AddScoped<ExpectedWorkService>();
-        services.AddScoped<IAttendanceApplicationStore, AttendanceApplicationStore>();
+        services.AddScoped<AttendanceApplicationStore>();
+        services.AddScoped<IAttendanceApplicationStore>(sp => sp.GetRequiredService<AttendanceApplicationStore>());
+        services.AddScoped<IAttendanceAuthorizationReader>(sp => sp.GetRequiredService<AttendanceApplicationStore>());
         services.AddScoped<IAttendanceRawEvidence, RawAttendanceRepository>();
         services.AddScoped<AttendanceWorkContextService>();
         services.AddScoped<IAttendanceTypeRules, DtrApplicationRules>();

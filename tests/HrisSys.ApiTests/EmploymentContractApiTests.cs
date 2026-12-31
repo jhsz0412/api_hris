@@ -463,7 +463,8 @@ public sealed class EmploymentContractApiTests : WebApplicationFactory<Program>
         using var client = seed.Admin;
         var options = (await client.GetFromJsonAsync<EmploymentContractOptions>(Contracts + "/options"))!;
         var permanent = options.ContractTypes.Single(t => t.Code == "PERMANENT").Id;
-        var today = DateOnly.FromDateTime(DateTime.UtcNow);
+        var companyZone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Manila");
+        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, companyZone));
 
         var wf = await ReadAsync<ApprovalWorkflowDetails>(await client.PostAsJsonAsync("/api/approvals/workflows",
             new ApprovalWorkflowInput("EMPLOYMENT_CONTRACT", "CONTRACT", "Contract approval", ApprovalMode.Sequential, 1,

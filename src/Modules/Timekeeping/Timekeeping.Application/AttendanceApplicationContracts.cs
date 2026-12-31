@@ -43,6 +43,7 @@ public sealed record AttendanceApplicationView(AttendanceApplicationRow Item, st
 public sealed record AttendanceApplicationAction(int Version, AttendanceApplicationStatus? Target = null, string? Reason = null);
 public sealed record AttendanceCalendarDay(DateOnly WorkDate, int ApprovedCount);
 public sealed record AttendanceOverview(int PendingCount, int ApprovedCount, AttendanceCalendarDay[] Days);
+public sealed record EmployeeAttendanceHistory(int OutstandingCount, AttendanceApplicationRow[] Applications);
 
 public interface IAttendanceTypeRules
 {
@@ -56,6 +57,9 @@ public interface IAttendanceApplicationStore
     Task<AttendanceApplication?> FindAsync(Guid company, Guid id, bool track, CancellationToken ct);
     Task<AttendanceApplication[]> ListAsync(Guid company, Guid[] employees, AttendanceApplicationFilter filter, CancellationToken ct);
     Task<AttendanceOverview> OverviewAsync(Guid company, Guid[] employees, AttendanceApplicationFilter filter, CancellationToken ct);
+    Task<int> OutstandingAsync(Guid company, Guid employee, CancellationToken ct);
+    Task<bool> HasWorkConflictAsync(Guid company, Guid employee, DateOnly date, ExpectedWorkInterval? interval,
+        bool overtimeFiling, CancellationToken ct);
     Task<bool> HasConflictAsync(AttendanceApplication application, ExpectedWorkInterval[] windows, CancellationToken ct);
     Task<AttendanceApplicationEvent[]> HistoryAsync(Guid company, Guid id, CancellationToken ct);
     Task<AttendanceApprovalReceipt?> ReceiptAsync(Guid company, Guid eventId, CancellationToken ct);

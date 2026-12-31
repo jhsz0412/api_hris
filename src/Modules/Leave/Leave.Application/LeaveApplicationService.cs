@@ -7,7 +7,8 @@ namespace Leave.Application;
 
 public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicationRepository applications,
     ILeavePolicyRepository policies, ILeaveBalanceRepository balances, ILeaveOrganizationDirectory organization,
-    ILeaveCalendarProvider calendars, IFileMalwareScanner scanner, TimeProvider clock, IScheduleOvertimeCheck overtime)
+    ILeaveCalendarProvider calendars, IFileMalwareScanner scanner, TimeProvider clock, IScheduleOvertimeCheck overtime,
+    ILeaveAttendanceConflict? attendance = null)
 {
     public const int MaxAttachmentBytes = 5 * 1024 * 1024;
     private const int MaxAttachments = 3;
@@ -223,6 +224,25 @@ public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicati
             ? intervals.Any(interval => interval.Start < request.EndsAt && request.StartsAt < interval.End)
             : day.Date == request.WorkDate)))
             throw new InvalidOperationException("The requested leave overlaps submitted or approved overtime. Resolve the overtime conflict before filing.");
+        if (attendance is not null)
+        {
+            foreach (var day in calculation.Days)
+            {
+                var conflict = false;
+                if (day.CoveredIntervals is { Length: > 0 } intervals)
+                {
+                    foreach (var interval in intervals)
+                        if (await attendance.OverlapsAsync(company, employee, day.Date, interval.Start, interval.End, ct))
+                        {
+                            conflict = true;
+                            break;
+                        }
+                }
+                else conflict = await attendance.OverlapsAsync(company, employee, day.Date, null, null, ct);
+                if (conflict)
+                    throw new InvalidOperationException("The requested leave overlaps a submitted or approved attendance work application.");
+            }
+        }
         return (type, period, calculation);
     }
 
