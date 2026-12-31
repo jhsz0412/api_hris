@@ -129,6 +129,10 @@ Attachments are limited to three files per application and 5 MB per file. The up
 
 ## Phase 4 — Centralized Approvals
 
+The Leave V2 Overview in **Leave Administration** counts pending, approved and upcoming approved applications. Users with balance management can also see current-period available and used days, utilization and credits expiring within 30 days. The Leave Calendar in this workspace shows approved work dates for the selected company and optional department. The calendar contains employee names, dates and day quantities. Reasons, medical information, leave type names and attachments are outside the calendar payload.
+
+My Leave shows applicable company policies and, with balance read access, the signed-in employment's balances, upcoming expiration, available CTO and credit transaction history. The existing My Balances route offers the same own-employment ledger view.
+
 Create and activate a `LEAVE` workflow under Approval Workflows. The API registers its source adapter, outcome handler and recovery worker together. `POST /api/leave/applications/{id}/submit` requires the current draft row version. It rechecks policy, employment, dates, overlap and any required attachment. It stores the final day breakdown and a `LeaveSubmissionIntent` with a stable cycle key, then adds a `Reservation` ledger entry for balance-bearing leave. These changes commit together and set the application to `SubmissionPending`.
 
 After commit, Leave calls `IApprovalConsumerService.SubmitAsync`. A receipt moves the application to `Pending`. The recovery worker retries unacknowledged intents with bounded backoff using the same key. A transactionally claimed lease fences stale attempts in the source adapter. Connection failures and timeouts keep reservations in place. A confirmed routing rejection releases the reservation, reports the error and returns the application to Draft. The rejected routing attempt remains recorded. Repeated submission of a live cycle returns that cycle.

@@ -46,6 +46,31 @@ internal sealed class LeaveApplicationRepository(LeaveDbContext db, LeaveWriteTr
     public Task<bool> PeriodHasApplicationsAsync(Guid companyId, Guid periodId, CancellationToken ct) =>
         db.Applications.AnyAsync(app => app.CompanyId == companyId && app.LeavePeriodId == periodId, ct);
 
+    public async Task<LeaveApplicationCounts> CountsAsync(Guid companyId, Guid[]? employees, DateOnly today, CancellationToken ct)
+    {
+        var query = CompanyApplications(companyId, employees);
+        var states = await query.GroupBy(app => app.Status).Select(group => new { Status = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(row => row.Status, row => row.Count, ct);
+        var upcoming = await query.CountAsync(app => app.Status == LeaveApplicationStatus.Approved &&
+            app.Days.Any(day => day.Date >= today), ct);
+        return new(states.GetValueOrDefault(LeaveApplicationStatus.SubmissionPending) + states.GetValueOrDefault(LeaveApplicationStatus.Pending),
+            states.GetValueOrDefault(LeaveApplicationStatus.Approved), upcoming);
+    }
+
+    public Task<LeaveCalendarDate[]> ApprovedDaysAsync(Guid companyId, Guid[]? employees, DateOnly startDate, DateOnly endDate, CancellationToken ct) =>
+        (from app in CompanyApplications(companyId, employees)
+         where app.Status == LeaveApplicationStatus.Approved && app.StartDate <= endDate && startDate <= app.EndDate
+         from day in app.Days
+         where startDate <= day.Date && day.Date <= endDate
+         select new LeaveCalendarDate(app.EmployeeId, day.Date,
+             day.HourlyDays ?? (day.Portion == LeaveDayPortion.Full ? 1m : 0.5m))).ToArrayAsync(ct);
+
+    private IQueryable<LeaveApplication> CompanyApplications(Guid companyId, Guid[]? employees)
+    {
+        var query = db.Applications.AsNoTracking().Where(app => app.CompanyId == companyId);
+        return employees is null ? query : query.Where(app => employees.Contains(app.EmployeeId));
+    }
+
     public void Add(LeaveApplication application) => db.Applications.Add(application);
     public void Remove(LeaveApplication application) => db.Applications.Remove(application);
 

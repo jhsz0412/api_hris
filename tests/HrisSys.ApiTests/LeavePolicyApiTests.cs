@@ -367,6 +367,17 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
         Assert.Equal("Approved", (await clientB.GetFromJsonAsync<LeaveApplicationDetails>($"{route}/{setupB.Application.Id}"))!.Application.Status);
         Assert.Equal("Pending", (await clientA.GetFromJsonAsync<LeaveApplicationDetails>($"{route}/{setupA.Application.Id}"))!.Application.Status);
         Assert.Equal(1m, Assert.Single((await clientB.GetFromJsonAsync<LeaveBalanceResponse[]>(balances + "/me"))!).ConsumedDays);
+        const string calendar = "/api/leave/administration/calendar?from=2027-01-04&to=2027-01-04";
+        var department = Assert.Single((await clientB.GetFromJsonAsync<LeaveAdminOptions>("/api/leave/administration/options"))!.Departments!);
+        var calendarRows = await clientB.GetFromJsonAsync<LeaveCalendarRow[]>(calendar + "&departmentId=" + department.Id);
+        Assert.Equal(employeeB, Assert.Single(calendarRows!).EmployeeId);
+        Assert.Empty((await clientA.GetFromJsonAsync<LeaveCalendarRow[]>(calendar))!);
+        Assert.Equal(HttpStatusCode.NotFound, (await clientA.GetAsync(calendar + "&departmentId=" + department.Id)).StatusCode);
+        var overview = await clientB.GetFromJsonAsync<LeaveOverview>("/api/leave/administration/overview");
+        Assert.Equal(new LeaveApplicationCounts(0, 1, 1), overview!.Applications);
+        var mine = $"{balances}/me/history?leaveTypeId={setupB.Application.LeaveTypeId}&leavePeriodId={setupB.PeriodId}";
+        Assert.Contains((await clientB.GetFromJsonAsync<LeaveLedgerEntryResponse[]>(mine))!, entry => entry.EntryType == "Consumption");
+        Assert.Empty((await clientA.GetFromJsonAsync<LeaveLedgerEntryResponse[]>(mine))!);
 
         async Task<LeaveApplicationDetails> PrepareAsync(HttpClient client, Guid employee, ApprovalMode mode, int levels, decimal grant)
         {
@@ -570,6 +581,7 @@ public sealed class LeavePolicyApiTests : WebApplicationFactory<Program>
         Select(reader, Company.DefaultId);
         Assert.Single((await reader.GetFromJsonAsync<LeaveBalanceResponse[]>(balances + "/me"))!);
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync(balances + "/history")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await reader.GetAsync("/api/leave/administration/overview")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await reader.PostAsJsonAsync(balances + "/adjustments", debit)).StatusCode);
     }
 

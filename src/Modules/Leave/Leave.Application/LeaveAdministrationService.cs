@@ -6,7 +6,7 @@ namespace Leave.Application;
 public sealed class LeaveAdministrationService(ILeaveAccess access, ILeaveApplicationRepository applications,
     ILeavePolicyRepository policies, ILeaveBalanceRepository balances, ILeaveSubmissionStore submissions,
     LeaveApplicationService drafts, LeaveSubmissionService workflow, ILeaveOrganizationDirectory organization,
-    ILeaveCalendarProvider calendar, TimeProvider clock)
+    ILeaveCalendarProvider calendar, TimeProvider clock, IApprovalOrganizationDirectory departments)
 {
     public async Task<LeaveAdminOptions> OptionsAsync(CancellationToken ct)
     {
@@ -15,7 +15,65 @@ public sealed class LeaveAdministrationService(ILeaveAccess access, ILeaveApplic
         var employees = await organization.EmploymentsAsync(actor.CompanyId, today, null, ct);
         var types = await policies.ListTypesAsync(actor.CompanyId, ct);
         return new(employees.Select(employee => new LeaveBalanceEmployeeOption(employee.EmployeeId, employee.EmployeeNumber, employee.Name)).ToArray(),
-            types.Select(type => new LeaveApplicationTypeOption(type.Id, type.Name, type.RequiresBalance, type.RequiresAttachment)).ToArray());
+            types.Select(type => new LeaveApplicationTypeOption(type.Id, type.Name, type.RequiresBalance, type.RequiresAttachment)).ToArray(),
+            await departments.DepartmentsAsync(actor.CompanyId, null, ct), today);
+    }
+
+    public async Task<LeaveOverview> OverviewAsync(Guid? departmentId, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(LeavePermissions.AdministrationRead, false);
+        var today = (await calendar.GetClockAsync(actor.CompanyId, ct)).LocalToday;
+        var employees = await DepartmentEmploymentsAsync(actor.CompanyId, departmentId, today, ct);
+        var counts = await applications.CountsAsync(actor.CompanyId, employees, today, ct);
+        if (!actor.CanManageBalances) return new(counts, null);
+
+        var currentPeriods = (await balances.ListPeriodsAsync(actor.CompanyId, null, ct))
+            .Where(period => period.StartDate <= today && today <= period.EndDate).Select(period => period.Id).ToHashSet();
+        var employeeIds = employees?.ToHashSet();
+        var accounts = (await balances.ListAccountsAsync(actor.CompanyId, null, null, null, ct))
+            .Where(account => currentPeriods.Contains(account.LeavePeriodId) &&
+                (employeeIds is null || employeeIds.Contains(account.EmployeeId))).ToArray();
+        var entries = (await balances.BalanceEntriesAsync(actor.CompanyId,
+            accounts.Select(account => account.EmployeeId).Distinct().ToArray(), null, null, ct))
+            .ToLookup(entry => (entry.EmployeeId, entry.LeaveTypeId, entry.LeavePeriodId));
+        var through = today.AddDays(30);
+        decimal available = 0, expiring = 0, used = 0, reserved = 0;
+        foreach (var account in accounts)
+        {
+            var remaining = LeaveCreditBalances.Remaining(account,
+                entries[(account.EmployeeId, account.LeaveTypeId, account.LeavePeriodId)].ToArray());
+            available += account.AvailableDays - remaining.Where(credit => credit.ExpiresOn < today).Sum(credit => credit.Days);
+            expiring += remaining.Where(credit => credit.ExpiresOn >= today && credit.ExpiresOn <= through).Sum(credit => credit.Days);
+            used += account.ConsumedDays;
+            reserved += account.ReservedDays;
+        }
+        var denominator = available + used + reserved;
+        return new(counts, new(available, used, denominator > 0 ? decimal.Round(100 * used / denominator, 1) : 0, expiring, through));
+    }
+
+    public async Task<LeaveCalendarRow[]> CalendarAsync(Guid? departmentId, DateOnly from, DateOnly to, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(LeavePermissions.AdministrationRead, false);
+        if (from == default || to < from || to.DayNumber - from.DayNumber >= 93)
+            throw new ArgumentException("Select a calendar range of 1 to 93 days.");
+        var today = (await calendar.GetClockAsync(actor.CompanyId, ct)).LocalToday;
+        var employees = await DepartmentEmploymentsAsync(actor.CompanyId, departmentId, today, ct);
+        var rows = await applications.ApprovedDaysAsync(actor.CompanyId, employees, from, to, ct);
+        if (rows.Length == 0) return [];
+        var names = (await organization.EmploymentsAsync(actor.CompanyId, today, rows.Select(row => row.EmployeeId).Distinct().ToArray(), ct))
+            .ToDictionary(employee => employee.EmployeeId, employee => employee.Name);
+        return rows.GroupBy(row => (row.EmployeeId, row.WorkDate)).Select(group => new LeaveCalendarRow(
+            group.Key.EmployeeId, names.GetValueOrDefault(group.Key.EmployeeId, "Unavailable employment"),
+            group.Key.WorkDate, group.Sum(row => row.Days))).OrderBy(row => row.WorkDate).ThenBy(row => row.EmployeeName).ToArray();
+    }
+
+    private async Task<Guid[]?> DepartmentEmploymentsAsync(Guid company, Guid? departmentId, DateOnly today, CancellationToken ct)
+    {
+        if (departmentId is not Guid department) return null;
+        if ((await departments.DepartmentsAsync(company, [department], ct)).Length != 1)
+            throw new KeyNotFoundException("Department not found in the selected company.");
+        return (await organization.EmploymentsAsync(company, today, null, ct)).Where(employee => employee.DepartmentId == department)
+            .Select(employee => employee.EmployeeId).ToArray();
     }
 
     public async Task<LeaveAdminRow[]> ListAsync(LeaveAdminFilter filter, CancellationToken ct)

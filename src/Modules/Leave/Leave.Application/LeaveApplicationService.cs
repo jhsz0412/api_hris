@@ -19,11 +19,19 @@ public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicati
         var types = await policies.ListTypesAsync(actor.CompanyId, ct);
         var employees = actor.CanApplyForOthers
             ? await organization.EmploymentsAsync(actor.CompanyId, clock.LocalToday, null, ct) : [];
+        var own = actor.EmployeeId is Guid employeeId
+            ? employees.FirstOrDefault(employee => employee.EmployeeId == employeeId) ??
+                (await organization.EmploymentsAsync(actor.CompanyId, clock.LocalToday, [employeeId], ct)).SingleOrDefault()
+            : null;
+        var applicable = own is not { IsEligible: true } ? [] : types.Where(type => type.IsActive &&
+                type.IsEligibleFor(own.EmploymentTypeId, own.JobClassification, own.EmploymentStartDate, clock.LocalToday))
+            .Select(type => new ApplicableLeavePolicy(type.Id, type.Name, type.Description, type.IsPaid, type.RequiresBalance,
+                type.RequiresAttachment, type.MinimumNoticeDays, type.MaximumDaysPerRequest, type.Settings())).ToArray();
         return new(actor.EmployeeId, types.Where(type => type.IsActive)
                 .Select(type => new LeaveApplicationTypeOption(type.Id, type.Name, type.RequiresBalance, type.RequiresAttachment,
                     type.AllowFullDay, type.AllowHalfDay, type.AllowHourly)).ToArray(),
             employees.Select(employee => new LeaveBalanceEmployeeOption(employee.EmployeeId, employee.EmployeeNumber, employee.Name)).ToArray(),
-            clock.LocalToday);
+            clock.LocalToday, applicable);
     }
 
     public async Task<LeaveApplicationSummary[]> ListAsync(int offset, CancellationToken ct)

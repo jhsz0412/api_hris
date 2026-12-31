@@ -17,6 +17,14 @@ public sealed class LeaveAdministrationController(LeaveAdministrationService ser
     [HttpGet("options"), Authorize(Policy = "permission:" + LeavePermissions.AdministrationRead)]
     public Task<LeaveAdminOptions> Options(CancellationToken ct) => service.OptionsAsync(ct);
 
+    [HttpGet("overview"), Authorize(Policy = "permission:" + LeavePermissions.AdministrationRead)]
+    public Task<LeaveOverview> Overview([FromQuery] Guid? departmentId, CancellationToken ct) =>
+        service.OverviewAsync(departmentId, ct);
+
+    [HttpGet("calendar"), Authorize(Policy = "permission:" + LeavePermissions.AdministrationRead)]
+    public Task<LeaveCalendarRow[]> Calendar([FromQuery] Guid? departmentId, [FromQuery] DateOnly from, [FromQuery] DateOnly to,
+        CancellationToken ct) => service.CalendarAsync(departmentId, from, to, ct);
+
     [HttpGet("{id:guid}"), Authorize(Policy = "permission:" + LeavePermissions.AdministrationRead)]
     public Task<LeaveAdminDetails> Details(Guid id, CancellationToken ct) => service.DetailsAsync(id, ct);
 

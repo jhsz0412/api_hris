@@ -28,7 +28,7 @@ public static class LeaveWriteResources
 }
 
 public sealed record LeaveActor(Guid CompanyId, Guid UserId, Guid? EmployeeId = null, bool CanApplyForOthers = false,
-    bool CanViewSensitiveLeave = false, bool CanCancelApprovedLeave = false);
+    bool CanViewSensitiveLeave = false, bool CanCancelApprovedLeave = false, bool CanManageBalances = false);
 
 public interface ILeaveAccess
 {

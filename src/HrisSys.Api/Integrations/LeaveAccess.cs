@@ -15,7 +15,8 @@ internal sealed class LeaveAccess(CurrentAccess current, ICompanyContext scope) 
             !HasPermission(permission, companyId))
             throw new UnauthorizedAccessException();
         return new LeaveActor(companyId, current.Id, current.EmployeeId, current.HasGlobal(LeavePermissions.ApplyForOthers),
-            current.HasGlobal(LeavePermissions.AdministrationSensitive), current.HasGlobal(LeavePermissions.AdministrationCancel));
+            current.HasGlobal(LeavePermissions.AdministrationSensitive), current.HasGlobal(LeavePermissions.AdministrationCancel),
+            current.HasGlobal(LeavePermissions.BalancesManage));
     }
 
     private bool HasPermission(string permission, Guid companyId) =>

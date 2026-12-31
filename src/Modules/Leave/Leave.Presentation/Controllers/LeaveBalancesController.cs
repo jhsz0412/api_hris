@@ -10,6 +10,10 @@ public sealed class LeaveBalancesController(LeaveBalanceService service, LeaveCr
     [HttpGet("me"), Authorize(Policy = "permission:" + LeavePermissions.BalancesRead)]
     public Task<LeaveBalanceResponse[]> My(CancellationToken ct) => service.MyBalancesAsync(ct);
 
+    [HttpGet("me/history"), Authorize(Policy = "permission:" + LeavePermissions.BalancesRead)]
+    public Task<LeaveLedgerEntryResponse[]> MyHistory([FromQuery] Guid leaveTypeId, [FromQuery] Guid leavePeriodId,
+        CancellationToken ct) => service.MyHistoryAsync(leaveTypeId, leavePeriodId, ct);
+
     [HttpGet, Authorize(Policy = "permission:" + LeavePermissions.BalancesManage)]
     public Task<LeaveBalanceResponse[]> List([FromQuery] Guid? employeeId, [FromQuery] Guid? leaveTypeId,
         [FromQuery] Guid? leavePeriodId, CancellationToken ct) =>

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using Leave.Domain;
+using Organization.Application.Interfaces;
 
 namespace Leave.Application;
 
@@ -17,6 +18,8 @@ public interface ILeaveApplicationRepository
     void AddAttachment(LeaveAttachment attachment);
     void RemoveAttachment(LeaveAttachment attachment);
     Task<LeaveApplication[]> ListCompanyAsync(Guid companyId, LeaveAdminFilter filter, CancellationToken ct);
+    Task<LeaveApplicationCounts> CountsAsync(Guid companyId, Guid[]? employees, DateOnly today, CancellationToken ct);
+    Task<LeaveCalendarDate[]> ApprovedDaysAsync(Guid companyId, Guid[]? employees, DateOnly from, DateOnly to, CancellationToken ct);
     Task<LeaveApplicationEvent[]> HistoryAsync(Guid companyId, Guid applicationId, CancellationToken ct);
     void AddEvent(LeaveApplicationEvent entry);
 }
@@ -28,7 +31,8 @@ public sealed record LeaveHistoryItem(int Sequence, string Kind, string Status, 
 public sealed record LeaveAdminRow(LeaveApplicationSummary Application, string EmployeeName, string EmployeeNumber);
 public sealed record LeaveAdminDetails(LeaveAdminRow Item, LeaveHistoryItem[] History, LeaveApprovalProgress? Approval,
     LeaveApplicationDetails? PrivateDetails, bool CanCancel, byte[] RowVersion, LeaveCalculatedDay[] Days);
-public sealed record LeaveAdminOptions(LeaveBalanceEmployeeOption[] Employees, LeaveApplicationTypeOption[] LeaveTypes);
+public sealed record LeaveAdminOptions(LeaveBalanceEmployeeOption[] Employees, LeaveApplicationTypeOption[] LeaveTypes,
+    ApprovalOrganizationDepartment[]? Departments = null, DateOnly? LocalToday = null);
 public sealed record ApprovedLeaveCancellationInput([Required] byte[] RowVersion, [Required] string Reason);
 
 public sealed record LeaveDraftInput(Guid LeaveTypeId, Guid? EmployeeId, DateOnly StartDate, DateOnly EndDate,
@@ -37,7 +41,15 @@ public sealed record LeaveDraftInput(Guid LeaveTypeId, Guid? EmployeeId, DateOnl
 public sealed record LeaveApplicationTypeOption(Guid Id, string Name, bool RequiresBalance, bool RequiresAttachment,
     bool AllowFullDay = true, bool AllowHalfDay = true, bool AllowHourly = false);
 public sealed record LeaveApplicationOptions(Guid? EmployeeId, LeaveApplicationTypeOption[] LeaveTypes,
-    LeaveBalanceEmployeeOption[] Employees, DateOnly LocalToday);
+    LeaveBalanceEmployeeOption[] Employees, DateOnly LocalToday, ApplicableLeavePolicy[]? ApplicablePolicies = null);
+public sealed record ApplicableLeavePolicy(Guid Id, string Name, string? Description, bool IsPaid, bool RequiresBalance,
+    bool RequiresAttachment, int MinimumNoticeDays, decimal? MaximumDaysPerRequest, LeavePolicySettings Settings);
+public sealed record LeaveApplicationCounts(int Pending, int Approved, int Upcoming);
+public sealed record LeaveCalendarDate(Guid EmployeeId, DateOnly WorkDate, decimal Days);
+public sealed record LeaveCalendarRow(Guid EmployeeId, string EmployeeName, DateOnly WorkDate, decimal Days);
+public sealed record LeaveBalanceOverview(decimal AvailableDays, decimal UsedDays, decimal UtilizationPercent, decimal ExpiringDays,
+    DateOnly ExpiringThrough);
+public sealed record LeaveOverview(LeaveApplicationCounts Applications, LeaveBalanceOverview? Balances);
 public sealed record LeaveApplicationPreview(Guid PeriodId, string PeriodName, decimal TotalDays,
     LeaveCalculatedDay[] Days, bool RequiresAttachment, decimal? AvailableDays = null, bool SelectionGuide = false);
 public sealed record LeaveApplicationSummary(Guid Id, Guid EmployeeId, Guid LeaveTypeId, string LeaveTypeName,

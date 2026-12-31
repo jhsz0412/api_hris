@@ -211,6 +211,14 @@ public sealed class LeaveBalanceService(ILeaveAccess access, ILeaveBalanceReposi
         return entries.Select(ToEntryResponse).ToArray();
     }
 
+    public async Task<LeaveLedgerEntryResponse[]> MyHistoryAsync(Guid leaveTypeId, Guid leavePeriodId, CancellationToken ct)
+    {
+        var actor = access.RequireCompany(LeavePermissions.BalancesRead, false);
+        var employee = actor.EmployeeId ?? throw new UnauthorizedAccessException("Link your company employment to view credit history.");
+        return (await repository.ListEntriesAsync(actor.CompanyId, employee, leaveTypeId, leavePeriodId, 100, ct))
+            .Select(ToEntryResponse).ToArray();
+    }
+
     private async Task<LeaveBalanceResponse[]> DescribeAccountsAsync(Guid companyId, LeaveAccount[] accounts,
         CancellationToken ct)
     {
