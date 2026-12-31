@@ -2,6 +2,7 @@ using Approvals.Application;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 using Scheduling.Application;
 
 namespace Scheduling.Infrastructure;
@@ -26,6 +27,7 @@ public static class DependencyInjection
     {
         services.AddScoped<IScheduleChangeBackgroundCompany, TCompany>();
         services.AddScoped<ScheduleChangePlanner>();
+        services.TryAddScoped<IScheduleChangeEvidence, EmptyScheduleChangeEvidence>();
         services.AddScoped<ScheduleChangeService>();
         services.AddScoped<ScheduleChangeProcessor>();
         services.AddScoped<ScheduleChangeAttempt>();

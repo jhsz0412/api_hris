@@ -334,6 +334,26 @@ public sealed class SchedulingShiftSqlServerTests
             }
             Assert.Single(await Task.WhenAll(RaceLeaveAndScheduleAsync(true), RaceLeaveAndScheduleAsync(false)), success => success);
 
+            var rangeStart = anchor.AddDays(60);
+            var rangeEnd = rangeStart.AddDays(1);
+            await schedules.SaveAsync(null, new([employee], revised.RevisionId, rangeStart, rangeStart, rangeEnd, null), default);
+            var range = (await schedules.PublishAsync(new([employee], rangeStart, rangeEnd), false, default)).Days;
+            var batchInput = new ScheduleChangeInput(employee, rangeStart, range[0].RevisionId!.Value, null, true, "Rotate coverage", null,
+                Lines: [new(rangeStart, range[0].RevisionId!.Value, null, "Rest"), new(rangeEnd, range[1].RevisionId!.Value, latest.RevisionId, "Cover")]);
+            Assert.Equal(2, (await changes.PreviewAsync(batchInput, false, default)).Lines!.Length);
+            var batch = await changes.SaveAsync(null, batchInput, false, default);
+            var duplicateBatch = await changes.SaveAsync(null, batchInput, false, default);
+            var batchPending = await changes.SubmitAsync(batch.Id, new(batch.RowVersion), default);
+            await Assert.ThrowsAsync<ScheduleChangeConflictException>(() => changes.SubmitAsync(duplicateBatch.Id, new(duplicateBatch.RowVersion), default));
+            var batchRequest = await approvals.Requests.AsNoTracking().Include(row => row.Levels).ThenInclude(level => level.Tasks)
+                .SingleAsync(row => row.Id == batchPending.ApprovalRequestId);
+            await decision.DecideAsync(batchRequest.Id, batchRequest.Levels[0].Tasks[0].Id, ApprovalDecision.Approve, null, default);
+            await sp.GetRequiredService<ApprovalOutcomeDispatcher>().DispatchAsync(default);
+            var batchDays = await calendar.ReadPublishedAsync(Company.DefaultId, employee, rangeStart, rangeEnd, default);
+            Assert.Equal(ScheduleDayStatus.Rest, batchDays[0].Status);
+            Assert.Equal(latest.RevisionId, batchDays[1].ShiftRevisionId);
+            Assert.All(batchDays, item => Assert.Equal(2, item.Revision));
+
             sp.GetRequiredService<TestScope>().Selected = second.Id;
             Assert.Empty(await service.ListAsync(default));
             Assert.Empty(await patterns.ListAsync(default));

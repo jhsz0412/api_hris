@@ -1,6 +1,8 @@
 using Identity.Application.Interfaces;
 using Organization.Application.Interfaces;
 using Organization.Application.Services;
+using Scheduling.Application;
+using Scheduling.Domain;
 using Timekeeping.Application;
 
 namespace HrisSys.Api.Integrations;
@@ -18,7 +20,7 @@ internal sealed class AttendanceApplicationAccess(CurrentAccess current, ICompan
     }
 }
 
-internal sealed class AttendanceEmployeeEvidence(EmployeeDocumentService documents) : IAttendanceEvidence
+internal sealed class AttendanceEmployeeEvidence(EmployeeDocumentService documents) : IAttendanceEvidence, IScheduleChangeEvidence
 {
     public async Task<AttendanceEvidence[]> ListAsync(Guid employeeId, bool self, CancellationToken ct)
     {
@@ -31,4 +33,7 @@ internal sealed class AttendanceEmployeeEvidence(EmployeeDocumentService documen
         }
         catch (Exception error) when (error is UnauthorizedAccessException or KeyNotFoundException) { return []; }
     }
+
+    async Task<ScheduleChangeEvidence[]> IScheduleChangeEvidence.ListAsync(Guid employee, bool self, CancellationToken ct) =>
+        (await ListAsync(employee, self, ct)).Select(file => new ScheduleChangeEvidence(file.DocumentId, file.VersionId, file.Name)).ToArray();
 }

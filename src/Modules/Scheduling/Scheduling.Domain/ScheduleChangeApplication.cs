@@ -1,7 +1,11 @@
+using System.Text.Json;
+
 namespace Scheduling.Domain;
 
 public enum ScheduleApprovalStatus { Draft = 1, SubmissionPending, Pending, Approved, Rejected, Cancelled, DirectOverride }
 public enum ScheduleApplicationStatus { NotApplied = 1, Applied, Conflict, Dismissed }
+public sealed record ScheduleChangeLine(DateOnly WorkDate, Guid OriginalRevisionId, Guid? ShiftRevisionId, string? Remarks = null);
+public sealed record ScheduleChangeEvidence(Guid DocumentId, Guid VersionId, string Name);
 
 public sealed class ScheduleChangeApplication
 {
@@ -24,6 +28,9 @@ public sealed class ScheduleChangeApplication
     public Guid? LeaseToken { get; private set; }
     public DateTime? NextAttemptAtUtc { get; private set; }
     public Guid? AppliedRevisionId { get; private set; }
+    public string? LinesJson { get; private set; }
+    public string? EvidenceJson { get; private set; }
+    public string? AppliedRevisionsJson { get; private set; }
     public byte[] RowVersion { get; private set; } = [];
     public DateTime CreatedAtUtc { get; private set; }
     public Guid? CreatedByUserId { get; private set; }
@@ -40,6 +47,22 @@ public sealed class ScheduleChangeApplication
         HolidayWorkAuthorized = holidayWork;
         Conflict = null;
     }
+
+    public void Draft(ScheduleChangeLine[] lines, string reason, bool holidayWork, ScheduleChangeEvidence[] evidence)
+    {
+        var first = lines[0];
+        Draft(first.WorkDate, first.OriginalRevisionId, first.ShiftRevisionId, reason, holidayWork);
+        LinesJson = JsonSerializer.Serialize(lines);
+        EvidenceJson = evidence.Length == 0 ? null : JsonSerializer.Serialize(evidence);
+    }
+
+    public ScheduleChangeLine[] Lines() => LinesJson is null
+        ? [new(WorkDate, OriginalRevisionId, ProposedShiftRevisionId)]
+        : JsonSerializer.Deserialize<ScheduleChangeLine[]>(LinesJson)!;
+
+    public ScheduleChangeEvidence[] Evidence() => EvidenceJson is null ? [] : JsonSerializer.Deserialize<ScheduleChangeEvidence[]>(EvidenceJson)!;
+
+    public void RecordAppliedRevisions(Guid[] applied) => AppliedRevisionsJson = JsonSerializer.Serialize(applied);
 
     public void RequireDraft()
     {

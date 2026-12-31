@@ -170,3 +170,7 @@ The `ATTENDANCE_APPLICATION` Centralized Approvals registration routes enabled T
 My Attendance Applications reads the employee's existing CTO credit accounts and transaction history with the Attendance mine and Leave balance permissions. Usage and source references come from the Leave ledger and Overtime disposition snapshots. A common recorded conversion is required for account-level hour totals. Periods with mixed conversion rates show the available day units.
 
 CTO filing continues in My Leave. The filing marker keeps CTO tied to a published work schedule and an account funded exclusively by Overtime CTO. The normal Leave submission, reservation, approval and reversal paths enforce the same transactional balance and expiration rules.
+
+### Phase 3 multi-date Change Schedule
+
+The existing Scheduling application supports a range of up to 31 dates. Select only the rows to change, compare current and proposed schedules, and optionally attach authorized Employee Files versions. The existing approval cycle applies all proposed revisions in one company transaction. Adjacent work, open overtime, leave and other pending changes are checked. A stale source revision blocks the entire change and keeps the original publication history.

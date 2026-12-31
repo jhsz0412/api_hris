@@ -230,6 +230,9 @@ namespace Scheduling.Infrastructure.Migrations
                     b.Property<Guid?>("AppliedRevisionId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("AppliedRevisionsJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<Guid?>("ApprovalRequestId")
                         .HasColumnType("uniqueidentifier");
 
@@ -255,11 +258,17 @@ namespace Scheduling.Infrastructure.Migrations
                     b.Property<Guid>("EmployeeId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<string>("EvidenceJson")
+                        .HasColumnType("nvarchar(max)");
+
                     b.Property<bool>("HolidayWorkAuthorized")
                         .HasColumnType("bit");
 
                     b.Property<Guid?>("LeaseToken")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<string>("LinesJson")
+                        .HasColumnType("nvarchar(max)");
 
                     b.Property<DateTime?>("NextAttemptAtUtc")
                         .HasColumnType("datetime2");

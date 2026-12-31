@@ -6,7 +6,7 @@ namespace Scheduling.Application;
 
 public sealed class ScheduleChangeService(ISchedulingAccess access, ISchedulingStore store, ScheduleChangePlanner planner,
     ScheduleChangeProcessor processor, ScheduleChangeAttempt attempt, IApprovalConsumerService approvals,
-    ILeaveOrganizationDirectory organization, IScheduleOvertimeCheck overtime, TimeProvider clock)
+    ILeaveOrganizationDirectory organization, IEmployeeScheduleCalendar calendar, IScheduleChangeEvidence evidence, TimeProvider clock)
 {
     public async Task<ScheduleChangeOptions> OptionsAsync(CancellationToken ct)
     {
@@ -31,26 +31,42 @@ public sealed class ScheduleChangeService(ISchedulingAccess access, ISchedulingS
     {
         var actor = access.Require(SchedulingPermissions.ChangesRead, false);
         var row = await FindVisibleAsync(actor, id, false, ct);
-        return new(Describe(row, actor), await store.HistoryAsync(actor.CompanyId, id, ct));
+        var attached = row.Evidence();
+        var available = attached.Length == 0 ? [] : await evidence.ListAsync(row.EmployeeId, actor.EmployeeId == row.EmployeeId, ct);
+        return new(Describe(row, actor), await store.HistoryAsync(actor.CompanyId, id, ct),
+            attached.Where(file => available.Any(choice => choice.DocumentId == file.DocumentId && choice.VersionId == file.VersionId)).ToArray());
+    }
+
+    public Task<ScheduleDayView[]> CurrentAsync(Guid? employeeId, DateOnly from, DateOnly to, bool hr, CancellationToken ct)
+    {
+        var actor = access.Require(hr ? SchedulingPermissions.OverridesManage : SchedulingPermissions.ChangesManage, true);
+        PatternService.ValidateRange(from, to, 31);
+        return calendar.ReadPublishedAsync(actor.CompanyId, Applicant(actor, employeeId, hr), from, to, ct);
+    }
+
+    public Task<ScheduleChangeEvidence[]> EvidenceAsync(Guid? employeeId, bool hr, CancellationToken ct)
+    {
+        var actor = access.Require(hr ? SchedulingPermissions.OverridesManage : SchedulingPermissions.ChangesManage, true);
+        var employee = Applicant(actor, employeeId, hr);
+        return evidence.ListAsync(employee, employee == actor.EmployeeId, ct);
     }
 
     public async Task<ScheduleChangePreview> PreviewAsync(ScheduleChangeInput input, bool hr, CancellationToken ct)
     {
         var actor = access.Require(hr ? SchedulingPermissions.OverridesManage : SchedulingPermissions.ChangesManage, true);
         var employee = Applicant(actor, input.EmployeeId, hr);
-        var shift = ProposedShift(input, hr);
-        var plan = await planner.PlanAsync(actor.CompanyId, employee, input.WorkDate, input.OriginalRevisionId, shift,
-            input.AuthorizeHolidayWork, requireActiveShift: true, ct);
-        var shiftIds = new[] { plan.Original.ShiftRevisionId, plan.Proposed.ShiftRevisionId }
+        var lines = Lines(input, hr);
+        var plan = await planner.PlanBatchAsync(actor.CompanyId, employee, lines, input.AuthorizeHolidayWork,
+            requireActiveShift: true, ct);
+        var shiftIds = plan.SelectMany(day => new[] { day.Original.ShiftRevisionId, day.Proposed.ShiftRevisionId })
             .OfType<Guid>().Distinct().ToArray();
         var shiftLookup = shiftIds.Length == 0
             ? []
             : (await store.ShiftRevisionsAsync(actor.CompanyId, shiftIds, ct)).ToDictionary(row => row.Id);
-        var original = EmployeeScheduleCalendar.Describe(plan.Original, true,
-            plan.Original.ShiftRevisionId is Guid originalShift ? shiftLookup.GetValueOrDefault(originalShift) : null);
-        var proposed = EmployeeScheduleCalendar.Describe(plan.Proposed, false,
-            plan.Proposed.ShiftRevisionId is Guid proposedShift ? shiftLookup.GetValueOrDefault(proposedShift) : null);
-        var overtimeRows = await overtime.OpenAsync(actor.CompanyId, [employee], input.WorkDate, input.WorkDate, ct);
+        var descriptions = plan.Select(day => new ScheduleChangePreviewLine(
+            DescribeDay(day.Original, true), DescribeDay(day.Proposed, false),
+            lines.Single(line => line.WorkDate == day.Original.WorkDate).Remarks)).ToArray();
+        var overtimeRows = await planner.OvertimeAsync(actor.CompanyId, employee, plan, ct);
         var reconciliation = overtimeRows.Select(row =>
         {
             var status = string.IsNullOrWhiteSpace(row.State) ? "Open" : row.State!;
@@ -58,15 +74,24 @@ public sealed class ScheduleChangeService(ISchedulingAccess access, ISchedulingS
             return new ScheduleReconciliationItem("Overtime", hr ? row.RequestId : Guid.Empty, row.EmployeeId, row.WorkDate, status,
                 message, row.WorkDate, row.WorkDate);
         }).Distinct().ToArray();
-        return new(original, proposed, reconciliation, reconciliation.Length > 0);
+        return new(descriptions[0].Original, descriptions[0].Proposed, reconciliation, reconciliation.Length > 0, descriptions);
+
+        ScheduleDayView DescribeDay(EmployeeScheduleDay day, bool published) => EmployeeScheduleCalendar.Describe(day, published,
+            day.ShiftRevisionId is Guid shift ? shiftLookup.GetValueOrDefault(shift) : null);
     }
 
     public async Task<ScheduleChangeView> SaveAsync(Guid? id, ScheduleChangeInput input, bool hr, CancellationToken ct)
     {
         var actor = access.Require(hr ? SchedulingPermissions.OverridesManage : SchedulingPermissions.ChangesManage, true);
         var employee = Applicant(actor, input.EmployeeId, hr);
-        var shift = ProposedShift(input, hr);
-        if (input.OriginalRevisionId == Guid.Empty) throw new ArgumentException("Preview the current schedule before saving.");
+        var lines = Lines(input, hr);
+        if (lines.Any(line => line.OriginalRevisionId == Guid.Empty)) throw new ArgumentException("Preview the current schedule before saving.");
+        var files = input.Evidence ?? [];
+        if (files.Length > 3 || files.Distinct().Count() != files.Length)
+            throw new ArgumentException("Select up to three distinct supporting files.");
+        var chosen = files.Length == 0 ? [] : (await evidence.ListAsync(employee, employee == actor.EmployeeId, ct))
+            .Where(file => files.Contains(new ScheduleChangeEvidenceInput(file.DocumentId, file.VersionId))).ToArray();
+        if (files.Length != chosen.Length) throw new ArgumentException("A supporting file is unavailable.");
         var saved = await store.WriteAsync(actor.CompanyId, async () =>
         {
             var row = id is Guid key ? await FindVisibleAsync(actor with { CanOverride = false }, key, true, ct) :
@@ -74,9 +99,8 @@ public sealed class ScheduleChangeService(ISchedulingAccess access, ISchedulingS
             row.RequireDraft();
             if (row.EmployeeId != employee) throw new ArgumentException("The applicant cannot be changed.");
             if (id.HasValue) ShiftService.CheckVersion(row.RowVersion, input.RowVersion);
-            await planner.PlanAsync(actor.CompanyId, employee, input.WorkDate, input.OriginalRevisionId, shift,
-                input.AuthorizeHolidayWork, requireActiveShift: true, ct);
-            row.Draft(input.WorkDate, input.OriginalRevisionId, shift, input.Reason, input.AuthorizeHolidayWork);
+            await planner.PlanBatchAsync(actor.CompanyId, employee, lines, input.AuthorizeHolidayWork, requireActiveShift: true, ct);
+            row.Draft(lines, input.Reason, input.AuthorizeHolidayWork, input.Evidence is null && id.HasValue ? row.Evidence() : chosen);
             if (!id.HasValue) store.Add(row);
             if (hr)
             {
@@ -98,8 +122,14 @@ public sealed class ScheduleChangeService(ISchedulingAccess access, ISchedulingS
             if (row.SubmissionKey.HasValue) return false;
             row.RequireDraft();
             ShiftService.CheckVersion(row.RowVersion, input.RowVersion);
-            await planner.PlanAsync(row.CompanyId, row.EmployeeId, row.WorkDate, row.OriginalRevisionId, row.ProposedShiftRevisionId,
-                holidayWork: false, requireActiveShift: true, ct);
+            var lines = row.Lines();
+            var dates = lines.Select(line => line.WorkDate).ToHashSet();
+            var active = await store.ActiveChangesAsync(row.CompanyId, row.EmployeeId, row.Id, ct);
+            if (active.Any(item => item.Lines().Any(line => dates.Contains(line.WorkDate))))
+                throw new ScheduleChangeConflictException("A pending schedule change already covers one of these work dates.");
+            var plan = await planner.PlanBatchAsync(row.CompanyId, row.EmployeeId, lines, holidayWork: false, requireActiveShift: true, ct);
+            if ((await planner.OvertimeAsync(row.CompanyId, row.EmployeeId, plan, ct)).Length > 0)
+                throw new ScheduleChangeConflictException("Resolve the existing overtime before submitting the schedule change.");
             row.Submit(actor.UserId, actor.EmployeeId, clock.GetUtcNow().UtcDateTime);
             Record(row, "Submission saved", actor.UserId);
             return true;
@@ -162,11 +192,22 @@ public sealed class ScheduleChangeService(ISchedulingAccess access, ISchedulingS
         return input.ShiftRevisionId;
     }
 
+    private static ScheduleChangeLine[] Lines(ScheduleChangeInput input, bool hr)
+    {
+        if (input.Lines is null)
+            return [new(input.WorkDate, input.OriginalRevisionId, ProposedShift(input, hr))];
+        if (input.AuthorizeHolidayWork && !hr || input.Lines.Any(line => line.ShiftRevisionId == Guid.Empty ||
+            line.Remarks?.Trim().Length > 500))
+            throw new ArgumentException("Select valid company shifts and remarks of up to 500 characters.");
+        return input.Lines.OrderBy(line => line.WorkDate).Select(line => line with { Remarks = line.Remarks?.Trim() }).ToArray();
+    }
+
     private void Record(ScheduleChangeApplication row, string action, Guid actor, string? details = null) =>
         store.Add(new ScheduleChangeEvent(row.CompanyId, row.Id, action, clock.GetUtcNow().UtcDateTime, actor, details));
 
     private static ScheduleChangeView Describe(ScheduleChangeApplication row, SchedulingActor actor) =>
         new(row.Id, row.EmployeeId, row.WorkDate, row.OriginalRevisionId, row.ProposedShiftRevisionId, row.Reason, row.ApprovalStatus.ToString(),
             row.ApplicationStatus.ToString(), row.ApprovalRequestId, row.AppliedRevisionId, row.Conflict, row.RowVersion,
-            row.EmployeeId == actor.EmployeeId && row.ApprovalStatus is (ScheduleApprovalStatus.Pending or ScheduleApprovalStatus.SubmissionPending));
+            row.EmployeeId == actor.EmployeeId && row.ApprovalStatus is (ScheduleApprovalStatus.Pending or ScheduleApprovalStatus.SubmissionPending),
+            row.Lines());
 }

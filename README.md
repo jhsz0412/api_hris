@@ -246,6 +246,8 @@ The company and self-service Attendance Applications routes share scoped drafts,
 
 My Attendance Applications exposes existing Overtime-funded CTO credits and links to Leave-owned CTO filing and reservations.
 
+Change Schedule requests can amend multiple published future dates in one Scheduling-owned approval and preserve their original schedule revisions.
+
 See [Scheduling](docs/SCHEDULING.md) for typed and split company shifts with segments, flexible scheduling modes, grace and capture windows, shift overtime overrides, night differential windows, rotating patterns with line metadata and time-override snapshots, named bulk Range/Template assignments with conflict preview and idempotent replacement, publication, holiday ownership, Change Schedule approvals, Leave and Overtime integration, and database setup.
 
 Schedule publication exposes dated shift details, revision history, and affected Leave and Overtime records for authorized reconciliation. Timekeeping Foundation and Payroll have read-only contracts for published expected work, attendance windows and night differential inputs.

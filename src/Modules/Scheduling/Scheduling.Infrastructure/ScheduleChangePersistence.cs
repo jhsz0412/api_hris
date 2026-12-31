@@ -54,6 +54,9 @@ internal sealed partial class SchedulingStore
     public Task<ScheduleChangeApplication[]> ChangesAsync(Guid company, Guid? employee, Guid? author, bool all, CancellationToken ct) =>
         db.ScheduleChanges.AsNoTracking().Where(row => row.CompanyId == company &&
             (all || row.EmployeeId == employee || row.AuthorUserId == author)).OrderByDescending(row => row.CreatedAtUtc).Take(100).ToArrayAsync(ct);
+    public Task<ScheduleChangeApplication[]> ActiveChangesAsync(Guid company, Guid employee, Guid exceptId, CancellationToken ct) =>
+        db.ScheduleChanges.AsNoTracking().Where(row => row.CompanyId == company && row.EmployeeId == employee && row.Id != exceptId &&
+            (row.ApprovalStatus == ScheduleApprovalStatus.SubmissionPending || row.ApprovalStatus == ScheduleApprovalStatus.Pending)).ToArrayAsync(ct);
     public Task<ScheduleChangeEvent[]> HistoryAsync(Guid company, Guid application, CancellationToken ct) =>
         db.ScheduleChangeEvents.AsNoTracking().Where(row => row.CompanyId == company && row.ApplicationId == application)
             .OrderBy(row => row.OccurredAtUtc).ThenBy(row => row.Id).ToArrayAsync(ct);

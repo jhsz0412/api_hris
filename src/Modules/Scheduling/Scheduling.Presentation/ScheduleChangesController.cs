@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Scheduling.Application;
+using Scheduling.Domain;
 
 namespace Scheduling.Presentation;
 
@@ -13,6 +14,14 @@ public sealed class ScheduleChangesController(ScheduleChangeService service) : C
 
     [HttpGet("options"), Authorize(Policy = "permission:" + SchedulingPermissions.ChangesRead)]
     public Task<ScheduleChangeOptions> Options(CancellationToken ct) => service.OptionsAsync(ct);
+
+    [HttpGet("current"), Authorize(Policy = "permission:" + SchedulingPermissions.ChangesManage)]
+    public Task<ScheduleDayView[]> Current([FromQuery] Guid? employeeId, [FromQuery] DateOnly from, [FromQuery] DateOnly to, CancellationToken ct) =>
+        service.CurrentAsync(employeeId, from, to, false, ct);
+
+    [HttpGet("evidence"), Authorize(Policy = "permission:" + SchedulingPermissions.ChangesManage)]
+    public Task<ScheduleChangeEvidence[]> Evidence([FromQuery] Guid? employeeId, CancellationToken ct) =>
+        service.EvidenceAsync(employeeId, false, ct);
 
     [HttpGet("{id:guid}"), Authorize(Policy = "permission:" + SchedulingPermissions.ChangesRead)]
     public Task<ScheduleChangeDetail> Details(Guid id, CancellationToken ct) => service.DetailsAsync(id, ct);
