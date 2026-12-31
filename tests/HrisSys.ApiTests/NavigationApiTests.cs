@@ -151,9 +151,9 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var adminWorkspace = adminTree.Single(s => s.Code == "workspace");
         Assert.Equal(new[]
         {
-            "dashboard", "organization", "personnel", "employee-relations", "recruitment", "onboarding", "offboarding", "performance", "approvals", "benefits", "overtime", "leave", "scheduling", "employee-self-service", "navigation"
+            "dashboard", "organization", "personnel", "employee-relations", "recruitment", "onboarding", "offboarding", "performance", "approvals", "benefits", "overtime", "leave", "scheduling", "employee-self-service", "navigation", "timekeeping"
         }, adminWorkspace.Items.Select(i => i.Code));
-        Assert.Equal(new[] { "Organization", "Personnel Management", "Employee Relations", "Recruitment Management", "Onboarding Management", "Offboarding Management", "Performance Management", "Approval Management", "Benefits Management", "Overtime Management", "Leave Management", "Workshift & Schedules", "Employee Self-Service", "Navigation" },
+        Assert.Equal(new[] { "Organization", "Personnel Management", "Employee Relations", "Recruitment Management", "Onboarding Management", "Offboarding Management", "Performance Management", "Approval Management", "Benefits Management", "Overtime Management", "Leave Management", "Workshift & Schedules", "Employee Self-Service", "Navigation", "Timekeeping" },
             adminWorkspace.Items.Skip(1).Select(i => i.Label));
         Assert.Equal(new[] { "/overtime/overview", "/overtime/requests", "/overtime/verification", "/overtime/policies" },
             adminWorkspace.Items.Single(i => i.Code == "overtime").Children.Select(i => i.Route));
@@ -172,8 +172,12 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
             "leave.applications" },
             adminWorkspace.Items.Single(i => i.Code == "leave").Children.Select(i => i.Code));
         Assert.Equal(new[] { "leave.calendar", "scheduling.shifts", "scheduling.patterns",
-            "scheduling.administration", "scheduling.mine", "scheduling.changes", "timekeeping.attendance" },
+            "scheduling.administration", "scheduling.mine", "scheduling.changes" },
             adminWorkspace.Items.Single(i => i.Code == "scheduling").Children.Select(i => i.Code));
+        Assert.Equal(new[] { "timekeeping.overview", "timekeeping.attendance", "timekeeping.applications" },
+            adminWorkspace.Items.Single(i => i.Code == "timekeeping").Children.Select(i => i.Code));
+        Assert.Contains(adminWorkspace.Items.Single(i => i.Code == "employee-self-service").Children,
+            item => item.Code == "timekeeping.applications.mine");
         Assert.Equal(new[] { "navigation.menus" },
             adminWorkspace.Items.Single(i => i.Code == "navigation").Children.Select(i => i.Code));
         Assert.Equal("Approval Inbox",
@@ -230,7 +234,7 @@ public sealed class NavigationApiTests : WebApplicationFactory<Program>
         var seededSections = (await admin.GetFromJsonAsync<MenuSectionResponse[]>("/api/navigation/sections"))!;
         Assert.Equal(2, seededSections.Length);
         var seededItems = (await admin.GetFromJsonAsync<MenuItemResponse[]>("/api/navigation/items"))!;
-        Assert.Equal(100, seededItems.Length);
+        Assert.Equal(104, seededItems.Length);
         Assert.Contains(seededItems, item => item.Code == "offboarding.overview");
         var initialAudit = await admin.GetFromJsonAsync<NavigationPageResult<NavigationAuditLogResponse>>(
             "/api/navigation/audit");

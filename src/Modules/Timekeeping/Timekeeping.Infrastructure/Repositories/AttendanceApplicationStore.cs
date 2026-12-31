@@ -53,12 +53,44 @@ internal sealed class AttendanceApplicationStore(TimekeepingDbContext db) : IAtt
             .SingleOrDefaultAsync(app => app.CompanyId == company && app.Id == id, ct);
 
     public Task<AttendanceApplication[]> ListAsync(Guid company, Guid[] employees, AttendanceApplicationFilter filter, CancellationToken ct) =>
+        Filter(company, employees, filter).OrderByDescending(app => app.ApplicationDate).ThenByDescending(app => app.Id)
+            .Skip(filter.Offset).Take(50).ToArrayAsync(ct);
+
+    private IQueryable<AttendanceApplication> Filter(Guid company, Guid[] employees, AttendanceApplicationFilter filter) =>
         db.AttendanceApplications.AsNoTracking().Where(app => app.CompanyId == company && employees.Contains(app.EmployeeId) &&
                 (filter.Type == null || app.Type == filter.Type) && (filter.Status == null || app.Status == filter.Status) &&
                 (filter.EmployeeId == null || app.EmployeeId == filter.EmployeeId) &&
                 (filter.DepartmentId == null || app.DepartmentId == filter.DepartmentId) &&
-                (filter.From == null || app.To >= filter.From) && (filter.To == null || app.From <= filter.To))
-            .OrderByDescending(app => app.ApplicationDate).ThenByDescending(app => app.Id).Skip(filter.Offset).Take(50).ToArrayAsync(ct);
+                (filter.From == null || app.To >= filter.From) && (filter.To == null || app.From <= filter.To));
+
+    public async Task<AttendanceOverview> OverviewAsync(Guid company, Guid[] employees, AttendanceApplicationFilter filter, CancellationToken ct)
+    {
+        var query = Filter(company, employees, filter);
+        var pending = await query.CountAsync(app => app.Status == AttendanceApplicationStatus.Submitted ||
+            app.Status == AttendanceApplicationStatus.UnderApproval, ct);
+        var approved = query.Where(app => app.Status == AttendanceApplicationStatus.Approved)
+            .Select(app => new { app.From, app.SubmittedSnapshotJson });
+        var counts = new Dictionary<DateOnly, int>();
+        var total = 0;
+        await foreach (var row in approved.AsAsyncEnumerable().WithCancellation(ct))
+        {
+            total++;
+            using var snapshot = JsonDocument.Parse(row.SubmittedSnapshotJson ?? "{}");
+            if (snapshot.RootElement.TryGetProperty("days", out var days))
+            {
+                foreach (var day in days.EnumerateArray())
+                    Add(day.GetProperty("schedule").GetProperty("workDate").Deserialize<DateOnly>());
+            }
+            else Add(row.From);
+        }
+        return new(pending, total, counts.OrderBy(item => item.Key).Select(item => new AttendanceCalendarDay(item.Key, item.Value)).ToArray());
+
+        void Add(DateOnly date)
+        {
+            if (date >= filter.From && date <= filter.To)
+                counts[date] = counts.GetValueOrDefault(date) + 1;
+        }
+    }
 
     public async Task<bool> HasConflictAsync(AttendanceApplication application, ExpectedWorkInterval[] windows, CancellationToken ct)
     {

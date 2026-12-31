@@ -190,3 +190,9 @@ Official Business uses the existing `OFFICIAL_BUSINESS` approval type. Full-day,
 ### Phase 7 Remote Work
 
 Remote Work uses the Attendance Application approval workflow and retains the published shifts, planned spans, breaks and requested minutes in its authorization. The preview supports a date range with one planned time pattern, applies explicit overnight day offsets and checks active leave, overtime and attendance application conflicts. An eligible employment and applicable published shifts are required. Company administrators can configure categories under `AttendanceCategories:<company-id>:RemoteWork`.
+
+### Phase 8 Rest Day Work and workspaces
+
+Rest Day Work uses an explicitly published rest day, a planned interval with an overnight option, and integer break minutes. Existing overtime, active leave and adjacent published working shifts are checked before submission. A request that requires overtime authorization links to the existing Overtime workspace after approval. Overtime owns the separate filing, verification and compensation process.
+
+Run DatabaseSetup to synchronize the Timekeeping menu. Staff can filter company applications by employee and department and open the approved exception calendar and pending approval summary. The calendar displays counts by published work date. My Attendance Applications is listed under Employee Self-Service.

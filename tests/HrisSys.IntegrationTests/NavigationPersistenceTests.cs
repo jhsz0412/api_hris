@@ -79,12 +79,12 @@ public sealed class NavigationPersistenceTests
         var sectionCount = await db.MenuSections.CountAsync();
         var itemCount = await db.MenuItems.CountAsync();
         Assert.Equal(2, sectionCount);
-        Assert.Equal(102, itemCount);
+        Assert.Equal(104, itemCount);
         Assert.Contains(await db.MenuItems.ToArrayAsync(), item => item.Code == "offboarding.overview");
         var workspaceTopLevel = await db.MenuItems
             .Where(i => i.MenuSectionId == NavigationSeeder.WorkspaceSectionId && i.ParentMenuItemId == null)
             .OrderBy(i => i.SortOrder).ThenBy(i => i.Label).Select(i => i.Code).ToArrayAsync();
-        Assert.Equal(new[] { "dashboard", "organization", "personnel", "employee-relations", "recruitment", "onboarding", "offboarding", "performance", "approvals", "benefits", "overtime", "leave", "scheduling", "employee-self-service", "navigation" },
+        Assert.Equal(new[] { "dashboard", "organization", "personnel", "employee-relations", "recruitment", "onboarding", "offboarding", "performance", "approvals", "benefits", "overtime", "leave", "scheduling", "employee-self-service", "navigation", "timekeeping" },
             workspaceTopLevel);
 
         var dashboard = await db.MenuItems.SingleAsync(i => i.Id == NavigationSeeder.DashboardId);

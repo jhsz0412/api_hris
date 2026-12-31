@@ -43,6 +43,7 @@ public static class NavigationRouteCatalog
         "/scheduling/calendar",
         "/scheduling/changes",
         "/timekeeping/attendance",
+        "/timekeeping/overview",
         "/timekeeping/applications",
         "/timekeeping/my-applications",
         "/personnel/overview",

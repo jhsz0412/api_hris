@@ -518,14 +518,21 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             workspace.Id, workshiftSchedulesGroup.Id, "CalendarRange", "/scheduling/changes", null,
             MenuType.InternalLink, 60, true, true, true, false, false, ["scheduling.changes.read"],
             legacyPlacement: (workspace.Id, null, 110));
-        EnsureItem(RawAttendanceLogsId, "timekeeping.attendance", "Raw Attendance Logs",
-            "Review raw biometric attendance transactions.", workspace.Id, workshiftSchedulesGroup.Id,
-            "Fingerprint", "/timekeeping/attendance", null, MenuType.InternalLink, 70, true, true, true, false,
-            false, ["timekeeping.attendance.read"]);
-        EnsureItem(new Guid("9f1a0a10-0115-4a01-8a01-000000000115"), "timekeeping.applications", "Attendance Applications",
-            "Review attendance applications in your company scope.", workspace.Id, workshiftSchedulesGroup.Id,
-            "ClipboardCheck", "/timekeeping/applications", null, MenuType.InternalLink, 80, true, true, true, false,
+        var timekeepingGroup = EnsureItem(new Guid("9f1a0a10-0117-4a01-8a01-000000000117"), "timekeeping", "Timekeeping",
+            "Attendance logs and authorizations.", workspace.Id, null, "Fingerprint", null, null,
+            MenuType.Group, 65, true, true, false, false, false, []);
+        EnsureItem(new Guid("9f1a0a10-0118-4a01-8a01-000000000118"), "timekeeping.overview", "Attendance Overview",
+            "Review pending applications and approved attendance exceptions.", workspace.Id, timekeepingGroup.Id,
+            "CalendarDays", "/timekeeping/overview", null, MenuType.InternalLink, 10, true, true, true, false,
             false, ["timekeeping.applications.read"]);
+        EnsureItem(RawAttendanceLogsId, "timekeeping.attendance", "Raw Attendance Logs",
+            "Review raw biometric attendance transactions.", workspace.Id, timekeepingGroup.Id,
+            "Fingerprint", "/timekeeping/attendance", null, MenuType.InternalLink, 70, true, true, true, false,
+            false, ["timekeeping.attendance.read"], legacyPlacement: (workspace.Id, workshiftSchedulesGroup.Id, 70));
+        EnsureItem(new Guid("9f1a0a10-0115-4a01-8a01-000000000115"), "timekeeping.applications", "Attendance Applications",
+            "Review attendance applications in your company scope.", workspace.Id, timekeepingGroup.Id,
+            "ClipboardCheck", "/timekeeping/applications", null, MenuType.InternalLink, 80, true, true, true, false,
+            false, ["timekeeping.applications.read"], legacyPlacement: (workspace.Id, workshiftSchedulesGroup.Id, 80));
         EnsureItem(new Guid("9f1a0a10-0116-4a01-8a01-000000000116"), "timekeeping.applications.mine", "My Attendance Applications",
             "File and track your attendance applications.", workspace.Id, selfService.Id,
             "ClipboardCheck", "/timekeeping/my-applications", null, MenuType.InternalLink, 90, true, true, true, false,

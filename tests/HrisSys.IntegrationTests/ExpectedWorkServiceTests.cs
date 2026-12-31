@@ -56,6 +56,28 @@ public sealed class ExpectedWorkServiceTests
     }
 
     [Fact]
+    public async Task RestDayWorkValidatesClassificationBreakAndOvertimeConflict()
+    {
+        var day = new ExpectedWorkDay(VisibleEmployee, From, ExpectedWorkStatus.Rest, true, Guid.NewGuid(), null,
+            null, null, null, null, false, "Asia/Manila", null, null, 0, [], [], null, null, [], null, null);
+        var organization = new FakeOrganization();
+        var source = new FakeSource(day);
+        var conflicts = new TestConflicts();
+        var rules = new RestDayWorkRules(new(source, organization, organization, new TestRaw()), source, conflicts);
+        var app = new AttendanceApplication { CompanyId = CompanyId, EmployeeId = VisibleEmployee, Type = AttendanceApplicationType.RestDayWork };
+        app.Edit(null, From, From, "Rest day work", null, null,
+            """{"fromTime":"22:00:00","toTime":"02:00:00","endDayOffset":1,"breakMinutes":30,"activities":"Inventory","requiresOvertime":true}""");
+        var preview = Assert.IsType<RestDayWorkSnapshot>(await rules.PreviewAsync(app, default));
+        Assert.Equal(210, preview.RequestedMinutes);
+        Assert.True(preview.RequiresOvertime);
+        conflicts.OvertimeBlocked = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => rules.PreviewAsync(app, default));
+        var working = new FakeSource(day with { Status = ExpectedWorkStatus.Working });
+        var invalid = new RestDayWorkRules(new(working, organization, organization, new TestRaw()), working, conflicts);
+        await Assert.ThrowsAsync<InvalidOperationException>(() => invalid.PreviewAsync(app, default));
+    }
+
+    [Fact]
     public void TardinessEstimateNeedsTaggedTimeInAndRespectsGraceBaseline()
     {
         var start = new DateTimeOffset(2027, 1, 4, 8, 0, 0, TimeSpan.FromHours(8));
@@ -185,9 +207,10 @@ public sealed class ExpectedWorkServiceTests
     private sealed class TestConflicts : IAttendanceWorkConflicts
     {
         public bool Blocked { get; set; }
+        public bool OvertimeBlocked { get; set; }
         public Task<bool> LeaveAsync(Guid company, Guid employee, DateOnly date, ExpectedWorkInterval interval, CancellationToken ct)
             => Task.FromResult(Blocked);
         public Task<bool> OvertimeAsync(Guid company, Guid employee, DateOnly date, ExpectedWorkInterval interval, CancellationToken ct)
-            => Task.FromResult(false);
+            => Task.FromResult(OvertimeBlocked);
     }
 }

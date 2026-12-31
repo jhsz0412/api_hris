@@ -254,6 +254,7 @@ Excuse Tardiness and Undertime requests record approved exceptions based on publ
 
 Official Business uses its existing approval registration and stores authorized offsite work based on published working intervals.
 Remote Work validates planned shifts, breaks, and requested minutes against published schedules, including overnight and flexible shifts.
+Attendance Overview shows pending approval totals and a calendar of approved exceptions. Rest Day Work authorizes activity on published rest dates and directs compensation requests to Overtime.
 
 See [Scheduling](docs/SCHEDULING.md) for typed and split company shifts with segments, flexible scheduling modes, grace and capture windows, shift overtime overrides, night differential windows, rotating patterns with line metadata and time-override snapshots, named bulk Range/Template assignments with conflict preview and idempotent replacement, publication, holiday ownership, Change Schedule approvals, Leave and Overtime integration, and database setup.
 

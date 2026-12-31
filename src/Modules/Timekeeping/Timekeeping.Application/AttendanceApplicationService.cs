@@ -9,7 +9,7 @@ public sealed class AttendanceApplicationService(IAttendanceApplicationAccess ac
     ITimekeepingOrganizationDirectory scope, IEmployeeReadScopeResolver scopes, ILeaveOrganizationDirectory employments,
     IAttendanceEvidence evidence, IEnumerable<IAttendanceTypeRules> rules, IApprovalConsumerService approvals,
     AttendanceApprovalAttempt attempt, AttendanceApprovalProcessor processor, TimeProvider clock, AttendanceWorkContextService workContext,
-    IAttendanceCategoryCatalog categories)
+    IAttendanceCategoryCatalog categories, IApprovalOrganizationDirectory departments)
 {
     public async Task<AttendanceApplicationOptions> OptionsAsync(bool mine, CancellationToken ct)
     {
@@ -18,9 +18,23 @@ public sealed class AttendanceApplicationService(IAttendanceApplicationAccess ac
         var today = await TodayAsync(actor.CompanyId, ct);
         var ids = await VisibleAsync(actor, permission, mine, ct);
         var roster = await employments.EmploymentsAsync(actor.CompanyId, today, ids, ct);
+        var departmentIds = roster.Select(employee => employee.DepartmentId).OfType<Guid>().Distinct().ToArray();
+        var choices = mine || departmentIds.Length == 0 ? [] :
+            await departments.DepartmentsAsync(actor.CompanyId, departmentIds, ct);
         return new(actor.EmployeeId, today, roster.Where(employee => employee.IsEligible)
             .Select(employee => new AttendanceApplicant(employee.EmployeeId, employee.EmployeeNumber, employee.Name, employee.DepartmentId)).ToArray(),
-            rules.Select(rule => rule.Type).ToArray(), rules.ToDictionary(rule => rule.Type, rule => categories.List(actor.CompanyId, rule.Type)));
+            rules.Select(rule => rule.Type).ToArray(), rules.ToDictionary(rule => rule.Type, rule => categories.List(actor.CompanyId, rule.Type)),
+            choices.Select(department => new AttendanceDepartment(department.Id, department.Name)).ToArray());
+    }
+
+    public async Task<AttendanceOverview> OverviewAsync(AttendanceApplicationFilter filter, CancellationToken ct)
+    {
+        var actor = access.Require(AttendanceApplicationPermissions.Read, false);
+        if (filter.From is not { } from || filter.To is not { } to || to < from || to.DayNumber - from.DayNumber >= 31 ||
+            (filter.Type is { } type && !Enum.IsDefined(type)))
+            throw new ArgumentException("Select a calendar range of 1 to 31 work dates.");
+        var ids = await VisibleAsync(actor, AttendanceApplicationPermissions.Read, false, ct);
+        return await store.OverviewAsync(actor.CompanyId, ids, filter with { Status = null }, ct);
     }
 
     public async Task<AttendanceApplicationRow[]> ListAsync(bool mine, AttendanceApplicationFilter filter, CancellationToken ct)
