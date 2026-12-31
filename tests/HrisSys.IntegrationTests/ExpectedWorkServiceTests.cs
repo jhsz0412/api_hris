@@ -1,5 +1,6 @@
 using Organization.Application.Interfaces;
 using Timekeeping.Application;
+using Timekeeping.Domain;
 
 namespace HrisSys.IntegrationTests;
 
@@ -10,6 +11,26 @@ public sealed class ExpectedWorkServiceTests
     private static readonly Guid HiddenEmployee = Guid.NewGuid();
     private static readonly DateOnly From = new(2027, 1, 4);
     private static readonly DateOnly To = new(2027, 1, 6);
+
+    [Fact]
+    public async Task OfficialBusinessUsesPublishedWorkingMinutesAndRejectsOverlappingAbsence()
+    {
+        var start = new DateTimeOffset(2027, 1, 4, 8, 0, 0, TimeSpan.FromHours(8));
+        var day = new ExpectedWorkDay(VisibleEmployee, From, ExpectedWorkStatus.Working, true, Guid.NewGuid(), "DAY",
+            "Day shift", "Day", "Fixed", 1, false, "Asia/Manila", start, start.AddHours(9), 480, [],
+            [new(start, start.AddHours(4)), new(start.AddHours(5), start.AddHours(9))], null, null, [], null, null);
+        var organization = new FakeOrganization();
+        var conflicts = new TestConflicts();
+        var rule = new OfficialBusinessRules(new(new FakeSource(day), organization, organization, new TestRaw()), new TestCategories(), conflicts);
+        var app = new AttendanceApplication { CompanyId = CompanyId, EmployeeId = VisibleEmployee, Type = AttendanceApplicationType.OfficialBusiness };
+        app.Edit(null, From, From, "Visit client", null, null,
+            """{"portion":4,"category":"Client Meeting","location":"Site A","organization":"Client A","purpose":"Meeting","activities":"Visit","fromTime":"11:00:00","toTime":"14:00:00"}""");
+        var preview = Assert.IsType<AuthorizedWorkSnapshot>(await rule.PreviewAsync(app, default));
+        Assert.Equal(120, preview.RequestedMinutes);
+        Assert.Equal(2, preview.Windows.Length);
+        conflicts.Blocked = true;
+        await Assert.ThrowsAsync<InvalidOperationException>(() => rule.PreviewAsync(app, default));
+    }
 
     [Fact]
     public void TardinessEstimateNeedsTaggedTimeInAndRespectsGraceBaseline()
@@ -88,8 +109,12 @@ public sealed class ExpectedWorkServiceTests
             !global, false, global ? [] : [Guid.NewGuid()]);
     }
 
-    private sealed class FakeOrganization : ITimekeepingOrganizationDirectory
+    private sealed class FakeOrganization : ITimekeepingOrganizationDirectory, ILeaveOrganizationDirectory
     {
+        public Task<LeaveOrganizationEmploymentType[]> EmploymentTypesAsync(Guid companyId, CancellationToken ct) =>
+            Task.FromResult<LeaveOrganizationEmploymentType[]>([]);
+        public Task<LeaveOrganizationEmployment[]> EmploymentsAsync(Guid companyId, DateOnly date, Guid[]? ids, CancellationToken ct) =>
+            Task.FromResult<LeaveOrganizationEmployment[]>([new(VisibleEmployee, Guid.NewGuid(), null, Guid.NewGuid(), "E-1", "Employee", true)]);
         public Task<string> TimeZoneAsync(Guid companyId, CancellationToken ct) => Task.FromResult("Asia/Manila");
         public Task<Dictionary<string, Guid>> ResolveBiometricEmployeesAsync(Guid companyId, string[] biometricsIds,
             CancellationToken ct) => Task.FromResult(new Dictionary<string, Guid>());
@@ -110,7 +135,7 @@ public sealed class ExpectedWorkServiceTests
         }
     }
 
-    private sealed class FakeSource : IExpectedWorkSource
+    private sealed class FakeSource(ExpectedWorkDay? day = null) : IExpectedWorkSource
     {
         public List<Guid> Requested { get; } = [];
         public Task<ExpectedWorkDay[]> ReadAsync(Guid companyId, Guid employeeId, DateOnly from, DateOnly to,
@@ -119,9 +144,27 @@ public sealed class ExpectedWorkServiceTests
             Requested.Add(employeeId);
             return Task.FromResult(new[]
             {
-                new ExpectedWorkDay(employeeId, from, ExpectedWorkStatus.Working, true, Guid.NewGuid(), "DAY",
+                day ?? new ExpectedWorkDay(employeeId, from, ExpectedWorkStatus.Working, true, Guid.NewGuid(), "DAY",
                     "Day shift", "Day", "Fixed", 1, false, "Asia/Manila", null, null, 480, [], [], null, null, [], null, null)
             });
         }
+    }
+
+    private sealed class TestRaw : IAttendanceRawEvidence
+    {
+        public Task<RawAttendanceTransaction[]> BetweenAsync(Guid company, Guid employee, DateTime startUtc, DateTime endUtc, CancellationToken ct)
+            => Task.FromResult<RawAttendanceTransaction[]>([]);
+    }
+    private sealed class TestCategories : IAttendanceCategoryCatalog
+    {
+        public string[] List(Guid company, AttendanceApplicationType type) => ["Client Meeting", "Work From Home"];
+    }
+    private sealed class TestConflicts : IAttendanceWorkConflicts
+    {
+        public bool Blocked { get; set; }
+        public Task<bool> LeaveAsync(Guid company, Guid employee, DateOnly date, ExpectedWorkInterval interval, CancellationToken ct)
+            => Task.FromResult(Blocked);
+        public Task<bool> OvertimeAsync(Guid company, Guid employee, DateOnly date, ExpectedWorkInterval interval, CancellationToken ct)
+            => Task.FromResult(false);
     }
 }

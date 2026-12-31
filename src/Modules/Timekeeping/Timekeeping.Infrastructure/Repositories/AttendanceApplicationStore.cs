@@ -1,4 +1,5 @@
 using System.Data;
+using System.Text.Json;
 using BuildingBlocks.Infrastructure;
 using Microsoft.EntityFrameworkCore;
 using Timekeeping.Application;
@@ -59,14 +60,33 @@ internal sealed class AttendanceApplicationStore(TimekeepingDbContext db) : IAtt
                 (filter.From == null || app.To >= filter.From) && (filter.To == null || app.From <= filter.To))
             .OrderByDescending(app => app.ApplicationDate).ThenByDescending(app => app.Id).Skip(filter.Offset).Take(50).ToArrayAsync(ct);
 
-    public Task<bool> HasConflictAsync(AttendanceApplication application, CancellationToken ct) =>
-        db.AttendanceApplications.AnyAsync(app => app.CompanyId == application.CompanyId && app.EmployeeId == application.EmployeeId &&
-            app.Id != application.Id && (app.Type == application.Type ||
-                app.Type == AttendanceApplicationType.Dtr && (application.Type == AttendanceApplicationType.ExcuseTardiness || application.Type == AttendanceApplicationType.Undertime) ||
-                application.Type == AttendanceApplicationType.Dtr && (app.Type == AttendanceApplicationType.ExcuseTardiness || app.Type == AttendanceApplicationType.Undertime)) &&
-            app.From <= application.To && application.From <= app.To &&
+    public async Task<bool> HasConflictAsync(AttendanceApplication application, ExpectedWorkInterval[] windows, CancellationToken ct)
+    {
+        var from = DateOnly.FromDayNumber(Math.Max(0, application.From.DayNumber - 1));
+        var to = DateOnly.FromDayNumber(Math.Min(DateOnly.MaxValue.DayNumber, application.To.DayNumber + 1));
+        var active = await db.AttendanceApplications.AsNoTracking().Where(app => app.CompanyId == application.CompanyId &&
+            app.EmployeeId == application.EmployeeId && app.Id != application.Id && app.From <= to && from <= app.To &&
             (app.Status == AttendanceApplicationStatus.Submitted || app.Status == AttendanceApplicationStatus.UnderApproval ||
-                app.Status == AttendanceApplicationStatus.Approved), ct);
+                app.Status == AttendanceApplicationStatus.Approved)).ToArrayAsync(ct);
+        return active.Any(other => Conflicts(other));
+
+        bool Conflicts(AttendanceApplication other)
+        {
+            var sameDates = other.From <= application.To && application.From <= other.To;
+            if (sameDates && (other.Type == application.Type && !Placement(other.Type) ||
+                other.Type == AttendanceApplicationType.Dtr || application.Type == AttendanceApplicationType.Dtr))
+                return true;
+            if (windows.Length == 0 || other.SubmittedSnapshotJson is null) return false;
+            using var snapshot = JsonDocument.Parse(other.SubmittedSnapshotJson);
+            var previous = snapshot.RootElement.TryGetProperty("windows", out var group) ? group.EnumerateArray().ToArray() :
+                snapshot.RootElement.TryGetProperty("window", out var single) ? [single] : [];
+            return previous.Any(prior => windows.Any(item =>
+                prior.GetProperty("start").GetDateTimeOffset() < item.End && item.Start < prior.GetProperty("end").GetDateTimeOffset()));
+        }
+
+        static bool Placement(AttendanceApplicationType type) => type is AttendanceApplicationType.OfficialBusiness or
+            AttendanceApplicationType.RemoteWork or AttendanceApplicationType.RestDayWork;
+    }
 
     public Task<AttendanceApplicationEvent[]> HistoryAsync(Guid company, Guid id, CancellationToken ct) =>
         db.AttendanceApplicationEvents.AsNoTracking().Where(row => row.CompanyId == company && row.ApplicationId == id)

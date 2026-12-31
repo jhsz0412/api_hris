@@ -32,7 +32,7 @@ public sealed record AttendanceApplicationFilter(AttendanceApplicationType? Type
     Guid? EmployeeId, Guid? DepartmentId, DateOnly? From, DateOnly? To, int Offset = 0);
 public sealed record AttendanceApplicant(Guid Id, string Number, string Name, Guid? DepartmentId);
 public sealed record AttendanceApplicationOptions(Guid? OwnEmployeeId, DateOnly LocalToday,
-    AttendanceApplicant[] Employees, AttendanceApplicationType[] Enabled);
+    AttendanceApplicant[] Employees, AttendanceApplicationType[] Enabled, Dictionary<AttendanceApplicationType, string[]>? Categories = null);
 public sealed record AttendanceApplicationRow(Guid Id, string Number, Guid EmployeeId, Guid? DepartmentId,
     DateOnly ApplicationDate, AttendanceApplicationType Type, DateOnly From, DateOnly To, string Status);
 public sealed record AttendanceApplicationView(AttendanceApplicationRow Item, string Reason, string? Remarks, int Version,
@@ -51,7 +51,7 @@ public interface IAttendanceApplicationStore
     Task<T> WriteAsync<T>(Guid company, Func<Task<T>> action, CancellationToken ct);
     Task<AttendanceApplication?> FindAsync(Guid company, Guid id, bool track, CancellationToken ct);
     Task<AttendanceApplication[]> ListAsync(Guid company, Guid[] employees, AttendanceApplicationFilter filter, CancellationToken ct);
-    Task<bool> HasConflictAsync(AttendanceApplication application, CancellationToken ct);
+    Task<bool> HasConflictAsync(AttendanceApplication application, ExpectedWorkInterval[] windows, CancellationToken ct);
     Task<AttendanceApplicationEvent[]> HistoryAsync(Guid company, Guid id, CancellationToken ct);
     Task<AttendanceApprovalReceipt?> ReceiptAsync(Guid company, Guid eventId, CancellationToken ct);
     Task<(Guid Company, Guid Application)[]> DueAsync(DateTime utc, CancellationToken ct);

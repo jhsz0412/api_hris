@@ -25,6 +25,7 @@ public static class DependencyInjection
         services.AddScoped<IAttendanceTypeRules, DtrApplicationRules>();
         services.AddScoped<IAttendanceTypeRules, ExcuseTardinessRules>();
         services.AddScoped<IAttendanceTypeRules, UndertimeApplicationRules>();
+        services.AddScoped<IAttendanceTypeRules, OfficialBusinessRules>();
         return services;
     }
 
@@ -36,8 +37,11 @@ public static class DependencyInjection
         services.AddScoped<AttendanceApprovalAttempt>();
         services.AddScoped<AttendanceApprovalProcessor>();
         services.AddScoped<IApprovalSubmissionSource, AttendanceApproval>();
+        services.AddScoped<IApprovalSubmissionSource>(sp => ActivatorUtilities.CreateInstance<AttendanceApproval>(sp, AttendanceApproval.OfficialBusinessCode));
         services.AddScoped<IApprovalOutcomeHandler, AttendanceApprovalOutcome>();
+        services.AddScoped<IApprovalOutcomeHandler>(sp => ActivatorUtilities.CreateInstance<AttendanceApprovalOutcome>(sp, AttendanceApproval.OfficialBusinessCode));
         services.AddSingleton<IApprovalConsumerRegistration, AttendanceApprovalRegistration>();
+        services.AddSingleton<IApprovalConsumerRegistration, OfficialBusinessApprovalRegistration>();
         services.AddHostedService<AttendanceApprovalRecovery>();
         return services;
     }

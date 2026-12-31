@@ -8,7 +8,8 @@ namespace Timekeeping.Application;
 public sealed class AttendanceApplicationService(IAttendanceApplicationAccess access, IAttendanceApplicationStore store,
     ITimekeepingOrganizationDirectory scope, IEmployeeReadScopeResolver scopes, ILeaveOrganizationDirectory employments,
     IAttendanceEvidence evidence, IEnumerable<IAttendanceTypeRules> rules, IApprovalConsumerService approvals,
-    AttendanceApprovalAttempt attempt, AttendanceApprovalProcessor processor, TimeProvider clock, AttendanceWorkContextService workContext)
+    AttendanceApprovalAttempt attempt, AttendanceApprovalProcessor processor, TimeProvider clock, AttendanceWorkContextService workContext,
+    IAttendanceCategoryCatalog categories)
 {
     public async Task<AttendanceApplicationOptions> OptionsAsync(bool mine, CancellationToken ct)
     {
@@ -19,7 +20,7 @@ public sealed class AttendanceApplicationService(IAttendanceApplicationAccess ac
         var roster = await employments.EmploymentsAsync(actor.CompanyId, today, ids, ct);
         return new(actor.EmployeeId, today, roster.Where(employee => employee.IsEligible)
             .Select(employee => new AttendanceApplicant(employee.EmployeeId, employee.EmployeeNumber, employee.Name, employee.DepartmentId)).ToArray(),
-            rules.Select(rule => rule.Type).ToArray());
+            rules.Select(rule => rule.Type).ToArray(), rules.ToDictionary(rule => rule.Type, rule => categories.List(actor.CompanyId, rule.Type)));
     }
 
     public async Task<AttendanceApplicationRow[]> ListAsync(bool mine, AttendanceApplicationFilter filter, CancellationToken ct)
@@ -71,7 +72,10 @@ public sealed class AttendanceApplicationService(IAttendanceApplicationAccess ac
         await RequireEmployeeAsync(actor, employee, AttendanceApplicationPermissions.Manage, ct);
         var row = new AttendanceApplication { CompanyId = actor.CompanyId, EmployeeId = employee, Type = input.Type };
         row.Edit(null, input.From, input.To, input.Reason, input.Remarks, null, ApplicationDetails(input));
-        return await Rule(row).PreviewAsync(row, ct);
+        var snapshot = await Rule(row).PreviewAsync(row, ct);
+        if (await store.HasConflictAsync(row, (snapshot as IAttendanceWindowSnapshot)?.Windows ?? [], ct))
+            throw new InvalidOperationException("An active attendance application overlaps the requested work.");
+        return snapshot;
     }
 
     public async Task<AttendanceApplicationView> SaveAsync(Guid? id, AttendanceApplicationInput input, CancellationToken ct)
@@ -116,9 +120,9 @@ public sealed class AttendanceApplicationService(IAttendanceApplicationAccess ac
             if (row.Status is AttendanceApplicationStatus.Submitted or AttendanceApplicationStatus.UnderApproval) return false;
             CheckVersion(row, version);
             if (!row.IsEditable) throw new InvalidOperationException("This application is already closed.");
-            if (await store.HasConflictAsync(row, ct))
-                throw new InvalidOperationException("An active application already covers these work dates.");
             var snapshot = await Rule(row).PreviewAsync(row, ct);
+            if (await store.HasConflictAsync(row, (snapshot as IAttendanceWindowSnapshot)?.Windows ?? [], ct))
+                throw new InvalidOperationException("An active attendance application overlaps the requested work.");
             row.Submit(actor.UserId, actor.EmployeeId, JsonSerializer.Serialize(snapshot, AttendanceRuleInput.Json), clock.GetUtcNow().UtcDateTime);
             Record(row, "Submitted", actor.UserId);
             return true;

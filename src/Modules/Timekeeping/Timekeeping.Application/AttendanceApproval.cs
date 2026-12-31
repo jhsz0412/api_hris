@@ -20,16 +20,18 @@ public sealed class AttendanceApprovalAttempt
 }
 
 public sealed class AttendanceApproval(IAttendanceApplicationStore store, IAttendanceApplicationAccess access,
-    ITimekeepingOrganizationDirectory organization, IEmployeeReadScopeResolver scopes, AttendanceApprovalAttempt attempt)
+    ITimekeepingOrganizationDirectory organization, IEmployeeReadScopeResolver scopes, AttendanceApprovalAttempt attempt,
+    string applicationTypeCode = AttendanceApproval.Code)
     : IApprovalSubmissionSource
 {
     public const string Code = "ATTENDANCE_APPLICATION";
-    public string ApplicationTypeCode => Code;
+    public const string OfficialBusinessCode = "OFFICIAL_BUSINESS";
+    public string ApplicationTypeCode => applicationTypeCode;
 
     public async Task<ApprovalSourceRecord?> FindAuthorizedAsync(Guid companyId, Guid sourceRecordId, CancellationToken ct)
     {
         var row = await store.FindAsync(companyId, sourceRecordId, false, ct);
-        if (row?.SubmissionKey is not Guid key) return null;
+        if (row?.SubmissionKey is not Guid key || CodeFor(row.Type) != applicationTypeCode) return null;
         if (attempt.Lease.HasValue)
         {
             if (attempt.Company != companyId || attempt.Application != sourceRecordId || attempt.Key != key ||
@@ -48,12 +50,20 @@ public sealed class AttendanceApproval(IAttendanceApplicationStore store, IAtten
     }
 
     internal static ApprovalSourceCycle Cycle(AttendanceApplication row) =>
-        new(row.CompanyId, Code, row.Id, row.EmployeeId, row.SubmissionKey!.Value, row.SubmissionKey);
+        new(row.CompanyId, CodeFor(row.Type), row.Id, row.EmployeeId, row.SubmissionKey!.Value, row.SubmissionKey);
+
+    internal static string CodeFor(AttendanceApplicationType type) =>
+        type == AttendanceApplicationType.OfficialBusiness ? OfficialBusinessCode : Code;
 }
 
 public sealed class AttendanceApprovalRegistration : IApprovalConsumerRegistration
 {
     public string ApplicationTypeCode => AttendanceApproval.Code;
+}
+
+public sealed class OfficialBusinessApprovalRegistration : IApprovalConsumerRegistration
+{
+    public string ApplicationTypeCode => AttendanceApproval.OfficialBusinessCode;
 }
 
 public sealed class AttendanceApprovalProcessor(IAttendanceApplicationStore store, IApprovalConsumerService approvals,
@@ -79,7 +89,7 @@ public sealed class AttendanceApprovalProcessor(IAttendanceApplicationStore stor
         string? failure = null;
         try
         {
-            receipt = await approvals.SubmitAsync(new(company, AttendanceApproval.Code, id, claimed.EmployeeId, key, key), ct);
+            receipt = await approvals.SubmitAsync(new(company, AttendanceApproval.CodeFor(claimed.Type), id, claimed.EmployeeId, key, key), ct);
         }
         catch (ApprovalSubmissionRejectedException error) { failure = error.Message[..Math.Min(500, error.Message.Length)]; }
         finally { attempt.Lease = null; }
@@ -97,9 +107,9 @@ public sealed class AttendanceApprovalProcessor(IAttendanceApplicationStore stor
     }
 }
 
-public sealed class AttendanceApprovalOutcome(IAttendanceApplicationStore store) : IApprovalOutcomeHandler
+public sealed class AttendanceApprovalOutcome(IAttendanceApplicationStore store, string applicationTypeCode = AttendanceApproval.Code) : IApprovalOutcomeHandler
 {
-    public string ApplicationTypeCode => AttendanceApproval.Code;
+    public string ApplicationTypeCode => applicationTypeCode;
 
     public Task ApplyAsync(ApprovalOutcomeV1 outcome, CancellationToken ct)
     {
@@ -115,7 +125,7 @@ public sealed class AttendanceApprovalOutcome(IAttendanceApplicationStore store)
                 return false;
             }
             var row = await store.FindAsync(outcome.CompanyId, outcome.SourceRecordId, true, ct);
-            if (row is null || row.EmployeeId != outcome.ApplicantEmployeeId)
+            if (row is null || row.EmployeeId != outcome.ApplicantEmployeeId || AttendanceApproval.CodeFor(row.Type) != applicationTypeCode)
                 throw new InvalidOperationException("The outcome has no matching attendance application.");
             if (row.SubmissionKey != outcome.SubmissionKey) return false;
             var status = outcome.Outcome switch

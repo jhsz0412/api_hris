@@ -182,3 +182,7 @@ One work date can have several correction lines for missing or incorrect in, out
 ### Phase 5 attendance exceptions
 
 Tardiness previews use an explicitly tagged time-in punch, the published shift and its grace settings. Undertime previews compute requested remaining working minutes from the proposed time out and published working intervals. A tagged time-out punch is shown when available. Leave overlaps block filing. Approval records the exception and evidence for later processing.
+
+### Phase 6 Official Business
+
+Official Business uses the existing `OFFICIAL_BUSINESS` approval type. Full-day, half-day and hourly previews use published working intervals, excluding unpaid breaks. Approval records authorized offsite minutes and the visit details. Company administrators can configure a category list under `AttendanceCategories:<company-id>:OfficialBusiness` in application configuration.

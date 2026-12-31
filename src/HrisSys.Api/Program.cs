@@ -81,6 +81,7 @@ if (organizationEnabled)
     services.AddScoped<IAttendanceApplicationAccess, AttendanceApplicationAccess>();
     services.AddScoped<IAttendanceEvidence, AttendanceEmployeeEvidence>();
     services.AddScoped<IAttendanceWorkConflicts, AttendanceWorkConflicts>();
+    services.AddScoped<IAttendanceCategoryCatalog, AttendanceCategoryCatalog>();
     services.AddScoped<IScheduleChangeEvidence, AttendanceEmployeeEvidence>();
     services.AddScoped<ITimekeepingAccess, TimekeepingAccess>();
     services.AddPersonnelManagementInfrastructure(config);

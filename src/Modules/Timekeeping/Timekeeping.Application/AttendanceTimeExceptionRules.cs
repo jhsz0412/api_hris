@@ -12,7 +12,10 @@ public sealed record TardinessInput(int ExcusedMinutes, string Category);
 public sealed record UndertimeInput(DateTime RequestedTimeOut);
 public sealed record AttendanceTimeSnapshot(ExpectedWorkDay Schedule, AttendancePunch? Evidence,
     DateTimeOffset ScheduledTime, DateTimeOffset RequestedTime, int RequestedMinutes, int? EstimatedMinutes,
-    string? Category, ExpectedWorkInterval Window);
+    string? Category, ExpectedWorkInterval Window) : IAttendanceWindowSnapshot
+{
+    public ExpectedWorkInterval[] Windows => [Window];
+}
 public sealed record AttendanceArrival(DateTimeOffset Scheduled, AttendancePunch Punch, int Minutes);
 
 public static class AttendancePunchEstimates
