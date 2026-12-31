@@ -152,7 +152,12 @@ public enum LeaveLedgerEntryType
     OvertimeCredit = 7,
     OvertimeReversal = 8,
     OvertimeExpiration = 9,
-    OvertimeReconciliation = 10
+    OvertimeReconciliation = 10,
+    Allocation = 11,
+    Accrual = 12,
+    CarryoverIn = 13,
+    CarryoverOut = 14,
+    Expiration = 15
 }
 
 public sealed class LeaveLedgerEntry : ICompanyLeaveRecord
@@ -175,11 +180,12 @@ public sealed class LeaveLedgerEntry : ICompanyLeaveRecord
     public Guid? OvertimePolicyId { get; private set; }
     public DateOnly? EffectiveDate { get; private set; }
     public DateOnly? ExpiresOn { get; private set; }
+    public Guid? RelatedCreditId { get; private set; }
     public DateTime CreatedAtUtc { get; private set; }
     public Guid? CreatedByUserId { get; private set; }
 
     public static LeaveLedgerEntry OpeningGrant(Guid companyId, Guid employeeId, Guid leaveTypeId, Guid leavePeriodId,
-        decimal days, string reason, string idempotencyKey)
+        decimal days, string reason, string idempotencyKey, DateOnly? effective = null, DateOnly? expiresOn = null)
     {
         var amount = LeaveBalanceRules.ValidateDays(days, allowNegative: false);
         return new LeaveLedgerEntry
@@ -190,13 +196,33 @@ public sealed class LeaveLedgerEntry : ICompanyLeaveRecord
             LeavePeriodId = leavePeriodId,
             EntryType = LeaveLedgerEntryType.OpeningGrant,
             GrantedDelta = amount,
+            EffectiveDate = effective, ExpiresOn = expiresOn,
             Reason = LeaveBalanceRules.ValidateReason(reason),
             IdempotencyKey = LeaveBalanceRules.ValidateIdempotencyKey(idempotencyKey)
         };
     }
 
+    public static LeaveLedgerEntry ApplyCreditChange(LeaveAccount account, LeaveLedgerEntryType type, decimal days,
+        DateOnly effective, DateOnly? expiresOn, string reason, string key, Guid? relatedCredit = null)
+    {
+        if (type switch
+        {
+            LeaveLedgerEntryType.Allocation or LeaveLedgerEntryType.Accrual or LeaveLedgerEntryType.CarryoverIn => days <= 0,
+            LeaveLedgerEntryType.CarryoverOut => days >= 0,
+            LeaveLedgerEntryType.Expiration => days >= 0 || relatedCredit is null,
+            _ => true
+        }) throw new ArgumentException("Invalid credit change.");
+        var entry = Adjustment(account.CompanyId, account.EmployeeId, account.LeaveTypeId, account.LeavePeriodId, days, reason, key);
+        account.Adjust(days);
+        entry.EntryType = type;
+        entry.EffectiveDate = effective;
+        entry.ExpiresOn = expiresOn;
+        entry.RelatedCreditId = relatedCredit;
+        return entry;
+    }
+
     public static LeaveLedgerEntry Adjustment(Guid companyId, Guid employeeId, Guid leaveTypeId, Guid leavePeriodId,
-        decimal days, string reason, string idempotencyKey)
+        decimal days, string reason, string idempotencyKey, DateOnly? effective = null, DateOnly? expiresOn = null)
     {
         var amount = LeaveBalanceRules.ValidateDays(days, allowNegative: true);
         return new LeaveLedgerEntry
@@ -207,6 +233,7 @@ public sealed class LeaveLedgerEntry : ICompanyLeaveRecord
             LeavePeriodId = leavePeriodId,
             EntryType = LeaveLedgerEntryType.Adjustment,
             AdjustedDelta = amount,
+            EffectiveDate = effective, ExpiresOn = expiresOn,
             Reason = LeaveBalanceRules.ValidateReason(reason),
             IdempotencyKey = LeaveBalanceRules.ValidateIdempotencyKey(idempotencyKey)
         };

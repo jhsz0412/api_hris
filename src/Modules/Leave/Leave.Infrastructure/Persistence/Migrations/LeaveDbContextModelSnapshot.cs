@@ -521,6 +521,9 @@ namespace Leave.Infrastructure.Persistence.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("nvarchar(500)");
 
+                    b.Property<Guid?>("RelatedCreditId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<decimal>("ReservedDelta")
                         .HasPrecision(9, 2)
                         .HasColumnType("decimal(9,2)");

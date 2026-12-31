@@ -77,4 +77,10 @@ internal sealed class LeaveBalanceRepository(LeaveDbContext db, LeaveWriteTransa
     }
 
     public void AddEntry(LeaveLedgerEntry entry) => db.LeaveLedgerEntries.Add(entry);
+
+    public Task<LeaveLedgerEntry[]> BalanceEntriesAsync(Guid companyId, Guid[] employeeIds, Guid? leaveTypeId,
+        Guid? leavePeriodId, CancellationToken ct) =>
+        db.LeaveLedgerEntries.AsNoTracking().Where(entry => entry.CompanyId == companyId &&
+            employeeIds.Contains(entry.EmployeeId) && (!leaveTypeId.HasValue || entry.LeaveTypeId == leaveTypeId) &&
+            (!leavePeriodId.HasValue || entry.LeavePeriodId == leavePeriodId)).ToArrayAsync(ct);
 }

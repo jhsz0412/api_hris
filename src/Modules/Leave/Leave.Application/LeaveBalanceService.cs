@@ -147,7 +147,7 @@ public sealed class LeaveBalanceService(ILeaveAccess access, ILeaveBalanceReposi
                 throw new InvalidOperationException("An opening balance has already been recorded for this account. Use an adjustment instead.");
             var account = LeaveAccount.Open(actor.CompanyId, employeeId, leaveTypeId, leavePeriodId, days);
             var entry = LeaveLedgerEntry.OpeningGrant(actor.CompanyId, employeeId, leaveTypeId, leavePeriodId, days,
-                reason, key);
+                reason, key, clock.LocalToday, LeaveCreditBalances.Expiry(context.Type, clock.LocalToday));
             repository.AddAccount(account);
             repository.AddEntry(entry);
             return new MutationResult(account, entry, context.Type, context.Period, context.Employee, false);
@@ -193,7 +193,7 @@ public sealed class LeaveBalanceService(ILeaveAccess access, ILeaveBalanceReposi
                 ?? throw new KeyNotFoundException("Leave balance account not found. Grant an opening balance first.");
             account.Adjust(days);
             var entry = LeaveLedgerEntry.Adjustment(actor.CompanyId, employeeId, leaveTypeId, leavePeriodId, days,
-                reason, key);
+                reason, key, clock.LocalToday, days > 0 ? LeaveCreditBalances.Expiry(context.Type, clock.LocalToday) : null);
             repository.AddEntry(entry);
             return new MutationResult(account, entry, context.Type, context.Period, context.Employee, false);
         }, ct);
@@ -221,11 +221,14 @@ public sealed class LeaveBalanceService(ILeaveAccess access, ILeaveBalanceReposi
         var employeeIds = accounts.Select(x => x.EmployeeId).Distinct().ToArray();
         var employees = (await organization.EmploymentsAsync(companyId, clock.LocalToday, employeeIds, ct))
             .ToDictionary(x => x.EmployeeId);
+        var entries = (await repository.BalanceEntriesAsync(companyId, employeeIds, null, null, ct))
+            .ToLookup(entry => (entry.EmployeeId, entry.LeaveTypeId, entry.LeavePeriodId));
         return accounts
-            .Select(account => ToResponse(account,
+            .Select(account => WithCreditSummary(ToResponse(account,
                 employees.GetValueOrDefault(account.EmployeeId),
                 types.GetValueOrDefault(account.LeaveTypeId),
-                periods.GetValueOrDefault(account.LeavePeriodId)))
+                periods.GetValueOrDefault(account.LeavePeriodId)), account,
+                entries[(account.EmployeeId, account.LeaveTypeId, account.LeavePeriodId)].ToArray(), clock.LocalToday))
             .OrderBy(x => x.EmployeeName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(x => x.LeaveTypeName, StringComparer.OrdinalIgnoreCase)
             .ThenBy(x => x.PeriodStartDate)
@@ -275,6 +278,21 @@ public sealed class LeaveBalanceService(ILeaveAccess access, ILeaveBalanceReposi
         new(entry.Id, entry.EmployeeId, entry.LeaveTypeId, entry.LeavePeriodId, entry.EntryType.ToString(),
             entry.GrantedDelta, entry.AdjustedDelta, entry.ReservedDelta, entry.ConsumedDelta,
             entry.Reason, entry.IdempotencyKey, entry.CreatedAtUtc, entry.OvertimeSourceId, entry.ExpiresOn);
+
+    private static LeaveBalanceResponse WithCreditSummary(LeaveBalanceResponse response, LeaveAccount account,
+        LeaveLedgerEntry[] entries, DateOnly today)
+    {
+        var remaining = LeaveCreditBalances.Remaining(account, entries);
+        var next = remaining.Where(item => item.ExpiresOn.HasValue).Min(item => item.ExpiresOn);
+        return response with
+        {
+            ExpiredDays = -entries.Where(entry => entry.EntryType is LeaveLedgerEntryType.Expiration or LeaveLedgerEntryType.OvertimeExpiration)
+                .Sum(entry => entry.AdjustedDelta),
+            NextExpiry = next,
+            NextExpiringDays = next.HasValue ? remaining.Where(item => item.ExpiresOn == next).Sum(item => item.Days) : 0,
+            CtoAvailableDays = remaining.Where(item => item.IsCto && (item.ExpiresOn is null || item.ExpiresOn >= today)).Sum(item => item.Days)
+        };
+    }
 
     private static LeaveBalanceMutationResponse ToMutation(MutationResult result) =>
         new(ToResponse(result.Account, result.Employee, result.Type, result.Period), ToEntryResponse(result.Entry),

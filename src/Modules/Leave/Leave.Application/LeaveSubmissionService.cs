@@ -39,6 +39,10 @@ public sealed class LeaveSubmissionService(ILeaveAccess access, ILeaveApplicatio
                     throw new InvalidOperationException("A CTO credit is expired by the requested leave date. Resolve the expiration before reserving this balance.");
                 var account = await balances.GetAccountAsync(actor.CompanyId, draft.EmployeeId, type.Id, period.Id, track: true, ct)
                     ?? throw new InvalidOperationException("There is no leave balance for this type and period.");
+                var entries = await balances.BalanceEntriesAsync(actor.CompanyId, [draft.EmployeeId], type.Id, period.Id, ct);
+                var due = LeaveCreditBalances.Expiring(account, entries).Where(item => item.ExpiresOn < availableOn).Sum(item => item.Days);
+                if (account.AvailableDays - due < intent.ReservedDays)
+                    throw new InvalidOperationException("The unexpired leave balance is insufficient for the requested dates.");
                 balances.AddEntry(account.Reserve(id, intent.Key, intent.ReservedDays));
             }
             draft.SaveDraft(type.Id, period.Id, calculation, draft.Reason, draft.HasExplicitDays);

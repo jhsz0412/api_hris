@@ -87,11 +87,15 @@ Both pages use the portal company selector and clear cached data when the select
 
 ## Phase 2 — Manual entitlements and ledger
 
+Leave V2 adds **Credit operations** to Leave Balances. HR previews and executes bulk allocations with a reason, monthly or annual accrual for an effective date, capped transfer from the immediately preceding period, and expiration of unused credits. Monthly accrual divides the annual entitlement into twelve rounded installments. Annual accrual is posted once per calendar year. The same credit cycle or allocation key can be safely retried. A switch between monthly and annual crediting takes effect the next calendar year when the previous method already posted credits.
+
+Allocation and lifecycle changes append entries to the existing ledger under the balance transaction lock. Credit expiration is inclusive through the configured credit date plus its expiration days. Use and adjustments draw against credits in posting order. An account with reservations must be reconciled before expiration or carryover. CTO uses its existing Overtime closure path. Available credit for filing excludes balances that expire before the requested leave ends. Expired totals, upcoming expiration and CTO are visible alongside existing balance figures.
+
 `AddLeaveBalances` adds `LeavePeriods`, `LeaveAccounts` and `LeaveLedgerEntries` to the `Leave` schema. Each leave period belongs to a company and leave type. Its start and end dates are inclusive. Periods for the same company and leave type cannot overlap. A period with balance accounts or applications cannot be deleted. Balance-free leave types use periods for application dates and have no balance accounts.
 
 Each account identifies one company employment, leave type and period. HR records one positive opening grant, then makes signed adjustments. Both operations require a reason and an idempotency key unique within the company. An exact retry returns the existing ledger entry and the current account balance. Reusing the key with different data conflicts.
 
-Available days equal granted plus adjusted, minus reserved and consumed. Amounts have two decimal places, and an adjustment cannot make available days negative. The account update, append-only ledger entry and audit change commit together under a company-scoped SQL Server transaction lock. Grants and adjustments are manual. Accrual, carryover and payroll are deferred.
+Available days equal granted plus adjusted, minus reserved and consumed. Amounts have two decimal places, and an adjustment cannot make available days negative. The account update, append-only ledger entry and audit change commit together under a company-scoped SQL Server transaction lock.
 
 | Permission | Scope | Portal and API |
 | --- | --- | --- |

@@ -57,6 +57,31 @@ public sealed class LeaveBalanceSqlServerTests
             Assert.Equal(2, entries.Length);
             Assert.Equal(balance.AvailableDays, entries.Sum(entry => entry.GrantedDelta + entry.AdjustedDelta));
 
+            var credits = setup.ServiceProvider.GetRequiredService<LeaveCreditService>();
+            var local = (await setup.ServiceProvider.GetRequiredService<ILeaveCalendarProvider>()
+                .GetClockAsync(Company.DefaultId, default)).LocalToday;
+            var automatic = await policy.SaveAsync(null, new("AUTO", "Automatic", null, true, true, false, 0, null,
+                true, true, null, null, new(12, Leave.Domain.LeaveCreditMethod.Monthly, MaximumCarryoverDays: 1,
+                    CreditExpirationDays: 1)), default);
+            var prior = await balances.SavePeriodAsync(null, new(automatic.Id, "Prior", local.AddDays(-30), local.AddDays(-1), null), default);
+            var next = await balances.SavePeriodAsync(null, new(automatic.Id, "Next", local, local.AddDays(30), null), default);
+            var accrual = new LeaveCreditInput(LeaveCreditOperation.Accrue, prior.Id, [employeeId], local.AddDays(-1));
+            Assert.Equal("Ready", Assert.Single(await credits.RunAsync(accrual, false, default)).Status);
+            Assert.Equal(1m, Assert.Single(await credits.RunAsync(accrual, true, default)).Days);
+            Assert.Equal("Already recorded", Assert.Single(await credits.RunAsync(accrual, true, default)).Status);
+            var carry = new LeaveCreditInput(LeaveCreditOperation.CarryOver, next.Id, [employeeId], local);
+            Assert.Equal("Recorded", Assert.Single(await credits.RunAsync(carry, true, default)).Status);
+            Assert.Equal("Already recorded", Assert.Single(await credits.RunAsync(carry, true, default)).Status);
+            var expiredGrant = new LeaveCreditInput(LeaveCreditOperation.Allocate, prior.Id, [employeeId], local.AddDays(-4),
+                2m, "Backdated allocation", Guid.NewGuid());
+            Assert.Equal("Recorded", Assert.Single(await credits.RunAsync(expiredGrant, true, default)).Status);
+            Assert.Equal("Expired", Assert.Single(await credits.RunAsync(
+                new(LeaveCreditOperation.Expire, prior.Id, [employeeId], local), true, default)).Status);
+            var oldBalance = Assert.Single(await balances.ListBalancesAsync(employeeId, automatic.Id, prior.Id, default));
+            Assert.Equal(0m, oldBalance.AvailableDays);
+            Assert.Equal(2m, oldBalance.ExpiredDays);
+            Assert.Equal(1m, Assert.Single(await balances.ListBalancesAsync(employeeId, automatic.Id, next.Id, default)).AvailableDays);
+
             async Task<bool> AdjustAsync(string key)
             {
                 await using var request = provider.CreateAsyncScope();

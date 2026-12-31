@@ -78,6 +78,8 @@ public interface ILeaveBalanceRepository
     Task<bool> HasExpiredOvertimeCreditAsync(Guid company, Guid employee, Guid leaveType, Guid period, DateOnly date, CancellationToken ct);
     Task<LeaveLedgerEntry[]> ListEntriesAsync(Guid companyId, Guid? employeeId, Guid? leaveTypeId,
         Guid? leavePeriodId, int take, CancellationToken ct);
+    Task<LeaveLedgerEntry[]> BalanceEntriesAsync(Guid companyId, Guid[] employeeIds, Guid? leaveTypeId,
+        Guid? leavePeriodId, CancellationToken ct);
     void AddEntry(LeaveLedgerEntry entry);
 }
 
@@ -146,7 +148,8 @@ public sealed record LeaveBalanceResponse(Guid EmployeeId, string EmployeeNumber
     Guid LeaveTypeId, string LeaveTypeCode, string LeaveTypeName, Guid LeavePeriodId, string LeavePeriodName,
     DateOnly PeriodStartDate, DateOnly PeriodEndDate, decimal GrantedDays, decimal AdjustedDays,
     decimal ReservedDays, decimal ConsumedDays, decimal AvailableDays, DateTime CreatedAtUtc,
-    DateTime? UpdatedAtUtc, byte[] RowVersion);
+    DateTime? UpdatedAtUtc, byte[] RowVersion, decimal ExpiredDays = 0, DateOnly? NextExpiry = null,
+    decimal NextExpiringDays = 0, decimal CtoAvailableDays = 0);
 
 public sealed record LeaveLedgerEntryResponse(Guid Id, Guid EmployeeId, Guid LeaveTypeId, Guid LeavePeriodId,
     string EntryType, decimal GrantedDelta, decimal AdjustedDelta, decimal ReservedDelta, decimal ConsumedDelta,

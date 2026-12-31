@@ -5,7 +5,7 @@ using Microsoft.AspNetCore.Mvc;
 namespace Leave.Presentation.Controllers;
 
 [ApiController, Route("api/leave/balances")]
-public sealed class LeaveBalancesController(LeaveBalanceService service) : ControllerBase
+public sealed class LeaveBalancesController(LeaveBalanceService service, LeaveCreditService credits) : ControllerBase
 {
     [HttpGet("me"), Authorize(Policy = "permission:" + LeavePermissions.BalancesRead)]
     public Task<LeaveBalanceResponse[]> My(CancellationToken ct) => service.MyBalancesAsync(ct);
@@ -56,6 +56,14 @@ public sealed class LeaveBalancesController(LeaveBalanceService service) : Contr
     [HttpPost("adjustments"), Authorize(Policy = "permission:" + LeavePermissions.BalancesManage)]
     public Task<LeaveBalanceMutationResponse> Adjust(LeaveAdjustmentInput input, CancellationToken ct) =>
         service.AdjustAsync(input, ct);
+
+    [HttpPost("credits/preview"), Authorize(Policy = "permission:" + LeavePermissions.BalancesManage)]
+    public Task<LeaveCreditResult[]> PreviewCredits(LeaveCreditInput input, CancellationToken ct) =>
+        credits.RunAsync(input, false, ct);
+
+    [HttpPost("credits/execute"), Authorize(Policy = "permission:" + LeavePermissions.BalancesManage)]
+    public Task<LeaveCreditResult[]> ExecuteCredits(LeaveCreditInput input, CancellationToken ct) =>
+        credits.RunAsync(input, true, ct);
 
     [HttpGet("history"), Authorize(Policy = "permission:" + LeavePermissions.BalancesManage)]
     public Task<LeaveLedgerEntryResponse[]> History([FromQuery] Guid? employeeId, [FromQuery] Guid? leaveTypeId,
