@@ -1,5 +1,11 @@
 # Scheduling
 
+## Phase 0 enhancement baseline
+
+The existing Scheduling module is reused without rebuilding it. Current reusable pieces are versioned `ShiftDefinitions` with immutable revisions and multiple elapsed-minute `ShiftBreaks`; weekly/rotating `SchedulePatterns` with immutable day snapshots; effective-dated `EmployeeScheduleAssignments`; published `EmployeeScheduleDays` snapshots with row versions and revisions; the `Scheduling` write lock; Change Schedule approvals; the company calendar; and `IEmployeeScheduleCalendar` consumed by Leave, Overtime and the API host adapters.
+
+Missing capabilities identified for Phases 1–7 are shift description/type, split segments, grace period and attendance capture settings, flexible scheduling configurations, nullable overtime overrides and night differential windows, pattern line names/time overrides/locations, Range assignments with working-day rules and bulk conflict preview/replacement, richer published-day snapshots for Overtime/Timekeeping/Payroll contracts, and additive migrations for all new columns/tables. Existing records, published revisions, routes and permission codes remain unchanged. Baseline verification: backend solution built in Release; non-SQL tests passed (2 architecture, 62 unit, 95 integration, 90 API); frontend lint, tests and production build passed.
+
 ## Shift definitions
 
 Company administrators manage shift definitions in **Workspace → Workshift & Schedules → Shift Definitions**. The API uses `/api/scheduling/shifts` and the Organization-scope permissions `scheduling.shifts.read` and `scheduling.shifts.manage`. Every request selects a single company and writes require the explicit write company.
