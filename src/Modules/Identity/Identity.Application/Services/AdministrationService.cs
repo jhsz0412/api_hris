@@ -31,6 +31,7 @@ public sealed class AdministrationService(IIdentityRepository repository, IPassw
          "scheduling.changes.read", "scheduling.changes.manage", "scheduling.changes.cancel",
          "scheduling.changes.apply-for-others", "scheduling.overrides.manage",
          "timekeeping.attendance.read",
+         "timekeeping.applications.read", "timekeeping.applications.mine", "timekeeping.applications.manage", "timekeeping.applications.review",
          "personnel.contracts.read", "personnel.contracts.manage",
          "personnel.movements.read", "personnel.movements.manage",
          "personnel.overview.read", "personnel.history.read",

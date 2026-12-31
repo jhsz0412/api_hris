@@ -184,6 +184,15 @@ namespace Approvals.Infrastructure.Persistence.Migrations
                             IsEnabled = true,
                             Name = "Benefit Request",
                             OwningModule = "Benefits"
+                        },
+                        new
+                        {
+                            Id = new Guid("a6300077-3285-49aa-a524-1d7c3427320f"),
+                            Code = "ATTENDANCE_APPLICATION",
+                            IsConsumerAvailable = false,
+                            IsEnabled = true,
+                            Name = "Attendance Application",
+                            OwningModule = "Timekeeping"
                         });
                 });
 

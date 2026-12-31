@@ -242,6 +242,8 @@ An internal company-scoped reader exposes approved Leave coverage and the record
 
 Attendance Applications builds on Timekeeping's raw attendance and expected-work readers. The Timekeeping inventory records the existing ownership of CTO, Change Schedule, Centralized Approvals and private employee evidence. [Timekeeping inventory](docs/BIOMETRIC_ATTENDANCE.md)
 
+The company and self-service Attendance Applications routes share scoped drafts, version checks, approval tracking and Employee Files references.
+
 See [Scheduling](docs/SCHEDULING.md) for typed and split company shifts with segments, flexible scheduling modes, grace and capture windows, shift overtime overrides, night differential windows, rotating patterns with line metadata and time-override snapshots, named bulk Range/Template assignments with conflict preview and idempotent replacement, publication, holiday ownership, Change Schedule approvals, Leave and Overtime integration, and database setup.
 
 Schedule publication exposes dated shift details, revision history, and affected Leave and Overtime records for authorized reconciliation. Timekeeping Foundation and Payroll have read-only contracts for published expected work, attendance windows and night differential inputs.

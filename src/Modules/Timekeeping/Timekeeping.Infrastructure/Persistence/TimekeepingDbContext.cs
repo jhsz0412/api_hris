@@ -6,7 +6,7 @@ using Timekeeping.Domain;
 
 namespace Timekeeping.Infrastructure.Persistence;
 
-public sealed class TimekeepingDbContext(
+public sealed partial class TimekeepingDbContext(
     DbContextOptions<TimekeepingDbContext> options,
     IHttpContextAccessor? http = null,
     ICompanyContext? context = null) : AuditedDbContext(options, http)
@@ -38,6 +38,7 @@ public sealed class TimekeepingDbContext(
     {
         model.HasDefaultSchema("Timekeeping");
         ConfigureRawAttendance(model);
+        ConfigureAttendanceApplications(model);
         model.Entity<TimekeepingCompanyReference>(b =>
         {
             b.ToTable("Companies", "Organization", table => table.ExcludeFromMigrations());
@@ -95,6 +96,9 @@ public sealed class TimekeepingDbContext(
 
     private void GuardWrites()
     {
+        if (ChangeTracker.Entries().Any(entry => entry.Entity is AttendanceApplicationEvent or AttendanceApprovalReceipt &&
+            entry.State is EntityState.Modified or EntityState.Deleted))
+            throw new InvalidOperationException("Attendance application history is append-only.");
         foreach (var entry in ChangeTracker.Entries<RawAttendanceTransaction>())
         {
             if (entry.State is EntityState.Modified or EntityState.Deleted)

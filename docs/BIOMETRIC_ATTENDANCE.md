@@ -158,3 +158,9 @@ Timekeeping already owns immutable company-scoped raw biometric transactions and
 Leave owns CTO time-off filing, reservation, consumption and reversal. Overtime owns the credit source, conversion policy, verification and disposition. Scheduling owns Change Schedule approval and revision publication. The existing Change Schedule request covers one work date. Multi-date filing belongs in Scheduling. The Attendance Applications workspace will provide entry points to these owners.
 
 Centralized Approvals already has source authorization, idempotent submissions, durable outcomes and an existing Official Business registration. Private evidence can reuse Employee Files version references. The six Timekeeping-owned types need their own approval source and approved snapshots. Approved Leave coverage and read-only Overtime references can be reused for conflict checks.
+
+### Phase 1 workspaces and lifecycle
+
+Attendance Applications and My Attendance Applications use the same Timekeeping workspace. The application number, filing date, employment and department come from the selected company and server. Drafts keep versioned edits, append-only history and authorized Employee Files version references. CTO and Change Schedule open their source workspaces.
+
+The `ATTENDANCE_APPLICATION` Centralized Approvals registration routes enabled Timekeeping-owned filing types. Submissions persist a stable key before routing. Recovery retries that key and the source checks the active lease. Approval outcomes validate the company, application, applicant and cycle before saving the state and receipt together. Type-specific rules enable filing as each type is implemented.

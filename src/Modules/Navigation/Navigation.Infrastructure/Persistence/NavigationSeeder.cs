@@ -522,6 +522,14 @@ public sealed class NavigationSeeder(NavigationDbContext db)
             "Review raw biometric attendance transactions.", workspace.Id, workshiftSchedulesGroup.Id,
             "Fingerprint", "/timekeeping/attendance", null, MenuType.InternalLink, 70, true, true, true, false,
             false, ["timekeeping.attendance.read"]);
+        EnsureItem(new Guid("9f1a0a10-0115-4a01-8a01-000000000115"), "timekeeping.applications", "Attendance Applications",
+            "Review attendance applications in your company scope.", workspace.Id, workshiftSchedulesGroup.Id,
+            "ClipboardCheck", "/timekeeping/applications", null, MenuType.InternalLink, 80, true, true, true, false,
+            false, ["timekeeping.applications.read"]);
+        EnsureItem(new Guid("9f1a0a10-0116-4a01-8a01-000000000116"), "timekeeping.applications.mine", "My Attendance Applications",
+            "File and track your attendance applications.", workspace.Id, selfService.Id,
+            "ClipboardCheck", "/timekeeping/my-applications", null, MenuType.InternalLink, 90, true, true, true, false,
+            false, ["timekeeping.applications.mine"]);
 
         var navigationGroup = EnsureItem(NavigationGroupId, "navigation", "Navigation",
             "Menu sections, items, permissions and ordering.", workspace.Id, null, "ListTree", null, null,

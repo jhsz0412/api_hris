@@ -77,6 +77,9 @@ if (organizationEnabled)
     services.AddScheduleChangeIntegration<SchedulingBackgroundCompany>();
     services.AddScoped<ISchedulingAccess, SchedulingAccess>();
     services.AddTimekeepingInfrastructure(config);
+    services.AddAttendanceApprovalIntegration<SchedulingBackgroundCompany>();
+    services.AddScoped<IAttendanceApplicationAccess, AttendanceApplicationAccess>();
+    services.AddScoped<IAttendanceEvidence, AttendanceEmployeeEvidence>();
     services.AddScoped<ITimekeepingAccess, TimekeepingAccess>();
     services.AddPersonnelManagementInfrastructure(config);
     services.AddEmployeeRelationsInfrastructure(config);

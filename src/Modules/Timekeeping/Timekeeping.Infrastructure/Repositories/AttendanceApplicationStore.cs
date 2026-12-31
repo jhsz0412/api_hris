@@ -1,0 +1,86 @@
+using System.Data;
+using BuildingBlocks.Infrastructure;
+using Microsoft.EntityFrameworkCore;
+using Timekeeping.Application;
+using Timekeeping.Domain;
+using Timekeeping.Infrastructure.Persistence;
+
+namespace Timekeeping.Infrastructure.Repositories;
+
+internal sealed class AttendanceApplicationStore(TimekeepingDbContext db) : IAttendanceApplicationStore
+{
+    public async Task<T> WriteAsync<T>(Guid company, Func<Task<T>> action, CancellationToken ct)
+    {
+        if (!db.Database.IsRelational())
+        {
+            var gate = CompanyScheduleWriteLock.InMemoryGate(company);
+            await gate.WaitAsync(ct);
+            try { return await SaveAsync(); }
+            finally { db.ChangeTracker.Clear(); gate.Release(); }
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.Serializable, ct);
+        try
+        {
+            var resource = CompanyScheduleWriteLock.Resource(company);
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                DECLARE @result int;
+                EXEC @result = sys.sp_getapplock @Resource = {resource}, @LockMode = 'Exclusive',
+                    @LockOwner = 'Transaction', @LockTimeout = 10000;
+                IF @result < 0 THROW 51006, 'Attendance application lock unavailable.', 1;
+                """, ct);
+            var result = await SaveAsync();
+            await transaction.CommitAsync(ct);
+            return result;
+        }
+        catch (DbUpdateConcurrencyException error)
+        {
+            throw new InvalidOperationException("The attendance application changed. Reload and retry.", error);
+        }
+        finally { db.ChangeTracker.Clear(); }
+
+        async Task<T> SaveAsync()
+        {
+            var result = await action();
+            await db.SaveChangesAsync(ct);
+            return result;
+        }
+    }
+
+    public Task<AttendanceApplication?> FindAsync(Guid company, Guid id, bool track, CancellationToken ct) =>
+        (track ? db.AttendanceApplications : db.AttendanceApplications.AsNoTracking())
+            .SingleOrDefaultAsync(app => app.CompanyId == company && app.Id == id, ct);
+
+    public Task<AttendanceApplication[]> ListAsync(Guid company, Guid[] employees, AttendanceApplicationFilter filter, CancellationToken ct) =>
+        db.AttendanceApplications.AsNoTracking().Where(app => app.CompanyId == company && employees.Contains(app.EmployeeId) &&
+                (filter.Type == null || app.Type == filter.Type) && (filter.Status == null || app.Status == filter.Status) &&
+                (filter.EmployeeId == null || app.EmployeeId == filter.EmployeeId) &&
+                (filter.DepartmentId == null || app.DepartmentId == filter.DepartmentId) &&
+                (filter.From == null || app.To >= filter.From) && (filter.To == null || app.From <= filter.To))
+            .OrderByDescending(app => app.ApplicationDate).ThenByDescending(app => app.Id).Skip(filter.Offset).Take(50).ToArrayAsync(ct);
+
+    public Task<bool> HasConflictAsync(AttendanceApplication application, CancellationToken ct) =>
+        db.AttendanceApplications.AnyAsync(app => app.CompanyId == application.CompanyId && app.EmployeeId == application.EmployeeId &&
+            app.Id != application.Id && app.Type == application.Type && app.From <= application.To && application.From <= app.To &&
+            (app.Status == AttendanceApplicationStatus.Submitted || app.Status == AttendanceApplicationStatus.UnderApproval ||
+                app.Status == AttendanceApplicationStatus.Approved), ct);
+
+    public Task<AttendanceApplicationEvent[]> HistoryAsync(Guid company, Guid id, CancellationToken ct) =>
+        db.AttendanceApplicationEvents.AsNoTracking().Where(row => row.CompanyId == company && row.ApplicationId == id)
+            .OrderBy(row => row.Version).ToArrayAsync(ct);
+
+    public Task<AttendanceApprovalReceipt?> ReceiptAsync(Guid company, Guid eventId, CancellationToken ct) =>
+        db.AttendanceApprovalReceipts.AsNoTracking().SingleOrDefaultAsync(row => row.CompanyId == company && row.EventId == eventId, ct);
+
+    public async Task<(Guid Company, Guid Application)[]> DueAsync(DateTime utc, CancellationToken ct)
+    {
+        var rows = await db.AttendanceApplications.AsNoTracking()
+            .Where(app => app.Status == AttendanceApplicationStatus.Submitted && app.RetryAtUtc <= utc)
+            .OrderBy(app => app.RetryAtUtc).Select(app => new { app.CompanyId, app.Id }).Take(50).ToArrayAsync(ct);
+        return rows.Select(row => (row.CompanyId, row.Id)).ToArray();
+    }
+
+    public void Add(AttendanceApplication application) => db.AttendanceApplications.Add(application);
+    public void Add(AttendanceApplicationEvent entry) => db.AttendanceApplicationEvents.Add(entry);
+    public void Add(AttendanceApprovalReceipt receipt) => db.AttendanceApprovalReceipts.Add(receipt);
+}

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using Approvals.Application;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Timekeeping.Application;
@@ -18,6 +19,21 @@ public static class DependencyInjection
         services.AddScoped<SimulationAttendanceSeeder>();
         services.AddScoped<RawAttendanceService>();
         services.AddScoped<ExpectedWorkService>();
+        services.AddScoped<IAttendanceApplicationStore, AttendanceApplicationStore>();
+        return services;
+    }
+
+    public static IServiceCollection AddAttendanceApprovalIntegration<TCompany>(this IServiceCollection services)
+        where TCompany : class, IAttendanceBackgroundCompany
+    {
+        services.AddScoped<IAttendanceBackgroundCompany, TCompany>();
+        services.AddScoped<AttendanceApplicationService>();
+        services.AddScoped<AttendanceApprovalAttempt>();
+        services.AddScoped<AttendanceApprovalProcessor>();
+        services.AddScoped<IApprovalSubmissionSource, AttendanceApproval>();
+        services.AddScoped<IApprovalOutcomeHandler, AttendanceApprovalOutcome>();
+        services.AddSingleton<IApprovalConsumerRegistration, AttendanceApprovalRegistration>();
+        services.AddHostedService<AttendanceApprovalRecovery>();
         return services;
     }
 }

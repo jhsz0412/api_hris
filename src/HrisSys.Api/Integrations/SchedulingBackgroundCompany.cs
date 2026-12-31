@@ -3,7 +3,8 @@ using Scheduling.Application;
 
 namespace HrisSys.Api.Integrations;
 
-internal sealed class SchedulingBackgroundCompany(CurrentAccess current, IHttpContextAccessor http) : IScheduleChangeBackgroundCompany
+internal sealed class SchedulingBackgroundCompany(CurrentAccess current, IHttpContextAccessor http)
+    : IScheduleChangeBackgroundCompany, Timekeeping.Application.IAttendanceBackgroundCompany
 {
     public IDisposable Enter(Guid companyId)
     {

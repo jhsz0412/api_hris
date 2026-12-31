@@ -16,6 +16,7 @@ using Organization.Domain.Entities;
 using Organization.Infrastructure.Persistence;
 using Organization.Infrastructure.Persistence.Repositories;
 using Timekeeping.Application;
+using Timekeeping.Domain;
 using Timekeeping.Infrastructure;
 using Timekeeping.Infrastructure.Persistence;
 using Timekeeping.Infrastructure.Repositories;
@@ -24,6 +25,35 @@ namespace HrisSys.ApiTests;
 
 public sealed class TimekeepingAttendanceApiTests : WebApplicationFactory<Program>
 {
+    [Fact]
+    public async Task AttendanceApplicationsPreserveOwnersAndAuditScopedDraftEdits()
+    {
+        using var client = await StartAsync();
+        const string root = "/api/timekeeping/applications";
+        var options = (await client.GetFromJsonAsync<AttendanceApplicationOptions>(root + "/options"))!;
+        var employee = options.Employees.First();
+        var input = new AttendanceApplicationInput(AttendanceApplicationType.Dtr, employee.Id, options.LocalToday, options.LocalToday,
+            "Missing entry", "Check original source", null);
+        var response = await client.PostAsJsonAsync(root, input);
+        response.EnsureSuccessStatusCode();
+        var draft = (await response.Content.ReadFromJsonAsync<AttendanceApplicationView>())!;
+        Assert.Equal("Draft", draft.Item.Status);
+        Assert.Equal(employee.Id, draft.Item.EmployeeId);
+        Assert.StartsWith("ATT-", draft.Item.Number);
+        Assert.Single(draft.History);
+        var edited = await client.PutAsJsonAsync($"{root}/{draft.Item.Id}", input with
+        {
+            Reason = "Corrected explanation", Version = draft.Version
+        });
+        edited.EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PutAsJsonAsync($"{root}/{draft.Item.Id}",
+            input with { Version = draft.Version })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(root,
+            input with { Type = AttendanceApplicationType.Cto })).StatusCode);
+        var current = Assert.Single((await client.GetFromJsonAsync<AttendanceApplicationRow[]>(root))!);
+        Assert.Equal(draft.Item.Id, current.Id);
+    }
+
     private readonly string database = Guid.NewGuid().ToString();
     private readonly string password = Guid.NewGuid().ToString();
 
