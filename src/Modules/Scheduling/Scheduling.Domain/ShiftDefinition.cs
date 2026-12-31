@@ -322,9 +322,36 @@ public sealed class ShiftDefinition
         ? Segments.OrderBy(item => item.StartMinute).Select(item => (item.StartMinute, item.EndMinute)).ToArray()
         : [(StartMinuteOfDay, EndMinuteFromWorkDate)];
 
-    public ResolvedShift Resolve(DateOnly workDate, TimeZoneInfo zone)
+    public void ValidateTimeOverride(TimeOnly start, TimeOnly end, int endDayOffset)
     {
-        var segments = EffectiveSegments();
+        if (SchedulingMode != SchedulingMode.Fixed || ShiftType == ShiftType.Split)
+            throw new ArgumentException("Time overrides are available only for fixed non-split shifts.");
+        if (start.Ticks % TimeSpan.TicksPerMinute != 0 || end.Ticks % TimeSpan.TicksPerMinute != 0)
+            throw new ArgumentException("Time override times must use whole minutes.");
+        if (endDayOffset is not (0 or 1))
+            throw new ArgumentException("Time override end day offset must be 0 or 1.");
+        var duration = endDayOffset * 1440 + MinuteOf(end) - MinuteOf(start);
+        if (duration is <= 0 or >= 1440)
+            throw new ArgumentException("An overridden shift must last more than zero and less than 24 hours.");
+        if (Breaks.Any(item => item.StartMinute < 0 || item.EndMinute <= item.StartMinute || item.EndMinute > duration))
+            throw new ArgumentException("Shift breaks must fit within the overridden time range.");
+    }
+
+    public ResolvedShift Resolve(DateOnly workDate, TimeZoneInfo zone) =>
+        ResolveCore(workDate, zone, EffectiveSegments(), StartMinuteOfDay);
+
+    public ResolvedShift ResolveWithTimeOverride(DateOnly workDate, TimeZoneInfo zone, TimeOnly start,
+        TimeOnly end, int endDayOffset)
+    {
+        ValidateTimeOverride(start, end, endDayOffset);
+        var startMinute = MinuteOf(start);
+        var endMinute = MinuteOf(end) + endDayOffset * 1440;
+        return ResolveCore(workDate, zone, [(startMinute, endMinute)], startMinute);
+    }
+
+    private ResolvedShift ResolveCore(DateOnly workDate, TimeZoneInfo zone, (int Start, int End)[] segments,
+        int startMinute)
+    {
         if (workDate == DateOnly.MaxValue && segments.Any(segment => segment.End > 1440))
             throw new ArgumentException("This overnight shift extends past the supported date range.");
         var baseDate = workDate.ToDateTime(TimeOnly.MinValue);
@@ -344,7 +371,7 @@ public sealed class ShiftDefinition
         foreach (var item in Breaks.OrderBy(item => item.StartMinute))
         {
             resolvedBreaks.Add(new ResolvedBreak(new ShiftInterval(
-                Convert(StartMinuteOfDay + item.StartMinute), Convert(StartMinuteOfDay + item.EndMinute)), item.IsPaid));
+                Convert(startMinute + item.StartMinute), Convert(startMinute + item.EndMinute)), item.IsPaid));
         }
         for (var index = 1; index < segments.Length; index++)
         {

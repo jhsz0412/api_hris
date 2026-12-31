@@ -239,4 +239,94 @@ public sealed class ShiftDefinitionTests
             new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Day, null, SchedulingMode.Fixed, null, null,
             new ShiftOvertimeInput(MaximumDailyMinutes: -1)));
     }
+
+    [Fact]
+    public void PatternLinesCaptureShiftSnapshotsAndResolveTimeOverrides()
+    {
+        var company = Guid.NewGuid();
+        var shift = ShiftDefinition.Create(company, Guid.NewGuid(), 1, "DAY", "Day shift",
+            new(9, 0), new(17, 0), 0, true, [new(120, 150, false)], "Base day", ShiftType.Day, null,
+            SchedulingMode.Fixed);
+        var pattern = SchedulePattern.Create(company, Guid.NewGuid(), 1, "LINE", "Line pattern",
+            SchedulePatternKind.Rotating, 2, true,
+            [
+                new(1, shift.Id, false, "Front desk", "Lobby", new(10, 0), new(14, 0), 0),
+                new(2, null, true, "Rest", "Off-site"),
+            ], "Weekend coverage", new Dictionary<Guid, ShiftDefinition> { [shift.Id] = shift });
+        Assert.Equal("Weekend coverage", pattern.Description);
+        var working = pattern.Days.Single(day => day.DayNumber == 1);
+        Assert.Equal("Front desk", working.LineName);
+        Assert.Equal("Lobby", working.Location);
+        Assert.Equal(new TimeOnly(10, 0), working.StartTimeOverride);
+        Assert.Equal(new TimeOnly(14, 0), working.EndTimeOverride);
+        Assert.Equal(0, working.EndDayOffsetOverride);
+        Assert.Equal("DAY", working.ShiftCodeSnapshot);
+        Assert.Equal("Day shift", working.ShiftNameSnapshot);
+        Assert.Equal(ShiftType.Day, working.ShiftTypeSnapshot);
+        Assert.Equal(SchedulingMode.Fixed, working.SchedulingModeSnapshot);
+        var rest = pattern.Days.Single(day => day.DayNumber == 2);
+        Assert.Null(rest.StartTimeOverride);
+        Assert.Null(rest.EndDayOffsetOverride);
+        Assert.Null(rest.ShiftCodeSnapshot);
+        Assert.Equal("Rest", rest.LineName);
+
+        var date = new DateOnly(2027, 1, 4);
+        var resolved = shift.ResolveWithTimeOverride(date, TimeZoneInfo.Utc, new(10, 0), new(14, 0), 0);
+        Assert.Equal(210, resolved.ExpectedMinutes);
+        Assert.Equal(new TimeOnly(10, 0), TimeOnly.FromDateTime(resolved.Interval.Start.DateTime));
+        Assert.Equal(new TimeOnly(14, 0), TimeOnly.FromDateTime(resolved.Interval.End.DateTime));
+        var breakInterval = Assert.Single(resolved.Breaks);
+        Assert.Equal(new TimeOnly(12, 0), TimeOnly.FromDateTime(breakInterval.Interval.Start.DateTime));
+        Assert.Equal(new TimeOnly(12, 30), TimeOnly.FromDateTime(breakInterval.Interval.End.DateTime));
+        var overnight = shift.ResolveWithTimeOverride(date, TimeZoneInfo.Utc, new(22, 0), new(6, 0), 1);
+        Assert.Equal(450, overnight.ExpectedMinutes);
+        Assert.Equal(date.AddDays(1), DateOnly.FromDateTime(overnight.Interval.End.Date));
+        Assert.Equal(450, shift.Resolve(date, TimeZoneInfo.Utc).ExpectedMinutes);
+        var defaultOffset = SchedulePattern.Create(company, Guid.NewGuid(), 1, "DEF", "Default offset",
+            SchedulePatternKind.Rotating, 1, true, [new(1, shift.Id, false, null, null, new(9, 0), new(17, 0))],
+            null, new Dictionary<Guid, ShiftDefinition> { [shift.Id] = shift });
+        Assert.Equal(0, defaultOffset.Days[0].EndDayOffsetOverride);
+    }
+
+    [Fact]
+    public void PatternLineTimeOverridesRejectUnsupportedShiftsAndInvalidRanges()
+    {
+        var company = Guid.NewGuid();
+        var fixedShift = ShiftDefinition.Create(company, Guid.NewGuid(), 1, "DAY", "Day shift",
+            new(9, 0), new(17, 0), 0, true, [new(120, 150, false)], null, ShiftType.Day, null, SchedulingMode.Fixed);
+        var splitShift = ShiftDefinition.Create(company, Guid.NewGuid(), 1, "SPLIT", "Split shift",
+            new(8, 0), new(17, 0), 0, true, [], null, ShiftType.Split,
+            [new(0, new(8, 0), 0, new(12, 0)), new(0, new(13, 0), 0, new(17, 0))]);
+        var flexibleShift = ShiftDefinition.Create(company, Guid.NewGuid(), 1, "FLEX", "Flexible shift",
+            new(9, 0), new(17, 0), 0, true, [], null, ShiftType.Flexible, null, SchedulingMode.FlexibleDuration,
+            null, new FlexibleSettingsInput(420, new(8, 0), new(11, 0), new(18, 0)));
+        var shifts = new Dictionary<Guid, ShiftDefinition>
+        {
+            [fixedShift.Id] = fixedShift, [splitShift.Id] = splitShift, [flexibleShift.Id] = flexibleShift,
+        };
+        SchedulePattern Pattern(PatternDayInput day, string? description = null) =>
+            SchedulePattern.Create(company, Guid.NewGuid(), 1, "P", "Pattern", SchedulePatternKind.Rotating, 1, true,
+                [day], description, shifts);
+
+        Assert.Throws<ArgumentException>(() => Pattern(new(1, null, true, null, null, new(9, 0), new(17, 0), 0)));
+        Assert.Throws<ArgumentException>(() => Pattern(new(1, fixedShift.Id, false, null, null, new(9, 0), null, 0)));
+        Assert.Throws<ArgumentException>(() => Pattern(new(1, fixedShift.Id, false, null, null, null, new(17, 0), 0)));
+        Assert.Throws<ArgumentException>(() => Pattern(new(1, fixedShift.Id, false, null, null, null, null, 0)));
+        Assert.Throws<ArgumentException>(() => Pattern(new(1, fixedShift.Id, false, null, null, new(9, 0), new(17, 0), 2)));
+        Assert.Throws<ArgumentException>(() => Pattern(new(1, fixedShift.Id, false, null, null, new(9, 0, 30), new(17, 0), 0)));
+        Assert.Throws<ArgumentException>(() => Pattern(new(1, fixedShift.Id, false, null, null, new(9, 0), new(9, 0), 0)));
+        Assert.Throws<ArgumentException>(() => Pattern(new(1, fixedShift.Id, false, null, null, new(23, 0), new(23, 0), 1)));
+        Assert.Throws<ArgumentException>(() => Pattern(new(1, fixedShift.Id, false, null, null, new(10, 0), new(12, 15), 0)));
+        Assert.Throws<ArgumentException>(() => Pattern(new(1, splitShift.Id, false, null, null, new(9, 0), new(17, 0), 0)));
+        Assert.Throws<ArgumentException>(() => Pattern(new(1, flexibleShift.Id, false, null, null, new(9, 0), new(17, 0), 0)));
+        Assert.Throws<ArgumentException>(() => Pattern(new(1, fixedShift.Id, false, new string('N', 101), null)));
+        Assert.Throws<ArgumentException>(() => Pattern(new(1, fixedShift.Id, false, null, new string('L', 201))));
+        Assert.Throws<ArgumentException>(() => Pattern(new(1, fixedShift.Id, false), new string('D', 501)));
+        Assert.Throws<ArgumentException>(() => SchedulePattern.Create(company, Guid.NewGuid(), 1, "P", "Pattern",
+            SchedulePatternKind.Rotating, 1, true, [new(1, fixedShift.Id, false)], null,
+            new Dictionary<Guid, ShiftDefinition>()));
+        Assert.Throws<ArgumentException>(() => SchedulePattern.Create(company, Guid.NewGuid(), 1, "P", "Pattern",
+            SchedulePatternKind.Rotating, 1, true, [new(1, fixedShift.Id, false, null, null, new(9, 0), new(17, 0), 0)],
+            null));
+    }
 }

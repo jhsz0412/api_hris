@@ -26,6 +26,8 @@ A work date is the company-local date on which a shift starts. Dated previews re
 
 Date previews require an anchor for cycle day one and a range of up to 93 days. The cycle repeats in both directions from the anchor. Dated shift previews use the same time-zone rules as Shift Definitions.
 
+Phase 4 adds an optional pattern description (up to 500 characters) and line metadata per cycle day: a line name (up to 100 characters), a location (up to 200 characters), and optional whole-minute time overrides with an end-day offset of 0 or 1. Time overrides require both a start and end time, last 1 to 1439 minutes, apply only to fixed non-split shifts, may not be placed on rest days, and must fit the referenced shift's existing breaks. Each pattern line stores snapshots of the base shift code, name, type and scheduling mode when the pattern revision is saved; the additive migration backfills snapshots for existing pattern lines from their shift revisions. Pattern previews resolve the overridden interval and breaks against the work date and company time zone while preserving the base revision link. The pattern editor groups pattern details and cycle lines, supports line metadata and conditional time overrides, and the details/preview dialogs show descriptions, line metadata and overridden intervals.
+
 ## Assignments and publication
 
 **Workspace → Workshift & Schedules → Schedule Administration** uses `scheduling.schedules.read` and `scheduling.schedules.manage` in the selected company. Preview a department's current employments or an explicit selection. Saving uses the confirmed employment IDs and an immutable pattern revision. Each employment's effective date ranges are inclusive and cannot overlap.

@@ -100,6 +100,33 @@ public sealed class SchedulingShiftSqlServerTests
             Assert.Equal(2, revised.Version);
             Assert.Equal(updated.RevisionId, (await database.Patterns.Include(row => row.Days).SingleAsync(row => row.Id == pattern.RevisionId)).Days[0].ShiftRevisionId);
 
+            var linePattern = await patterns.SaveAsync(null, new PatternInput("LINES", "Line pattern", SchedulePatternKind.Rotating, 2, true,
+                [new(1, latest.RevisionId, false, "Night desk", "Lobby", new(23, 0), new(3, 0), 1),
+                 new(2, null, true, "Rest day", "Off-site")], null, "Weekend night coverage"), default);
+            Assert.Equal("Weekend night coverage", linePattern.Description);
+            Assert.Equal("Night desk", linePattern.Days[0].LineName);
+            Assert.Equal("Lobby", linePattern.Days[0].Location);
+            var linePreview = await patterns.PreviewAsync(linePattern.Id, anchor, anchor, anchor.AddDays(1), default);
+            Assert.Equal("Night desk", linePreview[0].ShiftName);
+            Assert.Equal("Lobby", linePreview[0].Location);
+            Assert.True(linePreview[0].IsTimeOverridden);
+            var lineShift = linePreview[0].Shift!;
+            Assert.Equal(new TimeOnly(23, 0), TimeOnly.FromDateTime(lineShift.Interval.Start.DateTime));
+            Assert.Equal(new TimeOnly(3, 0), TimeOnly.FromDateTime(lineShift.Interval.End.DateTime));
+            Assert.Equal(210, lineShift.ExpectedMinutes);
+            Assert.True(linePreview[1].IsRest);
+            Assert.Equal("Rest day", linePreview[1].LineName);
+            var storedLine = (await database.Patterns.Include(row => row.Days).SingleAsync(row => row.Id == linePattern.RevisionId))
+                .Days.Single(day => day.DayNumber == 1);
+            Assert.Equal(latest.Code, storedLine.ShiftCodeSnapshot);
+            Assert.Equal(latest.Name, storedLine.ShiftNameSnapshot);
+            Assert.Equal(latest.ShiftType, storedLine.ShiftTypeSnapshot);
+            Assert.Equal(latest.SchedulingMode, storedLine.SchedulingModeSnapshot);
+            Assert.Null((await database.Patterns.Include(row => row.Days).SingleAsync(row => row.Id == linePattern.RevisionId))
+                .Days.Single(day => day.DayNumber == 2).ShiftCodeSnapshot);
+            await Assert.ThrowsAsync<ArgumentException>(() => patterns.SaveAsync(null, new PatternInput("BADO", "Bad override", SchedulePatternKind.Rotating, 1, true,
+                [new(1, latest.RevisionId, false, null, null, new(10, 0), new(12, 15), 0)], null), default));
+
             var schedules = sp.GetRequiredService<EmployeeScheduleService>();
             var employee = OrganizationSeeder.DefaultEmployeeId;
             var targets = await schedules.PreviewTargetsAsync(new(null, OrganizationSeeder.AdminDepartmentId), default);

@@ -369,6 +369,11 @@ namespace Scheduling.Infrastructure.Migrations
                     b.Property<int>("CycleLength")
                         .HasColumnType("int");
 
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(500)
+                        .HasColumnType("nvarchar(500)");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("bit");
 
@@ -425,8 +430,41 @@ namespace Scheduling.Infrastructure.Migrations
                     b.Property<int>("DayNumber")
                         .HasColumnType("int");
 
+                    b.Property<int?>("EndDayOffsetOverride")
+                        .HasColumnType("int");
+
+                    b.Property<TimeOnly?>("EndTimeOverride")
+                        .HasColumnType("time");
+
+                    b.Property<string>("LineName")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
+                    b.Property<string>("Location")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("nvarchar(200)");
+
+                    b.Property<int?>("SchedulingModeSnapshot")
+                        .HasColumnType("int");
+
+                    b.Property<string>("ShiftCodeSnapshot")
+                        .HasMaxLength(30)
+                        .HasColumnType("nvarchar(30)");
+
+                    b.Property<string>("ShiftNameSnapshot")
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
+
                     b.Property<Guid?>("ShiftRevisionId")
                         .HasColumnType("uniqueidentifier");
+
+                    b.Property<int?>("ShiftTypeSnapshot")
+                        .HasColumnType("int");
+
+                    b.Property<TimeOnly?>("StartTimeOverride")
+                        .HasColumnType("time");
 
                     b.HasKey("CompanyId", "PatternVersionId", "DayNumber");
 
@@ -435,6 +473,10 @@ namespace Scheduling.Infrastructure.Migrations
                     b.ToTable("SchedulePatternDays", "Scheduling", t =>
                         {
                             t.HasCheckConstraint("CK_SchedulePatternDays_DayNumber", "[DayNumber] BETWEEN 1 AND 56");
+
+                            t.HasCheckConstraint("CK_SchedulePatternDays_Overrides", "([ShiftRevisionId] IS NULL AND [StartTimeOverride] IS NULL AND [EndTimeOverride] IS NULL AND [EndDayOffsetOverride] IS NULL) OR ([ShiftRevisionId] IS NOT NULL AND (([StartTimeOverride] IS NULL AND [EndTimeOverride] IS NULL AND [EndDayOffsetOverride] IS NULL) OR ([StartTimeOverride] IS NOT NULL AND [EndTimeOverride] IS NOT NULL AND [EndDayOffsetOverride] IN (0, 1))))");
+
+                            t.HasCheckConstraint("CK_SchedulePatternDays_Snapshots", "([ShiftRevisionId] IS NULL AND [ShiftCodeSnapshot] IS NULL AND [ShiftNameSnapshot] IS NULL AND [ShiftTypeSnapshot] IS NULL AND [SchedulingModeSnapshot] IS NULL) OR ([ShiftRevisionId] IS NOT NULL AND [ShiftCodeSnapshot] IS NOT NULL AND [ShiftNameSnapshot] IS NOT NULL AND [ShiftTypeSnapshot] IS NOT NULL AND [SchedulingModeSnapshot] IS NOT NULL)");
                         });
                 });
 

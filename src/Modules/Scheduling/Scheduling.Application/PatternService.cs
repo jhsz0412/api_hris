@@ -5,10 +5,12 @@ using Scheduling.Domain;
 namespace Scheduling.Application;
 
 public sealed record PatternInput([Required] string Code, [Required] string Name, SchedulePatternKind Kind,
-    int CycleLength, bool IsActive, [Required] PatternDayInput[] Days, byte[]? RowVersion);
+    int CycleLength, bool IsActive, [Required] PatternDayInput[] Days, byte[]? RowVersion, string? Description = null);
 public sealed record PatternDetails(Guid Id, Guid RevisionId, int Version, string Code, string Name,
-    SchedulePatternKind Kind, int CycleLength, bool IsActive, PatternDayInput[] Days, byte[] RowVersion);
-public sealed record PatternPreviewDay(DateOnly WorkDate, int CycleDay, bool IsRest, string? ShiftName, ResolvedShift? Shift);
+    SchedulePatternKind Kind, int CycleLength, bool IsActive, PatternDayInput[] Days, byte[] RowVersion,
+    string Description = "");
+public sealed record PatternPreviewDay(DateOnly WorkDate, int CycleDay, bool IsRest, string? ShiftName, ResolvedShift? Shift,
+    string? LineName = null, string? Location = null, bool IsTimeOverridden = false);
 
 public sealed class PatternService(ISchedulingAccess access, ISchedulingStore store, ILeaveOrganizationDirectory organization)
 {
@@ -29,13 +31,14 @@ public sealed class PatternService(ISchedulingAccess access, ISchedulingStore st
         {
             var old = id is Guid patternId ? await FindAsync(company, patternId, true, ct) : null;
             if (old is not null) ShiftService.CheckVersion(old.RowVersion, input.RowVersion);
+            var shifts = await ResolveShiftReferencesAsync(company,
+                input.Days.Select(day => day.ShiftRevisionId).OfType<Guid>().Distinct().ToArray(), ct);
             var next = SchedulePattern.Create(company, id ?? Guid.NewGuid(), (old?.Version ?? 0) + 1, input.Code,
-                input.Name, input.Kind, input.CycleLength, input.IsActive, input.Days);
+                input.Name, input.Kind, input.CycleLength, input.IsActive, input.Days, input.Description, shifts);
             if ((await store.PatternsAsync(company, ct)).Any(row => row.PatternId != id && row.Code == next.Code))
                 throw new InvalidOperationException("That pattern code is already in use.");
-            var revisions = await ResolveReferencesAsync(company, [next], ct);
             var previous = old?.Days.Select(day => day.ShiftRevisionId).ToHashSet();
-            if (revisions.Values.Any(shift => (!shift.IsCurrent || !shift.IsActive) && previous?.Contains(shift.Id) != true))
+            if (shifts.Values.Any(shift => (!shift.IsCurrent || !shift.IsActive) && previous?.Contains(shift.Id) != true))
                 throw new ArgumentException("Select current, active shifts for new pattern entries.");
             old?.Retire();
             store.Add(next);
@@ -62,15 +65,26 @@ public sealed class PatternService(ISchedulingAccess access, ISchedulingStore st
         var cycle = pattern.CycleDay(date, anchor);
         var day = pattern.Days.SingleOrDefault(item => item.DayNumber == cycle)
             ?? throw new InvalidOperationException("The schedule pattern has missing cycle coverage.");
-        if (day.ShiftRevisionId is not Guid shiftId) return new(date, cycle, true, null, null);
+        if (day.ShiftRevisionId is not Guid shiftId)
+            return new(date, cycle, true, null, null, day.LineName, day.Location, false);
         var shift = shifts[shiftId];
-        return new(date, cycle, false, shift.Name, shift.Resolve(date, zone));
+        var resolved = day.StartTimeOverride is TimeOnly start && day.EndTimeOverride is TimeOnly end
+            ? shift.ResolveWithTimeOverride(date, zone, start, end, day.EndDayOffsetOverride ?? 0)
+            : shift.Resolve(date, zone);
+        var name = string.IsNullOrWhiteSpace(day.LineName) ? shift.Name : day.LineName;
+        return new(date, cycle, false, name, resolved, day.LineName, day.Location, day.StartTimeOverride.HasValue);
     }
 
     internal async Task<Dictionary<Guid, ShiftDefinition>> ResolveReferencesAsync(Guid company, IEnumerable<SchedulePattern> patterns,
         CancellationToken ct)
     {
         var ids = patterns.SelectMany(pattern => pattern.Days).Select(day => day.ShiftRevisionId).OfType<Guid>().Distinct().ToArray();
+        return await ResolveShiftReferencesAsync(company, ids, ct);
+    }
+
+    private async Task<Dictionary<Guid, ShiftDefinition>> ResolveShiftReferencesAsync(Guid company, Guid[] ids, CancellationToken ct)
+    {
+        if (ids.Length == 0) return [];
         var shifts = await store.ShiftRevisionsAsync(company, ids, ct);
         if (shifts.Length != ids.Length) throw new ArgumentException("A shift revision does not belong to this company.");
         return shifts.ToDictionary(shift => shift.Id);
@@ -87,5 +101,7 @@ public sealed class PatternService(ISchedulingAccess access, ISchedulingStore st
 
     private static PatternDetails Describe(SchedulePattern row) => new(row.PatternId, row.Id, row.Version, row.Code,
         row.Name, row.Kind, row.CycleLength, row.IsActive, row.Days.OrderBy(day => day.DayNumber)
-            .Select(day => new PatternDayInput(day.DayNumber, day.ShiftRevisionId, day.ShiftRevisionId is null)).ToArray(), row.RowVersion);
+            .Select(day => new PatternDayInput(day.DayNumber, day.ShiftRevisionId, day.ShiftRevisionId is null,
+                day.LineName, day.Location, day.StartTimeOverride, day.EndTimeOverride, day.EndDayOffsetOverride)).ToArray(),
+        row.RowVersion, row.Description);
 }
