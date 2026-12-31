@@ -39,4 +39,8 @@ public sealed class EmployeeSchedulesController(EmployeeScheduleService service)
 
     [HttpPost("publish"), Authorize(Policy = "permission:" + SchedulingPermissions.SchedulesManage)]
     public Task<SchedulePublication> Publish(SchedulePublishInput input, CancellationToken ct) => service.PublishAsync(input, false, ct);
+
+    [HttpGet("publication-history/{employeeId:guid}"), Authorize(Policy = "permission:" + SchedulingPermissions.SchedulesRead)]
+    public Task<ScheduleDayView[]> History(Guid employeeId, [FromQuery] DateOnly workDate, CancellationToken ct) =>
+        service.PublicationHistoryAsync(employeeId, workDate, ct);
 }

@@ -17,6 +17,7 @@ public static class DependencyInjection
         services.AddScoped<RawAttendanceImportService>();
         services.AddScoped<SimulationAttendanceSeeder>();
         services.AddScoped<RawAttendanceService>();
+        services.AddScoped<ExpectedWorkService>();
         return services;
     }
 }

@@ -15,9 +15,17 @@ public sealed record OvertimeShiftOverrides(
     int? MaximumDailyMinutes = null, int? MinimumDailyMinutes = null, int? MinimumApplicationMinutes = null,
     bool? AllowBeforeShift = null, bool? AllowAfterShift = null,
     int? AutoBreakThresholdMinutes = null, int? AutoBreakDeductionMinutes = null);
+public sealed record OvertimeShiftProfile(
+    string? Code = null, string? ShiftType = null, string? SchedulingMode = null, int? ShiftVersion = null,
+    bool IsOvernight = false, DateTimeOffset? FlexibleEarliestTimeIn = null,
+    DateTimeOffset? FlexibleLatestTimeIn = null, DateTimeOffset? FlexibleLatestTimeOut = null,
+    DateTimeOffset? CoreStart = null, DateTimeOffset? CoreEnd = null, int? RequiredNetMinutes = null,
+    string? FlexibleBreakRule = null, bool GracePeriodEnabled = false, int GracePeriodMinutes = 0,
+    bool StartFromGrace = false, int PreCaptureMinutes = 0, int PostCaptureMinutes = 0);
 public sealed record OvertimeScheduleDay(DateOnly Date, bool Published, OvertimeWorkClass Classification,
     Guid? RevisionId, string? CalendarRevision, string? Shift, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt,
-    string? Holiday, OvertimeWindow[] WorkingIntervals, OvertimeShiftOverrides? ShiftOvertime = null);
+    string? Holiday, OvertimeWindow[] WorkingIntervals, OvertimeShiftOverrides? ShiftOvertime = null,
+    OvertimeShiftProfile? ShiftProfile = null);
 public sealed record OvertimeEmployment(Guid EmployeeId, string EmployeeNumber, string Name, Guid DepartmentId,
     Guid PositionId, Guid TypeId, Guid StatusId, bool Eligible, Guid PersonId = default);
 public sealed record OvertimeEvidence(Guid DocumentId, Guid VersionId);
@@ -25,7 +33,7 @@ public sealed record OvertimeAuthorization(OvertimeWindow Window, int UnpaidBrea
 public sealed record OvertimePlan(OvertimeEmployment Employment, string TimeZone, Guid? PolicyId, string? PolicyName,
     OvertimeRules? PolicyRules, OvertimeWindow Window, int UnpaidBreakMinutes, int RequestedMinutes,
     bool PreferCto, OvertimeSegment[] Segments, OvertimeScheduleDay[] Schedule,
-    OvertimeShiftOverrides? ShiftOvertime = null);
+    OvertimeShiftOverrides? ShiftOvertime = null, OvertimeShiftProfile? ShiftProfile = null);
 
 public sealed class OvertimeRequest
 {

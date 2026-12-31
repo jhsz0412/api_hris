@@ -39,13 +39,12 @@ public sealed class OvertimeFilingValidator(IOvertimeStore store, IOvertimeReque
         var segments = OvertimeDuration.Split(window, effectiveBreak, zone, rules, days);
         var amount = segments.Sum(x => x.Minutes);
         var plan = new OvertimePlan(employment, zone.Id, revision?.Id, revision?.Name, rules, window,
-            effectiveBreak, amount, draft.PreferCto, segments, schedule, shiftOvertime);
+            effectiveBreak, amount, draft.PreferCto, segments, schedule, shiftOvertime, target?.ShiftProfile);
         var issues = new List<OvertimeIssue>();
         if (!employment.Eligible) issues.Add(new("Employment is not active on the target work date.", false));
         if (rules is null) issues.Add(new("There is no published overtime policy for the target work date.", false));
         if (amount == 0) issues.Add(new("The payable duration after breaks and rounding must be positive.", false));
-        if (schedule.Any(day => day.StartsAt is DateTimeOffset start && day.EndsAt is DateTimeOffset end &&
-            window.Overlaps(new(start, end))))
+        if (schedule.Any(day => RegularWindow(day) is OvertimeWindow regular && window.Overlaps(regular)))
             issues.Add(new("Overtime overlaps a published regular shift.", false));
         if (await directory.LeaveConflictAsync(company, draft.EmployeeId, draft.WorkDate, window, zone, ct))
             issues.Add(new("Overtime overlaps pending or approved leave.", false));
@@ -112,10 +111,21 @@ public sealed class OvertimeFilingValidator(IOvertimeStore store, IOvertimeReque
             issues.Add(new("The policy does not allow holiday overtime.", true));
         var allowBefore = rules.AllowBeforeShift && (shiftOvertime?.AllowBeforeShift ?? true);
         var allowAfter = rules.AllowAfterShift && (shiftOvertime?.AllowAfterShift ?? true);
-        if (workDay?.StartsAt is DateTimeOffset start && window.End <= start && !allowBefore)
+        var regular = RegularWindow(workDay);
+        if (regular is not null && window.End <= regular.Start && !allowBefore)
             issues.Add(new("The policy does not allow pre-shift overtime.", true));
-        if (workDay?.EndsAt is DateTimeOffset end && window.Start >= end && !allowAfter)
+        if (regular is not null && window.Start >= regular.End && !allowAfter)
             issues.Add(new("The policy does not allow post-shift overtime.", true));
+    }
+
+    private static OvertimeWindow? RegularWindow(OvertimeScheduleDay? day)
+    {
+        if (day is null) return null;
+        if (day.ShiftProfile?.FlexibleEarliestTimeIn is DateTimeOffset earliest &&
+            day.ShiftProfile.FlexibleLatestTimeOut is DateTimeOffset latest && earliest < latest)
+            return new(earliest, latest);
+        return day.StartsAt is DateTimeOffset start && day.EndsAt is DateTimeOffset end && start < end
+            ? new(start, end) : null;
     }
 
     private static void ValidateLimits(OvertimeRequest[] existing, OvertimeSegment[] segments, OvertimeRules rules,

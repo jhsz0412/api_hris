@@ -30,22 +30,35 @@ public enum ScheduleAssignmentConflictType
 
 public sealed record AssignmentPreviewDay(Guid EmployeeId, DateOnly WorkDate, bool IsRest, string? ShiftName,
     Guid? ShiftRevisionId, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, int ExpectedMinutes, string? TimeZoneId,
-    string? LineName = null, string? Location = null, bool IsTimeOverridden = false);
+    string? LineName = null, string? Location = null, bool IsTimeOverridden = false,
+    ResolvedBreak[]? Breaks = null, IReadOnlyList<ShiftInterval>? WorkingIntervals = null,
+    string? ShiftCode = null, ShiftType? ShiftType = null, SchedulingMode? SchedulingMode = null,
+    int? ShiftVersion = null, bool IsOvernight = false, ResolvedFlexibleWindow? FlexibleWindow = null,
+    GracePeriodPreview? GracePeriodPreview = null,
+    IReadOnlyList<ResolvedNightDifferentialWindow>? ResolvedNightDifferentialWindows = null);
 public sealed record ScheduleAssignmentConflict(ScheduleAssignmentConflictType Type, Guid? EmployeeId, DateOnly? WorkDate,
     string Message, Guid? ReferenceId = null, bool CanReplace = false);
+public sealed record ScheduleReconciliationItem(string RecordType, Guid RecordId, Guid EmployeeId, DateOnly WorkDate,
+    string Status, string Message, DateOnly? StartDate = null, DateOnly? EndDate = null);
 public sealed record ScheduleAssignmentPreview(DateOnly EffectiveFrom, DateOnly? EffectiveTo, int? DurationDays,
     int WorkingDays, int RestDays, int TotalExpectedMinutes, AssignmentPreviewDay[] Days,
-    ScheduleAssignmentConflict[] Conflicts, bool CanSave, bool RequiresReplacement, bool RequiresAcknowledgement);
+    ScheduleAssignmentConflict[] Conflicts, bool CanSave, bool RequiresReplacement, bool RequiresAcknowledgement,
+    ScheduleReconciliationItem[]? Reconciliation = null, bool RequiresReconciliation = false);
 
 public sealed record SchedulePublishInput([Required] Guid[] EmployeeIds, DateOnly From, DateOnly To,
-    bool ReplaceConflicts = false, Guid? OperationId = null);
+    bool ReplaceConflicts = false, Guid? OperationId = null, bool AcknowledgeReconciliation = false);
 public sealed record ScheduleDayView(Guid EmployeeId, DateOnly WorkDate, ScheduleDayStatus Status,
     bool IsPublished, Guid? RevisionId, int? Revision, Guid? PatternVersionId, Guid? ShiftRevisionId, string? ShiftName,
     string? TimeZoneId, DateTimeOffset? StartsAt, DateTimeOffset? EndsAt, int ExpectedMinutes, IReadOnlyList<ResolvedBreak> Breaks,
     IReadOnlyList<ShiftInterval>? WorkingIntervals = null, string? CalendarRevision = null,
     string? HolidayName = null, bool IsLegacy = false, ShiftOvertimeInput? ShiftOvertime = null,
-    ShiftNightDifferentialInput[]? NightDifferential = null);
-public sealed record SchedulePublication(ScheduleDayView[] Days, string[] Errors, int Created);
+    ShiftNightDifferentialInput[]? NightDifferential = null, string? ShiftCode = null,
+    ShiftType? ShiftType = null, SchedulingMode? SchedulingMode = null, int? ShiftVersion = null,
+    bool IsOvernight = false, ResolvedFlexibleWindow? FlexibleWindow = null,
+    GracePeriodPreview? GracePeriodPreview = null,
+    ResolvedNightDifferentialWindow[]? ResolvedNightDifferentialWindows = null, bool? IsCurrent = null);
+public sealed record SchedulePublication(ScheduleDayView[] Days, string[] Errors, int Created,
+    ScheduleReconciliationItem[]? Reconciliation = null, bool RequiresReconciliation = false);
 
 /// <summary>Read-only published schedule access for consumers that already authorized their source operation.</summary>
 public interface IEmployeeScheduleCalendar
@@ -55,7 +68,7 @@ public interface IEmployeeScheduleCalendar
 }
 
 public sealed record ScheduleOvertimeConflict(Guid RequestId, Guid EmployeeId, DateOnly WorkDate,
-    DateTimeOffset StartsAt, DateTimeOffset EndsAt);
+    DateTimeOffset StartsAt, DateTimeOffset EndsAt, string? State = null, string? Reason = null);
 public interface IScheduleOvertimeCheck
 {
     Task<ScheduleOvertimeConflict[]> OpenAsync(Guid companyId, Guid[] employees, DateOnly from, DateOnly to, CancellationToken ct);
@@ -75,6 +88,7 @@ public partial interface ISchedulingStore
     void Add(EmployeeScheduleAssignment assignment);
     void Remove(EmployeeScheduleAssignment assignment);
     Task<EmployeeScheduleDay[]> PublishedAsync(Guid companyId, Guid[] employees, DateOnly from, DateOnly to, CancellationToken ct);
+    Task<EmployeeScheduleDay[]> PublishedHistoryAsync(Guid companyId, Guid employeeId, DateOnly date, CancellationToken ct);
     Task<EmployeeScheduleDay[]> PublishedForUpdateAsync(Guid companyId, Guid[] employees, DateOnly from, DateOnly to, CancellationToken ct);
     void Add(EmployeeScheduleDay day);
     Task<SchedulingOperation?> OperationAsync(Guid companyId, Guid operationId, CancellationToken ct);

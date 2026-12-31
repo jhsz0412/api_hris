@@ -5,7 +5,7 @@ using Scheduling.Domain;
 namespace Scheduling.Application;
 
 public sealed class ScheduleChangePlanner(ISchedulingStore store, ILeaveOrganizationDirectory organization,
-    IScheduleChangeLeaveCheck leave, TimeProvider clock)
+    IScheduleChangeLeaveCheck leave, IScheduleOvertimeCheck overtime, TimeProvider clock)
 {
     internal async Task<(DateOnly Today, TimeZoneInfo Zone)> BusinessClockAsync(Guid company, CancellationToken ct)
     {
@@ -54,10 +54,14 @@ public sealed class ScheduleChangePlanner(ISchedulingStore store, ILeaveOrganiza
         });
     }
 
-    internal async Task<Guid> ApplyAsync(ScheduleChangeApplication application, CancellationToken ct)
+    internal async Task<Guid> ApplyAsync(ScheduleChangeApplication application, CancellationToken ct,
+        bool acknowledgeReconciliation = false)
     {
         var plan = await PlanAsync(application.CompanyId, application.EmployeeId, application.WorkDate, application.OriginalRevisionId,
             application.ProposedShiftRevisionId, application.HolidayWorkAuthorized, requireActiveShift: false, ct);
+        if (!acknowledgeReconciliation && (await overtime.OpenAsync(application.CompanyId, [application.EmployeeId],
+                application.WorkDate, application.WorkDate, ct)).Length > 0)
+            throw new ScheduleChangeConflictException("Existing overtime requires authorized reconciliation before applying this change.");
         var current = await store.PublishedForUpdateAsync(application.CompanyId, application.EmployeeId, application.WorkDate, ct)
             ?? throw new ScheduleChangeConflictException("The original schedule is unavailable.");
         current.Retire();

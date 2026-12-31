@@ -70,9 +70,17 @@ internal sealed class OvertimeRequestDirectory(IOrganizationRepository organizat
                 day.ShiftOvertime.MinimumApplicationMinutes, day.ShiftOvertime.AllowBeforeShift,
                 day.ShiftOvertime.AllowAfterShift, day.ShiftOvertime.AutoBreakThresholdMinutes,
                 day.ShiftOvertime.AutoBreakDeductionMinutes);
+            var profile = day.ShiftRevisionId is null && day.ShiftCode is null ? null : new OvertimeShiftProfile(
+                day.ShiftCode, day.ShiftType?.ToString(), day.SchedulingMode?.ToString(), day.ShiftVersion,
+                day.IsOvernight, day.FlexibleWindow?.EarliestTimeIn, day.FlexibleWindow?.LatestTimeIn,
+                day.FlexibleWindow?.LatestTimeOut, day.FlexibleWindow?.CoreStart, day.FlexibleWindow?.CoreEnd,
+                day.FlexibleWindow?.RequiredNetMinutes, day.FlexibleWindow?.BreakRule.ToString(),
+                day.GracePeriodPreview?.Enabled ?? false, day.GracePeriodPreview?.Minutes ?? 0,
+                day.GracePeriodPreview?.StartFromGrace ?? false, day.GracePeriodPreview?.PreCaptureMinutes ?? 0,
+                day.GracePeriodPreview?.PostCaptureMinutes ?? 0);
             return new OvertimeScheduleDay(day.WorkDate, day.IsPublished, classification, day.RevisionId, revision, day.ShiftName,
                 day.StartsAt, day.EndsAt, holiday?.Name ?? day.HolidayName,
-                (day.WorkingIntervals ?? []).Select(x => new OvertimeWindow(x.Start, x.End)).ToArray(), overtime);
+                (day.WorkingIntervals ?? []).Select(x => new OvertimeWindow(x.Start, x.End)).ToArray(), overtime, profile);
         }).ToArray();
     }
 

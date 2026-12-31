@@ -6,7 +6,7 @@ namespace Scheduling.Application;
 
 public sealed class ScheduleChangeService(ISchedulingAccess access, ISchedulingStore store, ScheduleChangePlanner planner,
     ScheduleChangeProcessor processor, ScheduleChangeAttempt attempt, IApprovalConsumerService approvals,
-    ILeaveOrganizationDirectory organization, TimeProvider clock)
+    ILeaveOrganizationDirectory organization, IScheduleOvertimeCheck overtime, TimeProvider clock)
 {
     public async Task<ScheduleChangeOptions> OptionsAsync(CancellationToken ct)
     {
@@ -41,7 +41,24 @@ public sealed class ScheduleChangeService(ISchedulingAccess access, ISchedulingS
         var shift = ProposedShift(input, hr);
         var plan = await planner.PlanAsync(actor.CompanyId, employee, input.WorkDate, input.OriginalRevisionId, shift,
             input.AuthorizeHolidayWork, requireActiveShift: true, ct);
-        return new(EmployeeScheduleCalendar.Describe(plan.Original, true), EmployeeScheduleCalendar.Describe(plan.Proposed, false));
+        var shiftIds = new[] { plan.Original.ShiftRevisionId, plan.Proposed.ShiftRevisionId }
+            .OfType<Guid>().Distinct().ToArray();
+        var shiftLookup = shiftIds.Length == 0
+            ? []
+            : (await store.ShiftRevisionsAsync(actor.CompanyId, shiftIds, ct)).ToDictionary(row => row.Id);
+        var original = EmployeeScheduleCalendar.Describe(plan.Original, true,
+            plan.Original.ShiftRevisionId is Guid originalShift ? shiftLookup.GetValueOrDefault(originalShift) : null);
+        var proposed = EmployeeScheduleCalendar.Describe(plan.Proposed, false,
+            plan.Proposed.ShiftRevisionId is Guid proposedShift ? shiftLookup.GetValueOrDefault(proposedShift) : null);
+        var overtimeRows = await overtime.OpenAsync(actor.CompanyId, [employee], input.WorkDate, input.WorkDate, ct);
+        var reconciliation = overtimeRows.Select(row =>
+        {
+            var status = string.IsNullOrWhiteSpace(row.State) ? "Open" : row.State!;
+            var message = $"An existing {status.ToLowerInvariant()} overtime request on {row.WorkDate:yyyy-MM-dd} overlaps this schedule change and requires authorized reconciliation.";
+            return new ScheduleReconciliationItem("Overtime", hr ? row.RequestId : Guid.Empty, row.EmployeeId, row.WorkDate, status,
+                message, row.WorkDate, row.WorkDate);
+        }).Distinct().ToArray();
+        return new(original, proposed, reconciliation, reconciliation.Length > 0);
     }
 
     public async Task<ScheduleChangeView> SaveAsync(Guid? id, ScheduleChangeInput input, bool hr, CancellationToken ct)
@@ -63,7 +80,7 @@ public sealed class ScheduleChangeService(ISchedulingAccess access, ISchedulingS
             if (!id.HasValue) store.Add(row);
             if (hr)
             {
-                var revision = await planner.ApplyAsync(row, ct);
+                var revision = await planner.ApplyAsync(row, ct, input.AcknowledgeReconciliation);
                 row.Complete(ScheduleApprovalStatus.DirectOverride, revision, null);
             }
             Record(row, hr ? "Direct override applied" : "Draft saved", actor.UserId);

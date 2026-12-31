@@ -12,14 +12,22 @@ internal sealed class ScheduleChangeLeaveCheck(LeaveDbContext db) : IScheduleCha
             (app.Status == LeaveApplicationStatus.SubmissionPending || app.Status == LeaveApplicationStatus.Pending ||
              app.Status == LeaveApplicationStatus.Approved) && app.Days.Any(day => day.Date == date), ct);
 
-    public Task<LeaveScheduleConflictDay[]> DaysAsync(Guid company, Guid[] employees, DateOnly start, DateOnly to, CancellationToken ct) =>
-        (from app in db.Applications
-         where app.CompanyId == company && employees.Contains(app.EmployeeId) &&
-               (app.Status == LeaveApplicationStatus.SubmissionPending || app.Status == LeaveApplicationStatus.Pending ||
-                app.Status == LeaveApplicationStatus.Approved) && app.StartDate <= to && start <= app.EndDate
-         from day in app.Days
-         where day.Date >= start && day.Date <= to
-         select new LeaveScheduleConflictDay(app.EmployeeId, day.Date)).Distinct().ToArrayAsync(ct);
+    public async Task<LeaveScheduleConflictDay[]> DaysAsync(Guid company, Guid[] employees, DateOnly start, DateOnly to, CancellationToken ct)
+    {
+        var rows = await (from app in db.Applications
+                          where app.CompanyId == company && employees.Contains(app.EmployeeId) &&
+                                (app.Status == LeaveApplicationStatus.SubmissionPending || app.Status == LeaveApplicationStatus.Pending ||
+                                 app.Status == LeaveApplicationStatus.Approved) && app.StartDate <= to && start <= app.EndDate
+                          from day in app.Days
+                          where day.Date >= start && day.Date <= to
+                          select new
+                          {
+                              app.EmployeeId, Date = day.Date, ApplicationId = app.Id, app.Status,
+                              app.StartDate, app.EndDate
+                          }).AsNoTracking().ToArrayAsync(ct);
+        return rows.Select(row => new LeaveScheduleConflictDay(row.EmployeeId, row.Date, row.ApplicationId,
+            row.Status.ToString(), row.StartDate, row.EndDate)).Distinct().ToArray();
+    }
 
     public async Task<LeaveWorkConflictDay[]> ReadAsync(Guid company, Guid employee, DateOnly from, DateOnly to, CancellationToken ct)
     {

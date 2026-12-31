@@ -99,6 +99,10 @@ internal sealed partial class SchedulingStore
         db.PublishedDays.AsNoTracking().Where(row => row.CompanyId == companyId && row.IsCurrent &&
             employees.Contains(row.EmployeeId) && row.WorkDate >= from && row.WorkDate <= to).ToArrayAsync(ct);
 
+    public Task<EmployeeScheduleDay[]> PublishedHistoryAsync(Guid companyId, Guid employeeId, DateOnly date, CancellationToken ct) =>
+        db.PublishedDays.AsNoTracking().Where(row => row.CompanyId == companyId && row.EmployeeId == employeeId &&
+            row.WorkDate == date).OrderByDescending(row => row.Revision).ToArrayAsync(ct);
+
     public Task<EmployeeScheduleDay[]> PublishedForUpdateAsync(Guid companyId, Guid[] employees, DateOnly from, DateOnly to, CancellationToken ct) =>
         db.PublishedDays.Where(row => row.CompanyId == companyId && row.IsCurrent &&
             employees.Contains(row.EmployeeId) && row.WorkDate >= from && row.WorkDate <= to).ToArrayAsync(ct);

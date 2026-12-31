@@ -40,6 +40,12 @@ Publish up to 93 days for up to 100 employments at a time. A publication preview
 
 **Workspace → Workshift & Schedules → My Schedule** uses `scheduling.mine.read` with Own or Organization scope and reads only the signed-in employment in the selected company. Both the page and the `IEmployeeScheduleCalendar` contract distinguish work, rest and missing coverage.
 
+Phase 6 adds shift type, overnight status, working intervals, breaks, flexible arrival and core hours, and holiday names to publication results and My Schedule. Schedule Administration can open the stored publication revisions for an employment and work date with `scheduling.schedules.read` in the selected company. Revisions retain the original working intervals and break snapshots and their references to immutable shift revisions.
+
+Publication previews identify affected Leave and Overtime records and a publish with affected records requires an explicit reconciliation acknowledgement. Change Schedule still blocks application when pending or approved Leave covers the work date. Overtime conflicts block automatic application of approved schedule changes until resolved or handled through an authorized HR override. HR previews show affected Overtime record IDs and direct overrides require acknowledgement. Existing Leave and Overtime records retain their current status and snapshots.
+
+Timekeeping Foundation exposes read-only expected work at `/api/timekeeping/expected-work` under the attendance read permission and Organization employee scope. Payroll can consume the published working intervals, shift breaks, flexible configuration and night differential windows through its read-only compensation schedule contract. These contracts expose schedule inputs for future attendance and payroll processing.
+
 ## Calendar ownership and holidays
 
 Scheduling owns the working calendar. **Workspace → Workshift & Schedules → Working Calendar** (`/scheduling/calendar`) is the single management page. Existing Leave calendar links redirect to it and the legacy API delegates reads and writes to Scheduling using the existing `leave.calendar.read` and `leave.calendar.manage` permissions.
@@ -66,7 +72,7 @@ Replacement is limited to an entire future work date. Shift swaps and retroactiv
 
 Leave reads the effective employee calendar for previews, drafts and submissions. Overnight work belongs to its start date. Full days cover the shift's working intervals. Each half covers half of actual working time, excluding unpaid breaks, and is still charged as 0.5 days. Leave persists the calendar revision, time zone and covered intervals with each submitted day. A change since the draft was saved requires a recalculation. Published days are preserved on repeated publication, and adding a day or applying a replacement checks for pending or approved Leave under the same company transaction lock.
 
-Shift swaps, retroactive schedule correction, payroll, overtime and attendance processing are deferred. Published holiday and rest days do not imply payroll treatment. Legacy workweeks lack time intervals. Existing submitted Leave snapshots keep their original data.
+Legacy workweeks lack time intervals. Existing submitted Leave snapshots keep their original data.
 
 DatabaseSetup applies the additive Scheduling migrations after Leave. Use Windows CMD from the backend checkout for model verification and setup against your intended target.
 

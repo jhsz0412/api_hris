@@ -53,6 +53,7 @@ using Benefits.Presentation;
 using Overtime.Application;
 using Overtime.Infrastructure;
 using Overtime.Presentation;
+using Payroll.Application;
 using Recruitment.Infrastructure;
 using Recruitment.Presentation;
 
@@ -86,6 +87,8 @@ if (organizationEnabled)
     services.AddBenefits(config);
     services.AddOvertime(config);
     services.AddScoped<IScheduleOvertimeCheck, OvertimeScheduleConflictCheck>();
+    services.AddScoped<IExpectedWorkSource, SchedulingExpectedWorkSource>();
+    services.AddScoped<IPayrollCompensationScheduleReader, PayrollCompensationScheduleReader>();
     services.AddScoped<IOvertimeAccess, OvertimeAccess>();
     services.AddScoped<IOvertimePolicyDirectory, OvertimePolicyDirectory>();
     services.AddScoped<IOvertimeRequestDirectory, OvertimeRequestDirectory>();

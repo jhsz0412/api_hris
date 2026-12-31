@@ -177,6 +177,18 @@ public sealed class EmployeeScheduleService(ISchedulingAccess access, ISchedulin
             actor.EmployeeId ?? throw new UnauthorizedAccessException("Link an active company employment to read your schedule."), from, to, ct);
     }
 
+    public async Task<ScheduleDayView[]> PublicationHistoryAsync(Guid employeeId, DateOnly workDate, CancellationToken ct)
+    {
+        var company = access.Require(SchedulingPermissions.SchedulesRead, false).CompanyId;
+        var rows = await store.PublishedHistoryAsync(company, employeeId, workDate, ct);
+        var shiftIds = rows.Select(row => row.ShiftRevisionId).OfType<Guid>().Distinct().ToArray();
+        var shifts = shiftIds.Length == 0 ? [] :
+            (await store.ShiftRevisionsAsync(company, shiftIds, ct)).ToDictionary(shift => shift.Id);
+        return rows.Select(row => EmployeeScheduleCalendar.Describe(row, true,
+            row.ShiftRevisionId is Guid shiftId ? shifts.GetValueOrDefault(shiftId) : null)
+            with { IsCurrent = row.IsCurrent }).ToArray();
+    }
+
     public async Task<SchedulePublication> PublishAsync(SchedulePublishInput input, bool preview, CancellationToken ct)
     {
         var company = access.Require(preview ? SchedulingPermissions.SchedulesRead : SchedulingPermissions.SchedulesManage, !preview).CompanyId;
@@ -233,14 +245,60 @@ public sealed class EmployeeScheduleService(ISchedulingAccess access, ISchedulin
         var patterns = (await store.PatternRevisionsAsync(company, assignments.Select(row => row.PatternVersionId).Distinct().ToArray(), ct))
             .ToDictionary(row => row.Id);
         var shifts = await patternService.ResolveReferencesAsync(company, patterns.Values, ct);
+        var shiftLookup = new Dictionary<Guid, ShiftDefinition>(shifts);
+        var preservedShiftIds = published.Select(day => day.ShiftRevisionId).OfType<Guid>()
+            .Where(id => !shiftLookup.ContainsKey(id)).Distinct().ToArray();
+        if (preservedShiftIds.Length > 0)
+        {
+            foreach (var shift in await store.ShiftRevisionsAsync(company, preservedShiftIds, ct))
+                shiftLookup[shift.Id] = shift;
+        }
         var days = new List<ScheduleDayView>();
         var additions = new List<EmployeeScheduleDay>();
         var replacedKeys = new HashSet<(Guid EmployeeId, DateOnly WorkDate)>();
         var errors = new List<string>();
+        var holidays = (await store.HolidaysAsync(company, input.From, input.To, ct)).ToDictionary(row => row.Date);
+        ScheduleDayView View(EmployeeScheduleDay day, bool isPublished, ShiftDefinition? shift) =>
+            EmployeeScheduleCalendar.ApplyHoliday(EmployeeScheduleCalendar.Describe(day, isPublished, shift),
+                holidays.GetValueOrDefault(day.WorkDate), day.HolidayWorkAuthorized);
         var roster = (await organization.EmploymentsAsync(company, input.From, input.EmployeeIds, ct)).ToDictionary(employee => employee.EmployeeId);
-        var leaveDays = (await leave.DaysAsync(company, input.EmployeeIds, input.From, input.To, ct)).ToHashSet();
-        var overtimeDays = (await overtime.OpenAsync(company, input.EmployeeIds, input.From, input.To, ct))
-            .Select(row => (row.EmployeeId, row.WorkDate)).ToHashSet();
+        var leaveRows = await leave.DaysAsync(company, input.EmployeeIds, input.From, input.To, ct);
+        var leaveByKey = leaveRows.GroupBy(row => (row.EmployeeId, row.Date))
+            .ToDictionary(group => group.Key, group => group.ToArray());
+        var overtimeRows = await overtime.OpenAsync(company, input.EmployeeIds, input.From, input.To, ct);
+        var overtimeByKey = overtimeRows.GroupBy(row => (row.EmployeeId, row.WorkDate))
+            .ToDictionary(group => group.Key, group => group.ToArray());
+        var reconciliation = new Dictionary<(string Type, Guid RecordId, Guid EmployeeId, DateOnly Date), ScheduleReconciliationItem>();
+        void AddLeaveReconciliation(Guid employeeId, DateOnly date)
+        {
+            if (!leaveByKey.TryGetValue((employeeId, date), out var rows)) return;
+            foreach (var row in rows)
+            {
+                var recordId = row.ApplicationId ?? Guid.Empty;
+                var key = ("Leave", recordId, employeeId, date);
+                if (reconciliation.ContainsKey(key)) continue;
+                var status = string.IsNullOrWhiteSpace(row.Status) ? "Pending or approved" : row.Status!;
+                var statusText = string.IsNullOrWhiteSpace(row.Status) ? "pending or approved" : row.Status!.ToLowerInvariant();
+                reconciliation[key] = new ScheduleReconciliationItem("Leave", recordId, employeeId, date, status,
+                    $"{roster[employeeId].EmployeeNumber} has {statusText} leave on {date:yyyy-MM-dd} that requires reconciliation.",
+                    row.StartDate, row.EndDate);
+            }
+        }
+        void AddOvertimeReconciliation(Guid employeeId, DateOnly date)
+        {
+            if (!overtimeByKey.TryGetValue((employeeId, date), out var rows)) return;
+            foreach (var row in rows)
+            {
+                var key = ("Overtime", row.RequestId, employeeId, date);
+                if (reconciliation.ContainsKey(key)) continue;
+                var status = string.IsNullOrWhiteSpace(row.State) ? "Open" : row.State!;
+                var start = TimeZoneInfo.ConvertTime(row.StartsAt, zone).ToString("HH:mm", CultureInfo.InvariantCulture);
+                var end = TimeZoneInfo.ConvertTime(row.EndsAt, zone).ToString("HH:mm", CultureInfo.InvariantCulture);
+                reconciliation[key] = new ScheduleReconciliationItem("Overtime", row.RequestId, employeeId, date, status,
+                    $"{roster[employeeId].EmployeeNumber} has a {status.ToLowerInvariant()} overtime request on {date:yyyy-MM-dd} from {start} to {end} that requires reconciliation.",
+                    date, date);
+            }
+        }
         foreach (var employee in input.EmployeeIds)
         {
             var employeeAssignments = assignments.Where(row => row.EmployeeId == employee).ToArray();
@@ -249,15 +307,20 @@ public sealed class EmployeeScheduleService(ISchedulingAccess access, ISchedulin
                 var key = (employee, date);
                 if (preservedByDate.TryGetValue(key, out var preservedDay))
                 {
-                    days.Add(EmployeeScheduleCalendar.Describe(preservedDay, true));
+                    var preservedShift = preservedDay.ShiftRevisionId is Guid preservedShiftId
+                        ? shiftLookup.GetValueOrDefault(preservedShiftId) : null;
+                    days.Add(View(preservedDay, true, preservedShift));
                     continue;
                 }
-                if (leaveDays.Contains(new(employee, date)))
-                    errors.Add($"{roster[employee].EmployeeNumber} has pending or approved leave on {date:yyyy-MM-dd}.");
                 var assignment = employeeAssignments.SingleOrDefault(row => row.Covers(date));
                 if (assignment is null)
                 {
-                    if (inRange.TryGetValue(key, out var originalDay)) days.Add(EmployeeScheduleCalendar.Describe(originalDay, true));
+                    if (inRange.TryGetValue(key, out var originalDay))
+                    {
+                        var originalShift = originalDay.ShiftRevisionId is Guid originalShiftId
+                            ? shiftLookup.GetValueOrDefault(originalShiftId) : null;
+                        days.Add(View(originalDay, true, originalShift));
+                    }
                     else days.Add(EmployeeScheduleCalendar.Missing(employee, date));
                     errors.Add($"{roster[employee].EmployeeNumber} has no assignment on {date:yyyy-MM-dd}.");
                     continue;
@@ -282,8 +345,15 @@ public sealed class EmployeeScheduleService(ISchedulingAccess access, ISchedulin
                     ExpectedMinutes = plan.Shift?.ExpectedMinutes ?? 0,
                     BreaksJson = JsonSerializer.Serialize(plan.Shift?.Breaks ?? [])
                 };
+                if (plan.Shift is not null || replacingDay?.StartsAt is not null)
+                {
+                    AddLeaveReconciliation(employee, date);
+                }
+                AddOvertimeReconciliation(employee, date);
                 additions.Add(day);
-                days.Add(EmployeeScheduleCalendar.Describe(day, !preview));
+                var definitionShift = definition.ShiftRevisionId is Guid definitionShiftId
+                    ? shifts.GetValueOrDefault(definitionShiftId) : null;
+                days.Add(View(day, !preview, definitionShift));
             }
         }
         foreach (var group in preserved.Concat(additions).Where(day => day.StartsAt.HasValue).GroupBy(day => day.EmployeeId))
@@ -297,13 +367,18 @@ public sealed class EmployeeScheduleService(ISchedulingAccess access, ISchedulin
             }
         }
         if (!preview && errors.Count > 0) throw new InvalidOperationException(errors[0]);
+        var reconciliationItems = reconciliation.Values.ToArray();
+        if (!preview && reconciliationItems.Length > 0 && !input.AcknowledgeReconciliation)
+            throw new InvalidOperationException(
+                $"Publication affects {reconciliationItems.Length} existing leave or overtime record(s). Review the affected records and acknowledge reconciliation before publishing.");
         if (!preview)
         {
             foreach (var key in replacedKeys)
                 if (trackedToRetire.TryGetValue(key, out var tracked)) tracked.Retire();
             foreach (var day in additions) store.Add(day);
         }
-        return new(days.ToArray(), errors.ToArray(), preview ? 0 : additions.Count);
+        return new(days.ToArray(), errors.ToArray(), preview ? 0 : additions.Count, reconciliationItems,
+            reconciliationItems.Length > 0);
     }
 
     private async Task<AssignmentEvaluation> EvaluateAssignmentAsync(Guid company, ScheduleAssignmentInput input,
@@ -321,9 +396,12 @@ public sealed class EmployeeScheduleService(ISchedulingAccess access, ISchedulin
         var firstAdjacent = DateOnly.FromDayNumber(Math.Max(0, setup.EffectiveFrom.DayNumber - 1));
         var lastAdjacent = DateOnly.FromDayNumber(Math.Min(DateOnly.MaxValue.DayNumber, horizonEnd.DayNumber + 1));
         var published = await store.PublishedAsync(company, setup.EmployeeIds, firstAdjacent, lastAdjacent, ct);
-        var leaveDays = (await leave.DaysAsync(company, setup.EmployeeIds, setup.EffectiveFrom, horizonEnd, ct)).ToHashSet();
+        var leaveByKey = (await leave.DaysAsync(company, setup.EmployeeIds, setup.EffectiveFrom, horizonEnd, ct))
+            .GroupBy(row => (row.EmployeeId, row.Date))
+            .ToDictionary(group => group.Key, group => group.ToArray());
         var overtimeRows = await overtime.OpenAsync(company, setup.EmployeeIds, setup.EffectiveFrom, horizonEnd, ct);
         var conflicts = new List<ScheduleAssignmentConflict>();
+        var reconciliation = new List<ScheduleReconciliationItem>();
         var previewDays = new List<AssignmentPreviewDay>();
 
         foreach (var existing in existingAssignments)
@@ -365,10 +443,21 @@ public sealed class EmployeeScheduleService(ISchedulingAccess access, ISchedulin
                 {
                     var plan = PatternService.ResolveDay(setup.Pattern, date, setup.CycleAnchorDate, shifts, zone);
                     var isRest = plan.IsRest || plan.Shift is null;
-                    previewDays.Add(new(employeeId, date, isRest, plan.ShiftName, plan.Shift is null ? null : setup.Pattern.Days
-                        .Single(day => day.DayNumber == plan.CycleDay).ShiftRevisionId, plan.Shift?.Interval.Start,
-                        plan.Shift?.Interval.End, plan.Shift?.ExpectedMinutes ?? 0, zone.Id, plan.LineName, plan.Location,
-                        plan.IsTimeOverridden));
+                    var definition = setup.Pattern.Days.Single(day => day.DayNumber == plan.CycleDay);
+                    var definitionShift = definition.ShiftRevisionId is Guid shiftRevisionId
+                        ? shifts.GetValueOrDefault(shiftRevisionId) : null;
+                    var resolved = plan.Shift;
+                    var overnight = resolved is not null &&
+                        (resolved.Interval.End.Date > resolved.Interval.Start.Date ||
+                         definitionShift?.EndDayOffset > 0 || definitionShift?.Segments.Any(segment => segment.EndMinute > 1440) == true);
+                    previewDays.Add(new(employeeId, date, isRest, plan.ShiftName, definition.ShiftRevisionId,
+                        resolved?.Interval.Start, resolved?.Interval.End, resolved?.ExpectedMinutes ?? 0, zone.Id,
+                        plan.LineName, plan.Location, plan.IsTimeOverridden, resolved?.Breaks.ToArray() ?? [],
+                        EmployeeScheduleCalendar.WorkingIntervals(resolved?.Interval.Start, resolved?.Interval.End,
+                            resolved?.Breaks.ToArray() ?? []),
+                        definitionShift?.Code, definitionShift?.ShiftType, definitionShift?.SchedulingMode,
+                        definitionShift?.Version, overnight, resolved?.Flexible, resolved?.GracePeriod,
+                        resolved?.NightDifferentialWindows?.ToArray() ?? []));
                 }
                 catch (ArgumentException error)
                 {
@@ -381,17 +470,29 @@ public sealed class EmployeeScheduleService(ISchedulingAccess access, ISchedulin
 
         foreach (var day in previewDays.Where(day => !day.IsRest && day.StartsAt.HasValue))
         {
-            if (leaveDays.Contains(new(day.EmployeeId, day.WorkDate)))
-                conflicts.Add(new(ScheduleAssignmentConflictType.ApprovedLeave, day.EmployeeId, day.WorkDate,
-                    $"{roster[day.EmployeeId].EmployeeNumber} has pending or approved leave on {day.WorkDate:yyyy-MM-dd}.",
-                    null, true));
+            if (!leaveByKey.TryGetValue((day.EmployeeId, day.WorkDate), out var leaveRows)) continue;
+            var first = leaveRows[0];
+            var firstStatus = string.IsNullOrWhiteSpace(first.Status) ? "pending or approved" : first.Status!.ToLowerInvariant();
+            var message = $"{roster[day.EmployeeId].EmployeeNumber} has {firstStatus} leave on {day.WorkDate:yyyy-MM-dd}.";
+            conflicts.Add(new(ScheduleAssignmentConflictType.ApprovedLeave, day.EmployeeId, day.WorkDate,
+                message, first.ApplicationId, true));
+            foreach (var row in leaveRows)
+            {
+                var status = string.IsNullOrWhiteSpace(row.Status) ? "Pending or approved" : row.Status!;
+                reconciliation.Add(new ScheduleReconciliationItem("Leave", row.ApplicationId ?? Guid.Empty,
+                    day.EmployeeId, day.WorkDate, status,
+                    $"{message.TrimEnd('.')} Review the affected leave record before acknowledgment.", row.StartDate, row.EndDate));
+            }
         }
         foreach (var request in overtimeRows)
         {
             if (!previewDays.Any(day => day.EmployeeId == request.EmployeeId && day.WorkDate == request.WorkDate)) continue;
+            var status = string.IsNullOrWhiteSpace(request.State) ? "Open" : request.State!;
+            var message = $"{roster[request.EmployeeId].EmployeeNumber} has an existing overtime request on {request.WorkDate:yyyy-MM-dd} that requires reconciliation.";
             conflicts.Add(new(ScheduleAssignmentConflictType.ExistingOvertime, request.EmployeeId, request.WorkDate,
-                $"{roster[request.EmployeeId].EmployeeNumber} has an existing overtime request on {request.WorkDate:yyyy-MM-dd} that requires reconciliation.",
-                request.RequestId, true));
+                message, request.RequestId, true));
+            reconciliation.Add(new ScheduleReconciliationItem("Overtime", request.RequestId, request.EmployeeId,
+                request.WorkDate, status, message, request.WorkDate, request.WorkDate));
         }
 
         var intervals = new List<ScheduleInterval>();
@@ -430,7 +531,8 @@ public sealed class EmployeeScheduleService(ISchedulingAccess access, ISchedulin
             conflicts.Any(conflict => conflict.Type is ScheduleAssignmentConflictType.OverlappingAssignment
                 or ScheduleAssignmentConflictType.PublishedScheduleConflict ||
                 conflict.Type == ScheduleAssignmentConflictType.OvernightConflict && conflict.CanReplace),
-            conflicts.Any(conflict => conflict.Type is ScheduleAssignmentConflictType.ApprovedLeave or ScheduleAssignmentConflictType.ExistingOvertime));
+            conflicts.Any(conflict => conflict.Type is ScheduleAssignmentConflictType.ApprovedLeave or ScheduleAssignmentConflictType.ExistingOvertime),
+            reconciliation.ToArray(), reconciliation.Count > 0);
         return new(setup, preview, existingAssignments);
     }
 
@@ -590,7 +692,9 @@ public sealed class EmployeeScheduleService(ISchedulingAccess access, ISchedulin
             EmployeeIds = (input.EmployeeIds ?? []).OrderBy(item => item).ToArray(),
             input.From, input.To, input.ReplaceConflicts
         };
-        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(JsonSerializer.Serialize(payload))));
+        var json = JsonSerializer.Serialize(payload);
+        if (input.AcknowledgeReconciliation) json += "|acknowledge-reconciliation";
+        return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(json)));
     }
 
     private static EmployeeScheduleChoice Choice(LeaveOrganizationEmployment row) =>

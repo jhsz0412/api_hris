@@ -3,13 +3,15 @@ using Scheduling.Domain;
 namespace Scheduling.Application;
 
 public sealed record ScheduleChangeInput(Guid? EmployeeId, DateOnly WorkDate, Guid OriginalRevisionId, Guid? ShiftRevisionId,
-    bool IsRest, string Reason, byte[]? RowVersion, bool AuthorizeHolidayWork = false);
+    bool IsRest, string Reason, byte[]? RowVersion, bool AuthorizeHolidayWork = false,
+    bool AcknowledgeReconciliation = false);
 public sealed record ScheduleChangeOptions(Guid? EmployeeId, DateOnly LocalToday, EmployeeScheduleChoice[] Employees, ShiftDetails[] Shifts);
 public sealed record ScheduleChangeView(Guid Id, Guid EmployeeId, DateOnly WorkDate, Guid OriginalRevisionId,
     Guid? ProposedShiftRevisionId, string Reason, string ApprovalStatus, string ApplicationStatus,
     Guid? ApprovalRequestId, Guid? AppliedRevisionId, string? Conflict, byte[] RowVersion, bool CanCancel);
 public sealed record ScheduleChangeDetail(ScheduleChangeView Application, ScheduleChangeEvent[] History);
-public sealed record ScheduleChangePreview(ScheduleDayView Original, ScheduleDayView Proposed);
+public sealed record ScheduleChangePreview(ScheduleDayView Original, ScheduleDayView Proposed,
+    ScheduleReconciliationItem[]? Reconciliation = null, bool RequiresReconciliation = false);
 public sealed record ScheduleChangeVersion(byte[] RowVersion);
 public sealed record ScheduleChangeResolution(byte[] RowVersion, string Reason);
 
@@ -19,7 +21,8 @@ public interface IScheduleChangeLeaveCheck
     Task<LeaveScheduleConflictDay[]> DaysAsync(Guid company, Guid[] employees, DateOnly from, DateOnly to, CancellationToken ct);
 }
 
-public sealed record LeaveScheduleConflictDay(Guid EmployeeId, DateOnly Date);
+public sealed record LeaveScheduleConflictDay(Guid EmployeeId, DateOnly Date, Guid? ApplicationId = null,
+    string? Status = null, DateOnly? StartDate = null, DateOnly? EndDate = null);
 
 public interface IScheduleChangeBackgroundCompany
 {

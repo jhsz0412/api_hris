@@ -98,6 +98,42 @@ public sealed class OvertimeShiftOverrideTests
         Assert.Contains(companyMinimum.Issues, issue => issue.Message.Contains("policy minimum"));
     }
 
+    [Fact]
+    public async Task FlexibleShiftProfileDrivesEligibilityAndIsSnapshottedInThePlan()
+    {
+        var rules = Rules(allowBeforeShift: false, allowAfterShift: true, minimumMinutes: 30, maximumDailyMinutes: 480);
+        var actor = new OvertimeActor(Company, Guid.NewGuid(), Employee);
+        var policy = OvertimePolicyRevision.Publish(Company, Guid.NewGuid(), "Company policy",
+            new DateOnly(2027, 1, 1), rules);
+        var offset = TimeSpan.FromHours(8);
+        var profile = new OvertimeShiftProfile("FLEX", "Flexible", "FlexibleCore", 3, false,
+            new DateTimeOffset(WorkDate.ToDateTime(new TimeOnly(8, 0)), offset),
+            new DateTimeOffset(WorkDate.ToDateTime(new TimeOnly(10, 0)), offset),
+            new DateTimeOffset(WorkDate.ToDateTime(new TimeOnly(19, 0)), offset),
+            new DateTimeOffset(WorkDate.ToDateTime(new TimeOnly(10, 0)), offset),
+            new DateTimeOffset(WorkDate.ToDateTime(new TimeOnly(15, 0)), offset),
+            450, "Fixed", true, 10, true, 15, 30);
+        var validator = new OvertimeFilingValidator(new OverrideStore(policy), new ProfileDirectory(profile),
+            new FixedClock(new DateTimeOffset(2027, 3, 30, 0, 0, 0, TimeSpan.Zero)));
+
+        async Task<OvertimePreview> EvaluateAsync(TimeOnly start, TimeOnly end)
+        {
+            var draft = new OvertimeDraft(Employee, WorkDate, WorkDate.ToDateTime(start), WorkDate.ToDateTime(end),
+                0, false, null, null, []);
+            return await validator.EvaluateAsync(actor, null, draft, default);
+        }
+
+        var after = await EvaluateAsync(new(20, 0), new(22, 0));
+        Assert.Empty(after.Issues);
+        Assert.Equal(profile, after.Plan.ShiftProfile);
+
+        var overlapping = await EvaluateAsync(new(18, 30), new(20, 30));
+        Assert.Contains(overlapping.Issues, issue => issue.Message.Contains("overlaps a published regular shift"));
+
+        var before = await EvaluateAsync(new(6, 0), new(7, 30));
+        Assert.Contains(before.Issues, issue => issue.Message.Contains("pre-shift overtime"));
+    }
+
     private static OvertimeRules Rules(bool allowBeforeShift = false, bool allowAfterShift = true,
         int? minimumMinutes = 30, int? maximumDailyMinutes = 480) => new()
     {
@@ -196,5 +232,38 @@ public sealed class OvertimeShiftOverrideTests
     private sealed class FixedClock(DateTimeOffset now) : TimeProvider
     {
         public override DateTimeOffset GetUtcNow() => now;
+    }
+
+    private sealed class ProfileDirectory(OvertimeShiftProfile profile) : IOvertimeRequestDirectory
+    {
+        public Task<OvertimeEmployeeChoice[]> VisibleAsync(OvertimeActor actor, string permission, CancellationToken ct) =>
+            Task.FromResult<OvertimeEmployeeChoice[]>([new(Employee, "E-01", "Employee")]);
+        public Task<OvertimeEmployment> EmploymentAsync(Guid company, Guid id, DateOnly date, CancellationToken ct) =>
+            Task.FromResult(new OvertimeEmployment(id, "E-01", "Employee", Guid.Empty, Guid.Empty, Guid.Empty,
+                Guid.Empty, true, id));
+        public Task<string> TimeZoneAsync(Guid company, CancellationToken ct) => Task.FromResult("Asia/Manila");
+        public Task<Dictionary<Guid, string>> DepartmentNamesAsync(Guid company, Guid[] ids, CancellationToken ct) =>
+            Task.FromResult(new Dictionary<Guid, string>());
+        public Task<OvertimeScheduleDay[]> ScheduleAsync(Guid company, Guid id, DateOnly from, DateOnly to,
+            CancellationToken ct)
+        {
+            var offset = TimeSpan.FromHours(8);
+            return Task.FromResult(Enumerable.Range(0, to.DayNumber - from.DayNumber + 1).Select(from.AddDays)
+                .Select(date => new OvertimeScheduleDay(date, true, OvertimeWorkClass.WorkingDay, Guid.NewGuid(), "1",
+                    "Flexible day", new DateTimeOffset(date.ToDateTime(new TimeOnly(9, 0)), offset),
+                    new DateTimeOffset(date.ToDateTime(new TimeOnly(17, 0)), offset), null, [], null,
+                    profile with
+                    {
+                        FlexibleEarliestTimeIn = new DateTimeOffset(date.ToDateTime(new TimeOnly(8, 0)), offset),
+                        FlexibleLatestTimeIn = new DateTimeOffset(date.ToDateTime(new TimeOnly(10, 0)), offset),
+                        FlexibleLatestTimeOut = new DateTimeOffset(date.ToDateTime(new TimeOnly(19, 0)), offset),
+                        CoreStart = new DateTimeOffset(date.ToDateTime(new TimeOnly(10, 0)), offset),
+                        CoreEnd = new DateTimeOffset(date.ToDateTime(new TimeOnly(15, 0)), offset)
+                    })).ToArray());
+        }
+        public Task<bool> LeaveConflictAsync(Guid company, Guid id, DateOnly date, OvertimeWindow window,
+            TimeZoneInfo zone, CancellationToken ct) => Task.FromResult(false);
+        public Task<OvertimeEvidenceChoice[]> EvidenceAsync(OvertimeActor actor, Guid id, CancellationToken ct) =>
+            Task.FromResult(Array.Empty<OvertimeEvidenceChoice>());
     }
 }
