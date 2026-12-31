@@ -164,3 +164,9 @@ Centralized Approvals already has source authorization, idempotent submissions, 
 Attendance Applications and My Attendance Applications use the same Timekeeping workspace. The application number, filing date, employment and department come from the selected company and server. Drafts keep versioned edits, append-only history and authorized Employee Files version references. CTO and Change Schedule open their source workspaces.
 
 The `ATTENDANCE_APPLICATION` Centralized Approvals registration routes enabled Timekeeping-owned filing types. Submissions persist a stable key before routing. Recovery retries that key and the source checks the active lease. Approval outcomes validate the company, application, applicant and cycle before saving the state and receipt together. Type-specific rules enable filing as each type is implemented.
+
+### Phase 2 overtime-funded CTO
+
+My Attendance Applications reads the employee's existing CTO credit accounts and transaction history with the Attendance mine and Leave balance permissions. Usage and source references come from the Leave ledger and Overtime disposition snapshots. A common recorded conversion is required for account-level hour totals. Periods with mixed conversion rates show the available day units.
+
+CTO filing continues in My Leave. The filing marker keeps CTO tied to a published work schedule and an account funded exclusively by Overtime CTO. The normal Leave submission, reservation, approval and reversal paths enforce the same transactional balance and expiration rules.

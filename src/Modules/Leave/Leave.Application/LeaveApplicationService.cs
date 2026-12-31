@@ -58,10 +58,11 @@ public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicati
         {
             var draft = await RequireVisibleAsync(actor, applicationId, track: false, ct);
             draft.RequireDraft();
-            if (draft.EmployeeId != employee) throw new ArgumentException("The applicant cannot be changed.");
+            if (draft.EmployeeId != employee || draft.CtoOnly != input.CtoOnly)
+                throw new ArgumentException("The applicant and CTO filing mode cannot be changed.");
         }
         var result = await CalculateAsync(actor.CompanyId, employee, input.LeaveTypeId, input.StartDate, input.EndDate,
-            input.Days, input.ApplicationId, ct, input.SelectionGuide);
+            input.Days, input.ApplicationId, ct, input.SelectionGuide, input.CtoOnly);
         decimal? available = null;
         if (result.Type.RequiresBalance)
         {
@@ -87,10 +88,11 @@ public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicati
             }
             var draft = id is Guid existing ? await RequireDraftAsync(actor, existing, input.RowVersion, ct)
                 : new LeaveApplication { CompanyId = actor.CompanyId, EmployeeId = employee, AuthorUserId = actor.UserId,
-                    OriginalApplicationId = copyFromId };
-            if (draft.EmployeeId != employee) throw new ArgumentException("The applicant cannot be changed.");
+                    OriginalApplicationId = copyFromId, CtoOnly = input.CtoOnly };
+            if (draft.EmployeeId != employee || draft.CtoOnly != input.CtoOnly)
+                throw new ArgumentException("The applicant and CTO filing mode cannot be changed.");
             var result = await CalculateAsync(actor.CompanyId, employee, input.LeaveTypeId, input.StartDate, input.EndDate,
-                input.Days, id, ct);
+                input.Days, id, ct, ctoOnly: draft.CtoOnly);
             draft.SaveDraft(input.LeaveTypeId, result.Period.Id, result.Calculation, input.Reason, input.Days is { Length: > 0 });
             if (id is null)
             {
@@ -181,7 +183,7 @@ public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicati
 
     internal async Task<(LeaveType Type, LeavePeriod Period, LeaveCalculation Calculation)> CalculateAsync(Guid company,
         Guid employee, Guid typeId, DateOnly start, DateOnly end, LeaveDaySelection[]? days, Guid? exceptId, CancellationToken ct,
-        bool selectionGuide = false)
+        bool selectionGuide = false, bool ctoOnly = false)
     {
         if (start == default || end < start)
             throw new ArgumentException("Provide a start date and an end date on or after it.");
@@ -202,6 +204,15 @@ public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicati
             LeaveCalculator.Calculate(calendar, start, end, days, type.MaximumDaysPerRequest, type);
         var period = (await balances.ListPeriodsAsync(company, typeId, ct)).SingleOrDefault(p => p.StartDate <= start && end <= p.EndDate)
             ?? throw new ArgumentException("The requested dates must fit within one configured leave period.");
+        if (ctoOnly)
+        {
+            if (!type.RequiresBalance || calculation.Days.Any(day => day.CoveredIntervals is not { Length: > 0 }))
+                throw new ArgumentException("CTO requires published schedule coverage and a CTO credit account.");
+            var entries = await balances.BalanceEntriesAsync(company, [employee], type.Id, period.Id, ct);
+            if (!entries.Any(entry => entry.EntryType == LeaveLedgerEntryType.OvertimeCredit) ||
+                entries.Any(entry => entry.OvertimeSourceId is null && entry.GrantedDelta + entry.AdjustedDelta > 0))
+                throw new InvalidOperationException("Select a leave account funded exclusively by Overtime CTO credits.");
+        }
         if (selectionGuide) return (type, period, calculation);
         if (await applications.OverlapsAsync(company, employee, exceptId, calculation, ct))
             throw new InvalidOperationException("The requested days overlap a pending or approved leave application.");
@@ -260,7 +271,8 @@ public sealed class LeaveApplicationService(ILeaveAccess access, ILeaveApplicati
         return new(Summary(application, type?.Name ?? "Unavailable leave type"), application.LeavePeriodId, application.Reason,
             application.HasExplicitDays, application.Days.OrderBy(day => day.Date).Select(day => day.Describe()).ToArray(),
             files.Select(file => new LeaveAttachmentInfo(file.Id, file.FileName, file.ContentType, file.Length, file.CreatedAtUtc)).ToArray(),
-            application.RowVersion, application.SubmissionError, application.OriginalApplicationId, LeaveHistory.Describe(history, true));
+            application.RowVersion, application.SubmissionError, application.OriginalApplicationId, LeaveHistory.Describe(history, true),
+            CtoOnly: application.CtoOnly);
     }
 
     internal static LeaveApplicationSummary Summary(LeaveApplication app, string typeName) =>

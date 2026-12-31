@@ -277,6 +277,20 @@ public sealed class SchedulingShiftSqlServerTests
             Assert.Equal(60, savedHour.CoveredMinutes);
             Assert.Equal(0.18m, savedHour.Days);
             Assert.Equal(hourlyStart, savedHour.StartsAtLocal);
+            var ctoType = await sp.GetRequiredService<LeavePolicyService>().SaveAsync(null,
+                new("CTO", "Overtime CTO", null, true, true, false, 0, null, true, true, null, null,
+                    new(AllowHourly: true)), default);
+            await sp.GetRequiredService<LeaveBalanceService>().SavePeriodAsync(null,
+                new(ctoType.Id, "CTO period", overnight, overnight.AddDays(5), null), default);
+            await sp.GetRequiredService<ILeaveOvertimeCredits>().CreditAsync(new(Company.DefaultId, employee,
+                ctoType.Id, Guid.NewGuid(), Guid.NewGuid(), 1m, overnight, overnight.AddDays(4), "Verified overtime"), default);
+            var ctoInput = hourlyInput with { CtoOnly = true, LeaveTypeId = ctoType.Id };
+            var ctoPreview = await leaveDrafts.PreviewAsync(ctoInput, default);
+            Assert.Equal(1m, ctoPreview.AvailableDays);
+            var ctoDraft = await leaveDrafts.SaveAsync(null, ctoInput, default);
+            Assert.True(ctoDraft.CtoOnly);
+            await Assert.ThrowsAsync<ArgumentException>(() => leaveDrafts.SaveAsync(ctoDraft.Application.Id,
+                ctoInput with { CtoOnly = false, RowVersion = ctoDraft.RowVersion }, default));
 
             var replace = new ScheduleChangeInput(employee, overnight, publishedLeaveDay.RevisionId!.Value,
                 longShift.RevisionId, false, "Update overnight staffing", null);

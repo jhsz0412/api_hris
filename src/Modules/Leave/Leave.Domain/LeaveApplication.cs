@@ -19,6 +19,7 @@ public sealed class LeaveApplication : ICompanyLeaveRecord
     public Guid EmployeeId { get; init; }
     public Guid AuthorUserId { get; init; }
     public Guid? OriginalApplicationId { get; init; }
+    public bool CtoOnly { get; init; }
     public Guid LeaveTypeId { get; private set; }
     public Guid LeavePeriodId { get; private set; }
     public DateOnly StartDate { get; private set; }

@@ -20,7 +20,7 @@ public sealed class LeaveSubmissionService(ILeaveAccess access, ILeaveApplicatio
             var selections = draft.HasExplicitDays ? draft.Days.Select(day =>
                 new LeaveDaySelection(day.Date, day.Portion, day.StartsAtLocal, day.EndsAtLocal)).ToArray() : null;
             var (type, period, calculation) = await drafts.CalculateAsync(actor.CompanyId, draft.EmployeeId,
-                draft.LeaveTypeId, draft.StartDate, draft.EndDate, selections, draft.Id, ct);
+                draft.LeaveTypeId, draft.StartDate, draft.EndDate, selections, draft.Id, ct, ctoOnly: draft.CtoOnly);
             if (!draft.MatchesCalendar(calculation))
                 throw new InvalidOperationException("The work calendar changed. Recalculate and save the draft before submitting.");
             if (type.RequiresAttachment && (await applications.AttachmentsAsync(actor.CompanyId, id, ct)).Length == 0)

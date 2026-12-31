@@ -7,7 +7,7 @@ public static class LeaveCreditBalances
     public static LeaveCreditRemainder[] Expiring(LeaveAccount account, IReadOnlyCollection<LeaveLedgerEntry> entries) =>
         Remaining(account, entries).Where(item => !item.IsCto && item.ExpiresOn.HasValue).ToArray();
 
-    public static LeaveCreditRemainder[] Remaining(LeaveAccount account, IReadOnlyCollection<LeaveLedgerEntry> entries)
+    public static LeaveCreditRemainder[] Remaining(LeaveAccount account, IReadOnlyCollection<LeaveLedgerEntry> entries, bool includeReservations = true)
     {
         var removed = entries.Where(entry => entry.EntryType == LeaveLedgerEntryType.Expiration && entry.RelatedCreditId.HasValue)
             .GroupBy(entry => entry.RelatedCreditId!.Value)
@@ -16,10 +16,11 @@ public static class LeaveCreditBalances
             .GroupBy(entry => entry.OvertimeSourceId!.Value)
             .ToDictionary(group => group.Key, group => -group.Sum(entry => entry.AdjustedDelta));
         // Allocate use and manual deductions in posting order, after source-specific expirations and CTO closures.
-        var debit = account.ConsumedDays + account.ReservedDays - entries
+        var reserved = includeReservations ? account.ReservedDays : 0;
+        var debit = account.ConsumedDays + reserved - entries
             .Where(entry => entry.OvertimeSourceId is null && entry.EntryType != LeaveLedgerEntryType.Expiration && entry.AdjustedDelta < 0)
             .Sum(entry => entry.AdjustedDelta);
-        var available = account.AvailableDays;
+        var available = account.AvailableDays + account.ReservedDays - reserved;
         var result = new List<LeaveCreditRemainder>();
         foreach (var credit in entries.Where(entry => entry.GrantedDelta + entry.AdjustedDelta > 0)
             .OrderBy(entry => entry.CreatedAtUtc).ThenBy(entry => entry.Id))

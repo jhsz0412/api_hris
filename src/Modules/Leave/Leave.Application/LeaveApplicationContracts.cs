@@ -36,7 +36,7 @@ public sealed record LeaveAdminOptions(LeaveBalanceEmployeeOption[] Employees, L
 public sealed record ApprovedLeaveCancellationInput([Required] byte[] RowVersion, [Required] string Reason);
 
 public sealed record LeaveDraftInput(Guid LeaveTypeId, Guid? EmployeeId, DateOnly StartDate, DateOnly EndDate,
-    LeaveDaySelection[]? Days, string? Reason, byte[]? RowVersion, Guid? ApplicationId = null, bool SelectionGuide = false);
+    LeaveDaySelection[]? Days, string? Reason, byte[]? RowVersion, Guid? ApplicationId = null, bool SelectionGuide = false, bool CtoOnly = false);
 
 public sealed record LeaveApplicationTypeOption(Guid Id, string Name, bool RequiresBalance, bool RequiresAttachment,
     bool AllowFullDay = true, bool AllowHalfDay = true, bool AllowHourly = false);
@@ -57,6 +57,7 @@ public sealed record LeaveApplicationSummary(Guid Id, Guid EmployeeId, Guid Leav
 public sealed record LeaveAttachmentInfo(Guid Id, string FileName, string ContentType, long Length, DateTime UploadedAtUtc);
 public sealed record LeaveApplicationDetails(LeaveApplicationSummary Application, Guid PeriodId, string Reason,
     bool HasExplicitDays, LeaveCalculatedDay[] Days, LeaveAttachmentInfo[] Attachments, byte[] RowVersion,
-    string? SubmissionError = null, Guid? OriginalApplicationId = null, LeaveHistoryItem[]? History = null, bool IsApplicant = false);
+    string? SubmissionError = null, Guid? OriginalApplicationId = null, LeaveHistoryItem[]? History = null, bool IsApplicant = false,
+    bool CtoOnly = false);
 public sealed record LeaveAttachmentFile(string FileName, string ContentType, byte[] Bytes);
 public sealed record LeaveRowVersionInput([Required] byte[] RowVersion);
