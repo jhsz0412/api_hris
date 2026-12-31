@@ -151,3 +151,10 @@ Apply them with the setup console or `dotnet ef database update` after review us
 Focused coverage lives in `tests/HrisSys.IntegrationTests/BiometricAttendanceTests.cs` (uniqueness, leading zeros, reuse prevention, history, matching, duplicate transactions, historical mapping, seeding, timezone normalization, idempotency and company isolation), `tests/HrisSys.ApiTests/TimekeepingAttendanceApiTests.cs` (HTTP access, own/team/department/global scopes, filters, pagination, simulated labels, options and company isolation), and `ui_hris/src/features/timekeeping/raw-attendance-logs.test.tsx` plus employee tests for Biometrics ID display/search.
 
 Out of scope for this foundation: daily time record calculations, attendance corrections or approvals, overtime, lateness/undertime, payroll integration, biometric device enrollment, and live ZKBioTime polling or synchronization.
+## Attendance Applications implementation inventory
+
+Timekeeping already owns immutable company-scoped raw biometric transactions and a published expected-work reader. Attendance applications can reference both without writing punches or producing a DTR. Organization resolves the selected company employment and existing Own, Team, Department and Organization scopes.
+
+Leave owns CTO time-off filing, reservation, consumption and reversal. Overtime owns the credit source, conversion policy, verification and disposition. Scheduling owns Change Schedule approval and revision publication. The existing Change Schedule request covers one work date. Multi-date filing belongs in Scheduling. The Attendance Applications workspace will provide entry points to these owners.
+
+Centralized Approvals already has source authorization, idempotent submissions, durable outcomes and an existing Official Business registration. Private evidence can reuse Employee Files version references. The six Timekeeping-owned types need their own approval source and approved snapshots. Approved Leave coverage and read-only Overtime references can be reused for conflict checks.
