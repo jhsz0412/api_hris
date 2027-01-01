@@ -107,9 +107,11 @@ For additive upgrades and fresh database initialization, follow [Migration and d
 | `Jwt__Audience`                     | `ui_hris`                                                                                                            |
 | `Jwt__AccessTokenMinutes`           | 15 by default, allowed range 1–60                                                                                    |
 | `Cors__Origin`                      | `http://localhost:5174`. One exact frontend origin, without a trailing slash or path.                                |
-| `DataProtection__EncryptionMode`    | Defaults to `Certificate`. Set `WindowsDpapi` explicitly for a compatible single-server Windows deployment. |
-| `DataProtection__KeyDirectory`      | Required outside Development and whenever using `WindowsDpapi`. Use an absolute, persistent, private path writable by the API identity. |
+| `DataProtection__EncryptionMode`    | Defaults to `Certificate`. Use `CertificateFile` for shared IIS with a private PFX file, or `WindowsDpapi` for a compatible single-server Windows deployment. |
+| `DataProtection__KeyDirectory`      | Required outside Development and whenever using `CertificateFile` or `WindowsDpapi`. Use an absolute, persistent, private path writable by the API identity. |
 | `DataProtection__CertificateThumbprint` | Required outside Development in `Certificate` mode. Install the certificate and private key in the API identity's `CurrentUser\My` store. |
+| `DataProtection__CertificatePath` | Required in `CertificateFile` mode. Use an absolute path to a password-protected RSA PFX outside the web root and publish target. |
+| `DataProtection__CertificatePassword` | Required in `CertificateFile` mode. Inject the PFX password through the hosting secret configuration. |
 | `Documents__StoragePath`            | Optional private folder for employee documents and company logos. Empty uses `App_Data/employee-documents` under the API content root. |
 | `Documents__MaxFileSizeBytes`       | Optional maximum upload size in bytes. Default `10485760` (10 MB).                                                   |
 | `Documents__MaxVersionsPerDocument` | Optional maximum document versions. Default `50`.                                                                    |

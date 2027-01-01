@@ -199,7 +199,8 @@ else mvc.ConfigureApplicationPartManager(parts =>
 });
 services.AddProblemDetails();
 services.AddExceptionHandler<ApiExceptionHandler>();
-var origin = BrowserSecurity.Configure(builder);
+var (origin, certificateFiles) = BrowserSecurity.Configure(builder);
+using var dataProtectionCertificates = certificateFiles;
 services.AddCors(o => o.AddDefaultPolicy(p => p.WithOrigins(origin).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 services.AddRateLimiter(o =>
 {

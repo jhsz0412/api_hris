@@ -10,7 +10,7 @@ namespace HrisSys.Api.Authorization;
 
 internal static class BrowserSecurity
 {
-    internal static string Configure(WebApplicationBuilder builder)
+    internal static (string Origin, DataProtectionCertificateFiles? CertificateFiles) Configure(WebApplicationBuilder builder)
     {
         var config = builder.Configuration;
         var development = builder.Environment.IsDevelopment();
@@ -20,21 +20,22 @@ internal static class BrowserSecurity
             !(uri.Scheme == "https" || (development && uri.Scheme == "http" && uri.IsLoopback)))
             throw new InvalidOperationException("Set Cors:Origin to the exact frontend HTTPS origin. Development also accepts loopback HTTP.");
 
-        ConfigureDataProtection(builder, development);
-        return origin!;
+        return (origin!, ConfigureDataProtection(builder, development));
     }
 
-    private static void ConfigureDataProtection(WebApplicationBuilder builder, bool development)
+    private static DataProtectionCertificateFiles? ConfigureDataProtection(WebApplicationBuilder builder, bool development)
     {
         var config = builder.Configuration;
         var mode = config["DataProtection:EncryptionMode"] ?? "Certificate";
         var useDpapi = mode.Equals("WindowsDpapi", StringComparison.OrdinalIgnoreCase);
-        if (!useDpapi && !mode.Equals("Certificate", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("DataProtection:EncryptionMode must be Certificate or WindowsDpapi.");
+        var useCertificateFile = mode.Equals("CertificateFile", StringComparison.OrdinalIgnoreCase);
+        if (!useDpapi && !useCertificateFile && !mode.Equals("Certificate", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("DataProtection:EncryptionMode must be Certificate, WindowsDpapi, or CertificateFile.");
 
         var protection = builder.Services.AddDataProtection().SetApplicationName("HrisSys.Identity");
         var directory = config["DataProtection:KeyDirectory"];
-        if (!development || useDpapi || !string.IsNullOrEmpty(directory))
+        var requireKeyDirectory = !development || useDpapi || useCertificateFile;
+        if (requireKeyDirectory || !string.IsNullOrEmpty(directory))
         {
             if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory))
                 throw new InvalidOperationException("Configure an absolute, persistent DataProtection:KeyDirectory.");
@@ -42,7 +43,7 @@ internal static class BrowserSecurity
             try
             {
                 var keyDirectory = new DirectoryInfo(directory);
-                if (!development || useDpapi)
+                if (requireKeyDirectory)
                 {
                     keyDirectory.Create();
                     // Verify write access without creating or changing any key files.
@@ -60,6 +61,9 @@ internal static class BrowserSecurity
                     "DataProtection:KeyDirectory must be a writable directory accessible to the API identity.", ex);
             }
         }
+
+        if (useCertificateFile)
+            return DataProtectionCertificateFiles.Configure(builder, protection);
 
         if (useDpapi)
         {
@@ -82,7 +86,7 @@ internal static class BrowserSecurity
             }
 
             protection.ProtectKeysWithDpapi();
-            return;
+            return null;
         }
 
         var thumbprint = config["DataProtection:CertificateThumbprint"];
@@ -104,6 +108,8 @@ internal static class BrowserSecurity
         }
         else if (!development)
             throw new InvalidOperationException("Configure DataProtection:CertificateThumbprint to encrypt persisted keys in Certificate mode.");
+
+        return null;
     }
 
     internal static Task RequireTransport(HttpContext context, RequestDelegate next, bool development)

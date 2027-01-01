@@ -12,6 +12,7 @@ namespace HrisSys.ApiTests;
 
 public sealed class DataProtectionStartupTests : IDisposable
 {
+    private const string PfxPassword = "test-only-pfx-password";
     private readonly string _keyDirectory = Path.Combine(Path.GetTempPath(), $"hris-keys-{Guid.NewGuid():N}");
 
     [Theory]
@@ -43,7 +44,7 @@ public sealed class DataProtectionStartupTests : IDisposable
     {
         using var factory = CreateFactory(_keyDirectory, mode);
         var error = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
-        Assert.Contains("DataProtection:EncryptionMode must be Certificate or WindowsDpapi", error.Message);
+        Assert.Contains("DataProtection:EncryptionMode must be Certificate, WindowsDpapi, or CertificateFile", error.Message);
     }
 
     [Theory]
@@ -118,7 +119,130 @@ public sealed class DataProtectionStartupTests : IDisposable
         }
     }
 
-    private static WebApplicationFactory<Program> CreateFactory(string directory, string? mode = null, string? thumbprint = null) =>
+    [Theory]
+    [InlineData("", PfxPassword, "absolute PFX file path")]
+    [InlineData("relative/hris.pfx", PfxPassword, "absolute PFX file path")]
+    [InlineData("private", "", "DataProtection:CertificatePassword")]
+    [InlineData("private", PfxPassword, "readable private PFX file")]
+    [InlineData("publish", PfxPassword, "outside the public web root and publish target")]
+    [InlineData("web-root", PfxPassword, "outside the public web root and publish target")]
+    public void CertificateFileRejectsMissingOrUnsafeSettings(string location, string password, string expected)
+    {
+        var webRoot = Path.Combine(_keyDirectory, "public");
+        Directory.CreateDirectory(webRoot);
+        var path = location switch
+        {
+            "private" => Path.Combine(_keyDirectory, "missing.pfx"),
+            "publish" => Path.Combine(AppContext.BaseDirectory, "private", "hris.pfx"),
+            "web-root" => Path.Combine(webRoot, "keys", "..", "hris.pfx"),
+            _ => location
+        };
+        using var factory = CreatePfxFactory(path, password, webRoot: webRoot);
+        var error = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
+        Assert.Contains(expected, error.Message);
+        Assert.DoesNotContain(PfxPassword, error.ToString());
+    }
+
+    [Theory]
+    [InlineData("wrong-password", "Check the file format and DataProtection:CertificatePassword")]
+    [InlineData("malformed", "Check the file format and DataProtection:CertificatePassword")]
+    [InlineData("expired", "must be currently valid")]
+    [InlineData("future", "must be currently valid")]
+    [InlineData("no-private-key", "must contain an accessible RSA private key")]
+    [InlineData("ec-key", "must contain an accessible RSA private key")]
+    public void CertificateFileRejectsInvalidPfx(string invalid, string expected)
+    {
+        var path = Path.Combine(Directory.CreateDirectory(_keyDirectory).FullName, "data-protection.pfx");
+        var now = DateTimeOffset.UtcNow;
+        if (invalid == "malformed")
+            File.WriteAllText(path, "This is not a PFX.");
+        else if (invalid == "ec-key")
+        {
+            using var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+            var request = new CertificateRequest("CN=EC Data Protection test", ec, HashAlgorithmName.SHA256);
+            using var certificate = request.CreateSelfSigned(now.AddDays(-1), now.AddDays(1));
+            File.WriteAllBytes(path, certificate.Export(X509ContentType.Pfx, PfxPassword));
+        }
+        else
+        {
+            var notBefore = now.AddDays(invalid == "future" ? 1 : -2);
+            var notAfter = now.AddDays(invalid == "expired" ? -1 : 2);
+            using var certificate = CreateRsaCertificate(notBefore, notAfter);
+            using var publicOnly = X509CertificateLoader.LoadCertificate(certificate.RawData);
+            File.WriteAllBytes(path, (invalid == "no-private-key" ? publicOnly : certificate)
+                .Export(X509ContentType.Pfx, PfxPassword));
+        }
+
+        var password = invalid == "wrong-password" ? "incorrect-test-password" : PfxPassword;
+        using var factory = CreatePfxFactory(path, password);
+        var error = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
+        Assert.Contains(expected, error.Message);
+        Assert.DoesNotContain(password, error.ToString());
+        Assert.Empty(Directory.GetFiles(_keyDirectory, "key-*.xml"));
+    }
+
+    [Fact]
+    public void CertificateFilePersistsEncryptedKeysAndReadsThemAfterRestartAndRotation()
+    {
+        Directory.CreateDirectory(_keyDirectory);
+        var now = DateTimeOffset.UtcNow;
+        var originalPath = Path.Combine(_keyDirectory, "original.pfx");
+        var replacementPath = Path.Combine(_keyDirectory, "replacement.pfx");
+        using var originalCertificate = CreateRsaCertificate(now.AddDays(-1), now.AddDays(7));
+        using var replacementCertificate = CreateRsaCertificate(now.AddDays(-1), now.AddDays(30));
+        File.WriteAllBytes(originalPath, originalCertificate.Export(X509ContentType.Pfx, PfxPassword));
+        File.WriteAllBytes(replacementPath, replacementCertificate.Export(X509ContentType.Pfx, PfxPassword));
+
+        string payload;
+        using (var original = CreatePfxFactory(originalPath))
+            payload = Protector(original).Protect("persisted payload");
+
+        var originalFile = Assert.Single(Directory.GetFiles(_keyDirectory, "key-*.xml"));
+        AssertEncryptedWith(originalFile, "EncryptedXmlDecryptor");
+        var originalXml = File.ReadAllText(originalFile);
+        Assert.Contains(Convert.ToBase64String(originalCertificate.RawData), originalXml);
+
+        using (var restarted = CreatePfxFactory(originalPath))
+            Assert.Equal("persisted payload", Protector(restarted).Unprotect(payload));
+
+        using (var rotated = CreatePfxFactory(replacementPath, previousPath: originalPath))
+        {
+            Assert.Equal("persisted payload", Protector(rotated).Unprotect(payload));
+            var newKey = rotated.Services.GetRequiredService<IKeyManager>()
+                .CreateNewKey(DateTimeOffset.UtcNow, now.AddDays(90));
+            var newFile = Path.Combine(_keyDirectory, $"key-{newKey.KeyId}.xml");
+            AssertEncryptedWith(newFile, "EncryptedXmlDecryptor");
+            Assert.Contains(Convert.ToBase64String(replacementCertificate.RawData), File.ReadAllText(newFile));
+        }
+        Assert.Equal(originalXml, File.ReadAllText(originalFile));
+
+        using var restartedAfterRotation = CreatePfxFactory(replacementPath, previousPath: originalPath);
+        Assert.Equal("persisted payload", Protector(restartedAfterRotation).Unprotect(payload));
+    }
+
+    private WebApplicationFactory<Program> CreatePfxFactory(string path, string password = PfxPassword,
+        string? previousPath = null, string? webRoot = null) =>
+        CreateFactory(_keyDirectory, "CertificateFile", configure: builder =>
+        {
+            builder.UseSetting("DataProtection:CertificatePath", path);
+            builder.UseSetting("DataProtection:CertificatePassword", password);
+            if (webRoot is not null) builder.UseWebRoot(webRoot);
+            if (previousPath is not null)
+            {
+                builder.UseSetting("DataProtection:PreviousCertificates:0:Path", previousPath);
+                builder.UseSetting("DataProtection:PreviousCertificates:0:Password", PfxPassword);
+            }
+        });
+
+    private static X509Certificate2 CreateRsaCertificate(DateTimeOffset notBefore, DateTimeOffset notAfter)
+    {
+        using var rsa = RSA.Create(2048);
+        var request = new CertificateRequest("CN=HrisSys PFX test", rsa, HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+        return request.CreateSelfSigned(notBefore, notAfter);
+    }
+
+    private static WebApplicationFactory<Program> CreateFactory(string directory, string? mode = null,
+        string? thumbprint = null, Action<IWebHostBuilder>? configure = null) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment("Production");
@@ -128,6 +252,7 @@ public sealed class DataProtectionStartupTests : IDisposable
             builder.UseSetting("DataProtection:KeyDirectory", directory);
             builder.UseSetting("DataProtection:CertificateThumbprint", thumbprint ?? "");
             if (mode is not null) builder.UseSetting("DataProtection:EncryptionMode", mode);
+            configure?.Invoke(builder);
         });
 
     private static IDataProtector Protector(WebApplicationFactory<Program> factory) =>
