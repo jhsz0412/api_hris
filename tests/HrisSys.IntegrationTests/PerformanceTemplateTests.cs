@@ -86,9 +86,22 @@ public sealed class PerformanceTemplateTests
             await db.Database.MigrateAsync();
             var seeder = new PerformanceSeeder(db);
             await seeder.SeedAsync([company, other]);
-            var starter = Assert.Single(await service.ListAsync(default));
-            Assert.Equal(6, (await service.TypesAsync(default)).Length);
+            var templates = (await service.ListAsync(default)).ToDictionary(x => x.Code);
+            Assert.Equal(new[] { "ANNUAL-STARTER", "PROBATIONARY-STARTER", "QUARTERLY-STARTER" }, templates.Keys.Order().ToArray());
+            var starter = templates["ANNUAL-STARTER"];
+            var types = (await service.TypesAsync(default)).ToDictionary(x => x.Code);
+            Assert.Equal(6, types.Count);
             var scale = Assert.Single(await service.ScalesAsync(default));
+            foreach (var (typeCode, name) in new[] { ("PROBATIONARY", "Probationary Review"), ("QUARTERLY", "Quarterly Check-In") })
+            {
+                var template = templates[$"{typeCode}-STARTER"];
+                Assert.Equal(EvaluationTemplateStatus.Draft, template.Status);
+                Assert.Equal(0, template.PublishedRevision);
+                Assert.Equal(name, template.Definition.Name);
+                Assert.Equal(types[typeCode].Id, template.Definition.EvaluationTypeId);
+                Assert.Equal(scale.Id, template.Definition.RatingScaleId);
+                template.Definition.Validate(publishing: true);
+            }
             var foreignScale = await db.Scales.SingleAsync(x => x.CompanyId == other);
             await Assert.ThrowsAsync<ArgumentException>(() => service.SaveAsync(starter.Id,
                 new(starter.Code, starter.Definition with { RatingScaleId = foreignScale.Id }, starter.RowVersion), default));
@@ -111,8 +124,14 @@ public sealed class PerformanceTemplateTests
             Assert.Equal(scale.Name, revision.RatingScaleName);
             Assert.Equal(1, draft.PublishedRevision);
             Assert.Equal(EvaluationTemplateStatus.Draft, draft.Status);
+            var probationary = templates["PROBATIONARY-STARTER"];
+            await service.DeactivateAsync(probationary.Id, new(probationary.RowVersion), default);
             await seeder.SeedAsync([company, other]);
-            Assert.Equal("Edited template", Assert.Single(await service.ListAsync(default)).Definition.Name);
+            var reseeded = (await service.ListAsync(default)).ToDictionary(x => x.Code);
+            Assert.Equal(3, reseeded.Count);
+            Assert.Equal(6, await db.Templates.CountAsync());
+            Assert.Equal("Edited template", reseeded[starter.Code].Definition.Name);
+            Assert.Equal(EvaluationTemplateStatus.Inactive, reseeded[probationary.Code].Status);
             Assert.Equal("Edited scale", Assert.Single(await service.ScalesAsync(default)).Name);
             Assert.Equal(12, await db.Types.CountAsync());
             Assert.True(await db.AuditLogs.AnyAsync(x => x.CompanyId == company && x.Entity == nameof(EvaluationTemplateRevision)));

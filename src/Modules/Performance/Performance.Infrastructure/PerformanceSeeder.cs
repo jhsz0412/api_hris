@@ -12,6 +12,50 @@ public sealed class PerformanceSeeder(PerformanceDbContext db)
         ("PROBATIONARY", "Probationary"), ("PROJECT", "Project-Based"), ("SPECIAL", "Special Evaluation")
     ];
 
+    private static readonly (string Code, string TypeCode, string Name, string Description,
+        EvaluationCategory[] Categories)[] DefaultTemplates =
+    [
+        ("ANNUAL-STARTER", "ANNUAL", "Annual evaluation", "Starter template for company review.",
+        [
+            new("Results", 60, [new("Agreed goals", EvaluationCriterionKind.Kpi, null, "Measure results against agreed targets.", 100, true)]),
+            new("Competencies", 40, [new("Work quality", EvaluationCriterionKind.Competency, null, "Evaluate accuracy and reliability of delivered work.", 100, true)])
+        ]),
+        ("PROBATIONARY-STARTER", "PROBATIONARY", "Probationary Review",
+            "Review performance during probation and document readiness for regularization.",
+        [
+            new("Role Performance", 60,
+            [
+                new("Job Knowledge", EvaluationCriterionKind.Competency, null,
+                    "Apply the procedures, tools, and knowledge required for the role.", 40, true),
+                new("Work Quality", EvaluationCriterionKind.Competency, null,
+                    "Deliver accurate, complete work that meets the role's quality standards.", 60, true)
+            ]),
+            new("Reliability and Readiness", 40,
+            [
+                new("Reliability", EvaluationCriterionKind.Competency, null,
+                    "Meet agreed deadlines, follow through on commitments, and communicate delays promptly.", 50, true),
+                new("Readiness for Regularization", EvaluationCriterionKind.Competency, null,
+                    "Document progress against agreed probation standards and identify remaining support needs.", 50, true)
+            ])
+        ]),
+        ("QUARTERLY-STARTER", "QUARTERLY", "Quarterly Check-In",
+            "Review progress on quarterly goals and agree on development actions for the next quarter.",
+        [
+            new("Goal Progress", 60,
+            [
+                new("Quarterly Goals", EvaluationCriterionKind.Kpi, null,
+                    "Compare actual progress with agreed targets and document factors affecting delivery.", 100, true)
+            ]),
+            new("Feedback and Development", 40,
+            [
+                new("Response to Feedback", EvaluationCriterionKind.Competency, null,
+                    "Describe how feedback was applied and what changed in day-to-day work.", 50, true),
+                new("Development Actions", EvaluationCriterionKind.Competency, null,
+                    "Review progress on prior development actions and agree on specific next steps.", 50, true)
+            ])
+        ])
+    ];
+
     public async Task SeedAsync(IEnumerable<Guid> companyIds, CancellationToken ct = default)
     {
         foreach (var company in companyIds.Distinct())
@@ -35,16 +79,16 @@ public sealed class PerformanceSeeder(PerformanceDbContext db)
                     new(levels, levels.Select(x => new RatingThreshold(x.Value, x.Label)).ToArray()));
                 db.Scales.Add(scale);
             }
-            if (!await db.Templates.AnyAsync(x => x.CompanyId == company && x.Code == "ANNUAL-STARTER", ct))
+            var templateCodes = (await db.Templates.Where(x => x.CompanyId == company)
+                .Select(x => x.Code).ToArrayAsync(ct)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var (code, typeCode, name, description, categories) in DefaultTemplates)
             {
-                var template = new EvaluationTemplate(company, "ANNUAL-STARTER",
-                    new("Annual evaluation", "Starter template for company review.", types["ANNUAL"].Id, scale.Id,
-                        null, null, null, true, true,
-                        [
-                            new("Results", 60, [new("Agreed goals", EvaluationCriterionKind.Kpi, null, "Measure results against agreed targets.", 100, true)]),
-                            new("Competencies", 40, [new("Work quality", EvaluationCriterionKind.Competency, null, "Evaluate accuracy and reliability of delivered work.", 100, true)])
-                        ]));
-                db.Templates.Add(template);
+                if (!templateCodes.Add(code)) continue;
+
+                var definition = new EvaluationTemplateDefinition(name, description, types[typeCode].Id, scale.Id,
+                    null, null, null, true, true, categories);
+                definition.Validate(publishing: true);
+                db.Templates.Add(new EvaluationTemplate(company, code, definition));
             }
             await db.SaveChangesAsync(ct);
         }

@@ -52,7 +52,7 @@ public sealed class PerformancePeriodTests
         {
             await db.Database.MigrateAsync();
             await new PerformanceSeeder(db).SeedAsync([company, other]);
-            var seed = Assert.Single(await templates.ListAsync(default));
+            var seed = Assert.Single(await templates.ListAsync(default), template => template.Code == "ANNUAL-STARTER");
             var starter = await templates.SaveAsync(seed.Id, new(seed.Code, seed.Definition with { RequiresCentralApproval = true }, seed.RowVersion), default);
             var published = await templates.PublishAsync(starter.Id, new(starter.RowVersion), default);
             var option = Assert.Single((await periods.OptionsAsync(default)).Templates);

@@ -39,7 +39,7 @@ Open **Performance Management → Evaluation Templates** in a single company. Or
 
 Drafts can be saved while weights are being configured. Publishing requires category weights of 100% in total and criteria weights of 100% in each category. Rating levels and classification thresholds use two decimal places. Thresholds are unique, confined to the rating range, and start at the lowest rating. Supervisors are required for assigned evaluations under the planned lifecycle. Templates configure self-assessment and final review.
 
-The additive `AddPerformanceTemplates` migration creates the `performance` schema and its migration history. Types, scales, and templates use company-scoped stable codes. Published revisions freeze the ordered definition and the selected rating scale in a single transaction. Draft changes and deactivation preserve all published revisions. DatabaseSetup seeds six evaluation types, a five-point scale, and an annual starter draft without overwriting saved edits.
+The additive `AddPerformanceTemplates` migration creates the `performance` schema and its migration history. Types, scales, and templates use company-scoped stable codes. Published revisions freeze the ordered definition and the selected rating scale in a single transaction. Draft changes and deactivation preserve all published revisions. DatabaseSetup adds six evaluation types, a five-point scale, and starter drafts for Annual Evaluation, Probationary Review, and Quarterly Check-In. Reruns preserve saved edits.
 
 ## Evaluation periods and assignments
 
