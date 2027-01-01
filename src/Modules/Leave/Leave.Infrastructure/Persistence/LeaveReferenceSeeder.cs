@@ -25,7 +25,17 @@ public sealed class LeaveReferenceSeeder(LeaveDbContext db)
             RequiresAttachment: true),
         new("SPECIAL-WOMEN", "Special Leave Benefits for Women",
             "Up to two months with full pay following surgery for a gynecological disorder, subject to the service requirements of RA 9710.",
-            RequiresAttachment: true)
+            RequiresAttachment: true),
+        new("EMERGENCY", "Emergency Leave",
+            "Leave for urgent and unforeseen circumstances under company policy."),
+        new("SICK", "Sick Leave",
+            "Leave for illness, injury, or medical appointments under company policy.", RequiresBalance: true),
+        new("VACATION", "Vacation Leave",
+            "Leave for planned time off under company policy.", RequiresBalance: true),
+        new("BEREAVEMENT", "Bereavement Leave",
+            "Leave following the death of a family member covered by company policy."),
+        new("LWOP", "Leave Without Pay",
+            "Approved unpaid time off under company policy.", IsPaid: false)
     ];
 
     public async Task SeedAsync(IEnumerable<Guid> companyIds, CancellationToken ct = default)
@@ -50,9 +60,9 @@ public sealed class LeaveReferenceSeeder(LeaveDbContext db)
                         Code = definition.Code,
                         Name = definition.Name,
                         Description = definition.Description,
-                        IsPaid = true,
+                        IsPaid = definition.IsPaid,
                         RequiresAttachment = definition.RequiresAttachment,
-                        RequiresBalance = definition.AnnualDays.HasValue
+                        RequiresBalance = definition.RequiresBalance || definition.AnnualDays.HasValue
                     };
                     type.Configure(new LeavePolicySettings(AnnualEntitlementDays: definition.AnnualDays,
                         MinimumTenureMonths: definition.MinimumTenureMonths));
@@ -67,5 +77,6 @@ public sealed class LeaveReferenceSeeder(LeaveDbContext db)
     }
 
     private sealed record LeaveTypeDefault(string Code, string Name, string Description,
-        bool RequiresAttachment = false, decimal? AnnualDays = null, int MinimumTenureMonths = 0);
+        bool RequiresAttachment = false, decimal? AnnualDays = null, int MinimumTenureMonths = 0,
+        bool IsPaid = true, bool RequiresBalance = false);
 }
