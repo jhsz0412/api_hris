@@ -240,6 +240,12 @@ public sealed class TimekeepingAttendanceApiTests : WebApplicationFactory<Progra
         return (await response.Content.ReadFromJsonAsync<CompanyResponse>())!.Id;
     }
 
+    private static RawAttendanceSourceBatch December28Fixture(string code) => new("Simulation", "local-simulation", "Asia/Manila",
+    [
+        new(1, code, new DateTime(2026, 12, 28, 7, 55, 0), "0", "1", "0", "SIM-TERMINAL-01", "Simulation Terminal", "Simulation Office", null, "SIM-20261228-0001"),
+        new(2, code, new DateTime(2026, 12, 28, 17, 5, 0), "1", "1", "0", "SIM-TERMINAL-01", "Simulation Terminal", "Simulation Office", null, "SIM-20261228-0002")
+    ]);
+
     private async Task<RawAttendanceImportResult> SeedAttendanceAsync(Guid companyId,
         RawAttendanceSourceBatch[]? batches, string? simulationBiometricsId)
     {
@@ -252,7 +258,7 @@ public sealed class TimekeepingAttendanceApiTests : WebApplicationFactory<Progra
             new TimekeepingOrganizationDirectory(organization), new RawAttendanceRepository(timekeeping),
             TimeProvider.System);
         if (simulationBiometricsId is not null)
-            return await new SimulationAttendanceSeeder(import).SeedAsync(companyId, simulationBiometricsId, default);
+            return await import.ImportBatchAsync(companyId, December28Fixture(simulationBiometricsId), default);
         Assert.NotNull(batches);
         return await import.ImportBatchAsync(companyId, batches![0], default);
     }
@@ -448,7 +454,7 @@ public sealed class TimekeepingAttendanceApiTests : WebApplicationFactory<Progra
         var all = await global.GetFromJsonAsync<RawAttendancePageResponse>("/api/timekeeping/attendance");
         Assert.Equal(7, all!.Total);
         Assert.All(all.Items, item => Assert.Equal(Company.DefaultId, item.CompanyId));
-        var simulated = all.Items.Single(x => x.SourceTransactionId == SimulationAttendanceSeeder.CheckOutTransactionId);
+        var simulated = all.Items.Single(x => x.SourceTransactionId == "SIM-20261228-0002");
         Assert.True(simulated.IsSimulated);
         Assert.Equal(manager.Id, simulated.EmployeeId);
         Assert.Equal("API-TK-M", simulated.EmployeeNumber);
@@ -480,10 +486,10 @@ public sealed class TimekeepingAttendanceApiTests : WebApplicationFactory<Progra
         Assert.Equal(7, sorted!.Total);
         Assert.Equal(2, sorted.Items.Length);
         Assert.Equal("ZK-M2", sorted.Items[0].SourceTransactionId);
-        Assert.Equal(SimulationAttendanceSeeder.CheckOutTransactionId, sorted.Items[1].SourceTransactionId);
+        Assert.Equal("SIM-20261228-0002", sorted.Items[1].SourceTransactionId);
         var lastPage = await global.GetFromJsonAsync<RawAttendancePageResponse>(
             "/api/timekeeping/attendance?page=4&pageSize=2");
-        Assert.Equal(SimulationAttendanceSeeder.CheckInTransactionId,
+        Assert.Equal("SIM-20261228-0001",
             Assert.Single(lastPage!.Items).SourceTransactionId);
         Assert.Equal(HttpStatusCode.BadRequest,
             (await global.GetAsync("/api/timekeeping/attendance?page=0")).StatusCode);

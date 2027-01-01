@@ -21,33 +21,3 @@ public sealed class LocalRawAttendanceSource(TimekeepingDbContext db) : IRawAtte
             .ToArray();
     }
 }
-
-public sealed class SimulationAttendanceSeeder(RawAttendanceImportService import)
-{
-    public const string SourceSystemName = "Simulation";
-    public const string SourceInstanceName = "local-simulation";
-    public const string SourceZoneId = "Asia/Manila";
-    public const string CheckInTransactionId = "SIM-20261228-0001";
-    public const string CheckOutTransactionId = "SIM-20261228-0002";
-    public static readonly DateOnly PunchDate = new(2026, 12, 28);
-
-    public static RawAttendanceSourceBatch BuildBatch(string biometricsId)
-    {
-        if (string.IsNullOrWhiteSpace(biometricsId))
-            throw new ArgumentException("A biometrics ID is required for simulation attendance.");
-        var code = biometricsId.Trim();
-        return new RawAttendanceSourceBatch(SourceSystemName, SourceInstanceName, SourceZoneId,
-        [
-            new RawAttendanceSourceRecord(1, code, new DateTime(2026, 12, 28, 7, 55, 0, DateTimeKind.Unspecified),
-                "0", "1", "0", "SIM-TERMINAL-01", "Simulation Terminal", "Simulation Office",
-                new DateTime(2026, 12, 28, 7, 55, 0, DateTimeKind.Unspecified), CheckInTransactionId),
-            new RawAttendanceSourceRecord(2, code, new DateTime(2026, 12, 28, 17, 5, 0, DateTimeKind.Unspecified),
-                "1", "1", "0", "SIM-TERMINAL-01", "Simulation Terminal", "Simulation Office",
-                new DateTime(2026, 12, 28, 17, 5, 0, DateTimeKind.Unspecified), CheckOutTransactionId)
-        ]);
-    }
-
-    public Task<RawAttendanceImportResult> SeedAsync(Guid companyId, string biometricsId,
-        CancellationToken ct = default) =>
-        import.ImportBatchAsync(companyId, BuildBatch(biometricsId), ct);
-}

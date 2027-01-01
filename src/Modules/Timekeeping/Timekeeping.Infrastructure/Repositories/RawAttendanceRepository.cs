@@ -12,11 +12,17 @@ public sealed class RawAttendanceRepository(TimekeepingDbContext db) : IRawAtten
             row.PunchTimeUtc >= startUtc && row.PunchTimeUtc <= endUtc).OrderBy(row => row.PunchTimeUtc)
             .ThenBy(row => row.SourceSystem).ThenBy(row => row.SourceInstance).ThenBy(row => row.SourceTransactionId).Take(201).ToArrayAsync(ct);
 
-    public Task<bool> ExistsAsync(Guid companyId, string sourceSystem, string sourceInstance,
-        string sourceTransactionId, CancellationToken ct) =>
-        db.RawAttendanceTransactions.IgnoreQueryFilters().AnyAsync(x => x.CompanyId == companyId &&
-            x.SourceSystem == sourceSystem && x.SourceInstance == sourceInstance &&
-            x.SourceTransactionId == sourceTransactionId, ct);
+    public async Task<HashSet<string>> ExistingTransactionIdsAsync(Guid companyId, string sourceSystem, string sourceInstance,
+        string[] transactionIds, CancellationToken ct)
+    {
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var batch in transactionIds.Chunk(1000))
+            existing.UnionWith(await db.RawAttendanceTransactions.IgnoreQueryFilters().AsNoTracking()
+                .Where(row => row.CompanyId == companyId && row.SourceSystem == sourceSystem &&
+                    row.SourceInstance == sourceInstance && batch.Contains(row.SourceTransactionId))
+                .Select(row => row.SourceTransactionId).ToArrayAsync(ct));
+        return existing;
+    }
 
     public void Add(RawAttendanceTransaction transaction) => db.RawAttendanceTransactions.Add(transaction);
 

@@ -109,8 +109,8 @@ public sealed record RawAttendanceReadResult(RawAttendanceStoredRow[] Items, int
 
 public interface IRawAttendanceRepository
 {
-    Task<bool> ExistsAsync(Guid companyId, string sourceSystem, string sourceInstance,
-        string sourceTransactionId, CancellationToken ct);
+    Task<HashSet<string>> ExistingTransactionIdsAsync(Guid companyId, string sourceSystem, string sourceInstance,
+        string[] transactionIds, CancellationToken ct);
     void Add(RawAttendanceTransaction transaction);
     Task SaveAsync(CancellationToken ct);
     Task<RawAttendanceReadResult> ReadAsync(RawAttendanceReadRequest request, CancellationToken ct);

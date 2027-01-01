@@ -1,5 +1,6 @@
 using Approvals.Infrastructure.Persistence;
 using Identity.Application.Interfaces;
+using HrisSys.DatabaseSetup;
 using Leave.Infrastructure.Persistence;
 using Scheduling.Infrastructure;
 using Identity.Infrastructure.Persistence;
@@ -10,10 +11,7 @@ using Navigation.Infrastructure.Persistence;
 using Organization.Infrastructure.Persistence;
 using PersonnelManagement.Infrastructure.Persistence;
 using Organization.Infrastructure.Persistence.Repositories;
-using Timekeeping.Application;
-using Timekeeping.Infrastructure;
 using Timekeeping.Infrastructure.Persistence;
-using Timekeeping.Infrastructure.Repositories;
 using EmployeeRelations.Infrastructure.Persistence;
 using Recruitment.Infrastructure.Persistence;
 using Onboarding.Infrastructure.Persistence;
@@ -111,18 +109,6 @@ await new NavigationSeeder(navigation).SeedAsync();
 Console.WriteLine("Navigation menus initialized.");
 var environment = Environment.GetEnvironmentVariable("ASPNETCORE_ENVIRONMENT") ??
     Environment.GetEnvironmentVariable("DOTNET_ENVIRONMENT") ?? "Production";
-if (string.Equals(environment, "Development", StringComparison.OrdinalIgnoreCase))
-{
-    var sample = await organizationSeeder.EnsureDevelopmentSampleBiometricAsync();
-    if (sample is { } biometric)
-    {
-        var directory = new TimekeepingOrganizationDirectory(organization);
-        var repository = new RawAttendanceRepository(timekeeping);
-        var import = new RawAttendanceImportService(new LocalRawAttendanceSource(timekeeping), directory,
-            repository, TimeProvider.System);
-        var result = await new SimulationAttendanceSeeder(import)
-            .SeedAsync(biometric.CompanyId, biometric.BiometricsId);
-        Console.WriteLine($"Simulation raw attendance seeded: {result.Imported} imported, {result.Skipped} skipped.");
-    }
-}
+if (args.Contains("--seed-biometric-samples") && string.Equals(environment, "Development", StringComparison.OrdinalIgnoreCase))
+    await BiometricSampleSetup.SeedAsync(config, organization, identity, timekeeping);
 Console.WriteLine("Identity initialization complete.");

@@ -254,41 +254,26 @@ public sealed class BiometricAttendanceTests
     }
 
     [Fact]
-    public async Task DevelopmentSampleBiometricAssignmentIsIdempotentAndNeverOverwrites()
+    public async Task SampleBiometricAssignmentSkipsAdminPreservesExistingIdsAndAvoidsHistoricalOwnership()
     {
-        var (db, _, _, _) = await CreateOrganizationAsync();
+        var (db, _, _, service) = await CreateOrganizationAsync();
         await using var _ = db;
+        var employee = await service.SaveAsync(null, EmployeeInput("BIO-NEW", null), default);
+        var existing = await service.SaveAsync(null, EmployeeInput("BIO-KEEP", "000123"), default);
+        var reserved = $"SIM-{employee.Id:N}";
+        var previous = await service.SaveAsync(null, EmployeeInput("BIO-OLD", reserved), default);
+        (await db.Employees.IgnoreQueryFilters().SingleAsync(e => e.Id == previous.Id)).BiometricsId = null;
+        await db.SaveChangesAsync();
+
+        var ids = new[] { OrganizationSeeder.DefaultEmployeeId, employee.Id, existing.Id };
         var seeder = new OrganizationSeeder(db);
-        var sample = await seeder.EnsureDevelopmentSampleBiometricAsync();
-        Assert.Equal((Company.DefaultId, OrganizationSeeder.SampleBiometricsId), sample);
-        Assert.Equal("000123", (await db.Employees.IgnoreQueryFilters()
-            .SingleAsync(e => e.Id == OrganizationSeeder.DefaultEmployeeId)).BiometricsId);
-        Assert.Equal(1, await db.EmployeeBiometricIdAssignments.IgnoreQueryFilters().CountAsync());
-        Assert.Equal(sample, await seeder.EnsureDevelopmentSampleBiometricAsync());
-        Assert.Equal(1, await db.EmployeeBiometricIdAssignments.IgnoreQueryFilters().CountAsync());
-
-        var (db2, _, _, _) = await CreateOrganizationAsync();
-        await using var __ = db2;
-        var existing = await db2.Employees.IgnoreQueryFilters()
-            .SingleAsync(e => e.Id == OrganizationSeeder.DefaultEmployeeId);
-        existing.BiometricsId = "999999";
-        await db2.SaveChangesAsync();
-        Assert.Equal((Company.DefaultId, "999999"),
-            await new OrganizationSeeder(db2).EnsureDevelopmentSampleBiometricAsync());
-        Assert.Equal("999999", (await db2.Employees.IgnoreQueryFilters()
-            .SingleAsync(e => e.Id == OrganizationSeeder.DefaultEmployeeId)).BiometricsId);
-        Assert.Equal(0, await db2.EmployeeBiometricIdAssignments.IgnoreQueryFilters().CountAsync());
-
-        var (db3, _, _, service) = await CreateOrganizationAsync();
-        await using var ___ = db3;
-        var other = await service.SaveAsync(null, EmployeeInput("BIO-OTHER", "000123"), default);
-        var owner = await db3.Employees.IgnoreQueryFilters().SingleAsync(e => e.Id == other.Id);
-        owner.BiometricsId = null;
-        await db3.SaveChangesAsync();
-        Assert.Null(await new OrganizationSeeder(db3).EnsureDevelopmentSampleBiometricAsync());
-        Assert.Null((await db3.Employees.IgnoreQueryFilters()
-            .SingleAsync(e => e.Id == OrganizationSeeder.DefaultEmployeeId)).BiometricsId);
-        Assert.Equal(1, await db3.EmployeeBiometricIdAssignments.IgnoreQueryFilters().CountAsync());
+        var result = await seeder.EnsureSampleBiometricIdsAsync(Company.DefaultId, ids);
+        Assert.DoesNotContain(OrganizationSeeder.DefaultEmployeeId, result.Keys);
+        Assert.Null((await db.Employees.IgnoreQueryFilters().SingleAsync(e => e.Id == OrganizationSeeder.DefaultEmployeeId)).BiometricsId);
+        Assert.Equal("000123", result[existing.Id]);
+        Assert.Equal(reserved + "-1", result[employee.Id]);
+        Assert.Equal(result.OrderBy(item => item.Key), (await seeder.EnsureSampleBiometricIdsAsync(Company.DefaultId, ids)).OrderBy(item => item.Key));
+        Assert.Equal(3, await db.EmployeeBiometricIdAssignments.IgnoreQueryFilters().CountAsync());
     }
 
     [Fact]
@@ -408,51 +393,42 @@ public sealed class BiometricAttendanceTests
     }
 
     [Fact]
-    public async Task SimulationSeederUsesFixedSampleRecordsAndIsIdempotent()
+    public async Task SimulationSeederUsesPublishedOvernightBoundsAndIsIdempotent()
     {
-        var (org, _, _, _) = await CreateOrganizationAsync();
+        var (org, _, _, employees) = await CreateOrganizationAsync();
         await using var _ = org;
-        var organizationSeeder = new OrganizationSeeder(org);
-        var sample = await organizationSeeder.EnsureDevelopmentSampleBiometricAsync();
-        Assert.Equal((Company.DefaultId, OrganizationSeeder.SampleBiometricsId), sample);
+        var employee = await employees.SaveAsync(null, EmployeeInput("BIO-SIM", "000123"), default);
         var clock = new TestClock(new DateTimeOffset(2026, 12, 28, 12, 0, 0, TimeSpan.Zero));
         await using var tk = CreateTimekeepingDb();
         var seeder = new SimulationAttendanceSeeder(CreateImport(org, tk, clock));
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Manila");
+        var start = new DateTimeOffset(2026, 12, 16, 22, 0, 0, TimeSpan.FromHours(8));
+        var workdays = new[] { new SimulatedWorkday(employee.Id, "000123", new(2026, 12, 16), start, start.AddHours(8)) };
 
-        Assert.Equal(new RawAttendanceImportResult(2, 0, 2, 0),
-            await seeder.SeedAsync(Company.DefaultId, OrganizationSeeder.SampleBiometricsId, default));
-        var rows = (await tk.RawAttendanceTransactions.IgnoreQueryFilters().ToListAsync())
-            .OrderBy(x => x.PunchTime).ToList();
-        Assert.Equal(2, rows.Count);
-        var checkIn = rows[0];
-        var checkOut = rows[1];
-        Assert.Equal(SimulationAttendanceSeeder.CheckInTransactionId, checkIn.SourceTransactionId);
-        Assert.Equal(SimulationAttendanceSeeder.CheckOutTransactionId, checkOut.SourceTransactionId);
-        Assert.Equal("Simulation", checkIn.SourceSystem);
-        Assert.Equal("local-simulation", checkIn.SourceInstance);
-        Assert.Equal("Asia/Manila", checkIn.SourceTimeZoneId);
-        Assert.Equal("000123", checkIn.EmpCode);
-        Assert.Equal(1, checkIn.SourceRecordId);
-        Assert.Equal(2, checkOut.SourceRecordId);
-        Assert.Equal(new DateTime(2026, 12, 28, 7, 55, 0), checkIn.PunchTime);
-        Assert.Equal(new DateTime(2026, 12, 28, 17, 5, 0), checkOut.PunchTime);
-        Assert.Equal(new DateTime(2026, 12, 27, 23, 55, 0), checkIn.PunchTimeUtc);
-        Assert.Equal(new DateTime(2026, 12, 28, 9, 5, 0), checkOut.PunchTimeUtc);
-        Assert.Equal("0", checkIn.PunchState);
-        Assert.Equal("1", checkOut.PunchState);
-        Assert.Equal("SIM-TERMINAL-01", checkIn.TerminalSn);
-        Assert.Equal("Simulation Terminal", checkIn.TerminalAlias);
-        Assert.Equal("Simulation Office", checkIn.AreaAlias);
-        Assert.Equal(OrganizationSeeder.DefaultEmployeeId, checkIn.EmployeeId);
-        Assert.Equal(OrganizationSeeder.DefaultEmployeeId, checkOut.EmployeeId);
-        Assert.Equal(clock.GetUtcNow().UtcDateTime, checkIn.ImportedAtUtc);
-
-        Assert.Equal(new RawAttendanceImportResult(0, 2, 0, 0),
-            await seeder.SeedAsync(Company.DefaultId, OrganizationSeeder.SampleBiometricsId, default));
+        Assert.Equal(new RawAttendanceImportResult(2, 0, 2, 0), await seeder.SeedAsync(Company.DefaultId, zone, workdays));
+        var rows = await tk.RawAttendanceTransactions.IgnoreQueryFilters().OrderBy(x => x.PunchTime).ToArrayAsync();
+        Assert.Equal(new[] { "0", "1" }, rows.Select(row => row.PunchState));
+        Assert.Equal(new[] { 16, 17 }, rows.Select(row => row.PunchTime.Day));
+        Assert.All(rows, row =>
+        {
+            Assert.Equal(Company.DefaultId, row.CompanyId);
+            Assert.Equal(employee.Id, row.EmployeeId);
+            Assert.Equal("000123", row.EmpCode);
+            Assert.Equal("Simulation", row.SourceSystem);
+            Assert.Equal("sample-december-2026", row.SourceInstance);
+            Assert.Equal(zone.Id, row.SourceTimeZoneId);
+            Assert.Equal(TimeZoneInfo.ConvertTimeToUtc(row.PunchTime, zone), row.PunchTimeUtc);
+            Assert.Equal(clock.GetUtcNow().UtcDateTime, row.ImportedAtUtc);
+        });
+        Assert.Equal(new RawAttendanceImportResult(0, 2, 0, 0), await seeder.SeedAsync(Company.DefaultId, zone, workdays));
         Assert.Equal(2, await tk.RawAttendanceTransactions.IgnoreQueryFilters().CountAsync());
-        Assert.Equal(sample, await organizationSeeder.EnsureDevelopmentSampleBiometricAsync());
-        Assert.Equal(1, await org.EmployeeBiometricIdAssignments.IgnoreQueryFilters().CountAsync());
     }
+
+    private static RawAttendanceSourceBatch December28Fixture(string code) => new("Simulation", "local-simulation", "Asia/Manila",
+    [
+        new(1, code, new DateTime(2026, 12, 28, 7, 55, 0), "0", "1", "0", "SIM", "Simulation Terminal", null, null, "SIM-20261228-0001"),
+        new(2, code, new DateTime(2026, 12, 28, 17, 5, 0), "1", "1", "0", "SIM", "Simulation Terminal", null, null, "SIM-20261228-0002")
+    ]);
 
     [Fact]
     public async Task ReadServiceEnforcesScopeFiltersPaginationAndCompanyIsolation()
@@ -473,7 +449,7 @@ public sealed class BiometricAttendanceTests
         await using var tk = CreateTimekeepingDb();
         var import = CreateImport(org, tk, clock);
         Assert.Equal(new RawAttendanceImportResult(2, 0, 2, 0),
-            await new SimulationAttendanceSeeder(import).SeedAsync(Company.DefaultId, "000100", default));
+            await import.ImportBatchAsync(Company.DefaultId, December28Fixture("000100"), default));
         var zkBatch = new RawAttendanceSourceBatch("ZKBioTime", "zk-local", "Asia/Manila",
         [
             new RawAttendanceSourceRecord(21, "000100", new DateTime(2026, 12, 29, 8, 0, 0), "0", "1", "0",
@@ -511,12 +487,12 @@ public sealed class BiometricAttendanceTests
         Assert.Equal(7, all.Total);
         Assert.Equal(new[]
         {
-            "ZK-1", SimulationAttendanceSeeder.CheckOutTransactionId, "ZK-5", "ZK-4", "ZK-3", "ZK-2",
-            SimulationAttendanceSeeder.CheckInTransactionId
+            "ZK-1", "SIM-20261228-0002", "ZK-5", "ZK-4", "ZK-3", "ZK-2",
+            "SIM-20261228-0001"
         }, all.Items.Select(x => x.SourceTransactionId).ToArray());
         Assert.All(all.Items, item => Assert.Equal(Company.DefaultId, item.CompanyId));
 
-        var simulated = all.Items.Single(x => x.SourceTransactionId == SimulationAttendanceSeeder.CheckOutTransactionId);
+        var simulated = all.Items.Single(x => x.SourceTransactionId == "SIM-20261228-0002");
         Assert.True(simulated.IsSimulated);
         Assert.Equal(manager.Id, simulated.EmployeeId);
         Assert.Equal("READ-M", simulated.EmployeeNumber);
@@ -548,10 +524,10 @@ public sealed class BiometricAttendanceTests
         }, default));
         var page1 = await global.ListAsync(new RawAttendanceQuery { Page = 1, PageSize = 2 }, default);
         Assert.Equal(7, page1.Total);
-        Assert.Equal(new[] { "ZK-1", SimulationAttendanceSeeder.CheckOutTransactionId },
+        Assert.Equal(new[] { "ZK-1", "SIM-20261228-0002" },
             page1.Items.Select(x => x.SourceTransactionId).ToArray());
         var page4 = await global.ListAsync(new RawAttendanceQuery { Page = 4, PageSize = 2 }, default);
-        Assert.Equal(SimulationAttendanceSeeder.CheckInTransactionId, Assert.Single(page4.Items).SourceTransactionId);
+        Assert.Equal("SIM-20261228-0001", Assert.Single(page4.Items).SourceTransactionId);
 
         var options = await global.OptionsAsync(default);
         Assert.Equal("Asia/Manila", options.TimeZoneId);

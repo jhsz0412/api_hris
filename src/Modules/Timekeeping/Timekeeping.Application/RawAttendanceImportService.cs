@@ -53,7 +53,8 @@ public sealed class RawAttendanceImportService(
         var skipped = 0;
         var matched = 0;
         var unmatched = 0;
-        var seen = new HashSet<(string SourceSystem, string SourceInstance, string TransactionId)>();
+        var seen = await repository.ExistingTransactionIdsAsync(companyId, sourceSystem, sourceInstance,
+            records.Select(record => record.SourceTransactionId?.Trim()).OfType<string>().Distinct().ToArray(), ct);
         var importedAtUtc = clock.GetUtcNow().UtcDateTime;
         var pending = new List<RawAttendanceTransaction>();
 
@@ -67,12 +68,7 @@ public sealed class RawAttendanceImportService(
             var empCode = record.EmpCode?.Trim();
             if (string.IsNullOrWhiteSpace(empCode))
                 throw new ArgumentException("Employee biometric code is required.");
-            if (!seen.Add((sourceSystem, sourceInstance, sourceTransactionId)))
-            {
-                skipped++;
-                continue;
-            }
-            if (await repository.ExistsAsync(companyId, sourceSystem, sourceInstance, sourceTransactionId, ct))
+            if (!seen.Add(sourceTransactionId))
             {
                 skipped++;
                 continue;

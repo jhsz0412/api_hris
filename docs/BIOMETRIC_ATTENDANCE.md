@@ -98,18 +98,11 @@ Future ZKBioTime integration should implement `IRawAttendanceSource` (or feed ba
 
 ## Development-only simulation seeding
 
-`SimulationAttendanceSeeder` in `Timekeeping.Infrastructure.RawAttendanceSources.cs` builds a deterministic batch and sends it through `RawAttendanceImportService`. It uses:
+Run full DatabaseSetup with `--seed-biometric-samples` and set `DOTNET_ENVIRONMENT=Development` (or `ASPNETCORE_ENVIRONMENT=Development`) to generate sample punches. Normal setup and reference-only initialization skip this step. The sample runs after the employee, Identity and scheduling setup steps.
 
-- `source_system = Simulation`
-- `source_instance = local-simulation`
-- `source_time_zone_id = Asia/Manila`
-- Fixed date `2026-12-28`
-- Transaction IDs `SIM-20261228-0001` at `07:55:00` with punch state `0` (Check In) and `SIM-20261228-0002` at `17:05:00` with punch state `1` (Check Out)
-- Source record IDs `1` and `2`, terminal `SIM-TERMINAL-01` / `Simulation Terminal` / `Simulation Office`, verification type `1`, work code `0`, upload time equal to punch time
+The sample uses company-local work dates December 1–16, 2026. Active companies use published shifts, including overnight shifts. Unpublished dates use the company workweek and holidays with an 08:00–17:00 sample day. Where a workweek is absent, Monday through Friday applies. Approved leave work dates and shifts with existing real punches are skipped. An overnight checkout can fall on the following calendar date.
 
-`OrganizationSeeder.EnsureDevelopmentSampleBiometricAsync()` locates the default company (`Company.DefaultId`) and default employee `ADMIN-001`. It assigns the sample Biometrics ID `000123` only when that employee has no Biometrics ID, no other employee in the company currently uses it, and no assignment history owns it for another employee. It never overwrites an existing Biometrics ID on `ADMIN-001`; if one already exists, that existing ID is returned for simulation. The default company is `DEFAULT`.
-
-The setup console runs this development step only after a full setup (not `--reference-only`) and only when `ASPNETCORE_ENVIRONMENT` or `DOTNET_ENVIRONMENT` is exactly `Development`. Unset or any other value is treated as `Production`, so production setup never creates sample biometric IDs or simulated raw attendance. The import is idempotent: rerunning setup skips the two existing simulated transactions by source identity. Setup applies migrations first, so the Timekeeping schema must exist.
+Existing biometric IDs are preserved. The allocator gives eligible employees without IDs a stable employee-derived code and checks current and historical owners in the company. The system administrator's linked employments and the default administrator record are excluded. Punches use `Simulation` / `sample-december-2026`, canonical states `0` and `1`, deterministic timing variation and stable company-scoped transaction identifiers. Existing punches, including legacy simulation rows, retain their original values.
 
 ## Read API and access rules
 
