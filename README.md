@@ -6,7 +6,7 @@ Employee 201 and Employee Files are part of Organization. The existing profile w
 
 See [Recruitment Management](docs/RECRUITMENT_MANAGEMENT.md) for the ATS implementation status and its integration boundaries.
 
-DatabaseSetup initializes the Recruitment schema and adds missing company reference values and the standard pipeline. It also registers the Recruitment Settings menu and grants the system administrator the registered settings permissions.
+DatabaseSetup initializes the Recruitment schema and adds missing company reference values, the standard pipeline and three starter interview scorecard templates (HR Screening, Technical Interview, Panel Interview). It also registers the Recruitment Settings menu and grants the system administrator the registered settings permissions.
 
 Manpower requests use the company’s active department and position assignments, employment types, and authorized headcount. Configure and activate a **Manpower Request** workflow in centralized Approvals before enabling submissions for employees.
 

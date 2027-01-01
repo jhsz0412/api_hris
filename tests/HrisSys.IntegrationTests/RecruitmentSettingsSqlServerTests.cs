@@ -31,14 +31,35 @@ public sealed class RecruitmentSettingsSqlServerTests
         {
             await db.Database.MigrateAsync();
             await new RecruitmentSeeder(db).SeedAsync([companyA, companyB]);
-            await new RecruitmentSeeder(db).SeedAsync([companyA, companyB]);
             Assert.Equal(2, await db.Pipelines.CountAsync());
             Assert.Equal(22, await db.References.CountAsync(x => x.Kind == ReferenceKind.Stage));
             Assert.Equal(18, await db.References.CountAsync(x => x.Kind == ReferenceKind.AssessmentType ||
                 x.Kind == ReferenceKind.VerificationType));
             var interviewRepository = setup.ServiceProvider.GetRequiredService<IInterviewRepository>();
             Assert.Empty(await interviewRepository.ListAsync(companyA, null, null, null, null, 0, default));
-            Assert.Empty(await interviewRepository.TemplatesAsync(companyA, false, default));
+            var interviewTypes = (await db.References.Where(x => x.CompanyId == companyA && x.Kind == ReferenceKind.InterviewType)
+                .ToArrayAsync()).ToDictionary(x => x.Code);
+            var scorecards = await interviewRepository.TemplatesAsync(companyA, false, default);
+            Assert.Equal(3, scorecards.Length);
+            Assert.Equal(new[] { "HR Screening", "Panel Interview", "Technical Interview" },
+                scorecards.Select(x => x.Name).Order().ToArray());
+            foreach (var (name, typeCode) in new[]
+                { ("HR Screening", "HR"), ("Technical Interview", "TECHNICAL"), ("Panel Interview", "PANEL") })
+            {
+                var template = scorecards.Single(x => x.Name == name);
+                Assert.Equal(interviewTypes[typeCode].Id, template.TypeId);
+                Assert.True(template.IsActive);
+                Assert.Equal(3, template.Competencies().Length);
+                Assert.All(template.Competencies(), item => Assert.False(string.IsNullOrWhiteSpace(item.Name)));
+            }
+            var customized = await db.InterviewScorecardTemplates.SingleAsync(x => x.CompanyId == companyA && x.Name == "HR Screening");
+            customized.Configure(customized.Name, customized.TypeId, customized.Competencies(), false);
+            await db.SaveChangesAsync();
+            await new RecruitmentSeeder(db).SeedAsync([companyA, companyB]);
+            Assert.Equal(3, await db.InterviewScorecardTemplates.CountAsync(x => x.CompanyId == companyA));
+            Assert.Equal(6, await db.InterviewScorecardTemplates.CountAsync());
+            Assert.False((await db.InterviewScorecardTemplates.AsNoTracking()
+                .SingleAsync(x => x.CompanyId == companyA && x.Name == "HR Screening")).IsActive);
             Assert.False(await interviewRepository.HasConflictAsync(companyA, [Guid.NewGuid()],
                 DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddMinutes(30), null, default));
             var assessmentRepository = setup.ServiceProvider.GetRequiredService<IRecruitmentAssessmentRepository>();
