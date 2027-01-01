@@ -430,6 +430,53 @@ public sealed class BiometricAttendanceTests
         new(2, code, new DateTime(2026, 12, 28, 17, 5, 0), "1", "1", "0", "SIM", "Simulation Terminal", null, null, "SIM-20261228-0002")
     ]);
 
+    [Fact, Trait("Category", "SqlServer")]
+    public async Task SqlServerBiometricsSummaryUsesTheFilteredSetBeforePaging()
+    {
+        var connection = @"Server=(localdb)\MSSQLLocalDB;Integrated Security=True;TrustServerCertificate=True;Database=HrisSys_Biometrics_"
+            + Guid.NewGuid().ToString("N");
+        await using var organization = new OrganizationDbContext(new DbContextOptionsBuilder<OrganizationDbContext>()
+            .UseSqlServer(connection).Options);
+        await using var timekeeping = new TimekeepingDbContext(new DbContextOptionsBuilder<TimekeepingDbContext>()
+            .UseSqlServer(connection).Options);
+        try
+        {
+            await organization.Database.MigrateAsync();
+            await new OrganizationSeeder(organization).SeedAsync();
+            await timekeeping.Database.MigrateAsync();
+            var employees = new EmployeeService(new OrganizationRepository(organization));
+            var employee = await employees.SaveAsync(null, EmployeeInput("BIOMETRICS-SQL", "000001",
+                departmentId: OrganizationSeeder.AdminDepartmentId, positionId: OrganizationSeeder.ManagerPositionId), default);
+            var import = CreateImport(organization, timekeeping, TimeProvider.System);
+            var real = December28Fixture("000001") with { SourceSystem = "ZKBioTime", SourceInstance = "test-device" };
+            Assert.Equal(2, (await import.ImportBatchAsync(Company.DefaultId, real, default)).Imported);
+            var zone = TimeZoneInfo.FindSystemTimeZoneById("Asia/Manila");
+            var start = new DateTimeOffset(2026, 12, 16, 22, 0, 0, TimeSpan.FromHours(8));
+            var sample = new[] { new SimulatedWorkday(employee.Id, "000001", new(2026, 12, 16), start, start.AddHours(8)) };
+            var seeder = new SimulationAttendanceSeeder(import);
+            Assert.Equal(2, (await seeder.SeedAsync(Company.DefaultId, zone, sample)).Imported);
+            Assert.Equal(2, (await seeder.SeedAsync(Company.DefaultId, zone, sample)).Skipped);
+            var service = new RawAttendanceService(new FixedAccess(Company.DefaultId), new FixedScopeResolver(EmployeeReadScope.Global),
+                new TimekeepingOrganizationDirectory(organization), new RawAttendanceRepository(timekeeping));
+            var first = await service.ListAsync(new RawAttendanceQuery
+            {
+                DataSource = RawDataSource.Sample, Mapping = RawMapping.Matched, PageSize = 1, Sort = RawAttendanceSort.Oldest,
+                DepartmentId = OrganizationSeeder.AdminDepartmentId, Device = "SIM-TERMINAL-01", Search = "BIOMETRICS-SQL"
+            }, default);
+            Assert.Equal(2, first.Total);
+            Assert.Equal(new RawAttendanceSummary(1, 1, 0), first.Summary);
+            Assert.Equal("0", Assert.Single(first.Items).PunchState);
+            Assert.Equal(employee.Id, first.Items[0].EmployeeId);
+            var realLogs = await service.ListAsync(new RawAttendanceQuery { DataSource = RawDataSource.Real }, default);
+            Assert.Equal(2, realLogs.Total);
+            Assert.All(realLogs.Items, row => Assert.Equal(new DateOnly(2026, 12, 28), DateOnly.FromDateTime(row.PunchTime)));
+        }
+        finally
+        {
+            await organization.Database.EnsureDeletedAsync();
+        }
+    }
+
     [Fact]
     public async Task ReadServiceEnforcesScopeFiltersPaginationAndCompanyIsolation()
     {

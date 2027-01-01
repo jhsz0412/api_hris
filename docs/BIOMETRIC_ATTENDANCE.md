@@ -125,6 +125,14 @@ Apply them with the setup console or `dotnet ef database update` after review us
 
 Focused coverage lives in `tests/HrisSys.IntegrationTests/BiometricAttendanceTests.cs` (uniqueness, leading zeros, reuse prevention, history, matching, duplicate transactions, historical mapping, seeding, timezone normalization, idempotency and company isolation), `tests/HrisSys.ApiTests/TimekeepingAttendanceApiTests.cs` (HTTP access, own/team/department/global scopes, filters, pagination, simulated labels, options and company isolation), and `ui_hris/src/features/timekeeping/raw-attendance-logs.test.tsx` plus employee tests for Biometrics ID display/search.
 
+### December 2026 sample verification
+
+In disposable SQL Server LocalDB, default setup and reference-only setup with the sample flag produced no samples. The first opted-in run generated 984 punches for all 41 eligible employees on the 12 applicable weekdays from December 1 through December 16. MAIN contributed 480 punches, COMPANY1 264, and COMPANY2 240. All 492 Time In and 492 Time Out punches joined to the correct company employment and biometric code. The linked administrator was excluded and Manila timestamps converted to UTC correctly.
+
+A second opted-in run inserted zero punches and skipped the 984 existing source identities. All 242 table row counts, the complete sample rows and a pre-existing real-source fixture remained identical. EF found no pending model changes for Organization, Timekeeping, Navigation, Scheduling or Leave. The existing idempotent Timekeeping migration script generated successfully.
+
+The backend Release build and 316 tests passed, including 142 integration tests. SQL Server regression coverage checks simulated overnight punches, existing real punches and summaries computed before pagination. The API suite also exercises the Attendance Applications endpoints and approval outcomes.
+
 Out of scope for this foundation: daily time record calculations, attendance corrections or approvals, overtime, lateness/undertime, payroll integration, biometric device enrollment, and live ZKBioTime polling or synchronization.
 ## Attendance Applications implementation inventory
 
