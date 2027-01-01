@@ -3,10 +3,10 @@
 ## Hosting prerequisites
 
 - Confirm that the MonsterASP plan supports the ASP.NET Core .NET 10 Hosting Bundle and IIS ASP.NET Core Module for a framework-dependent publish. Use the generated publish `web.config` and an HTTPS binding with a trusted TLS certificate. IIS must present the original HTTPS scheme to ASP.NET Core so transport enforcement accepts requests.
-- Use `CertificateFile` for MonsterASP plans where user-scoped DPAPI fails. Confirm that the plan gives the IIS worker read access to an absolute private path outside the IIS physical root, publish target, and any IIS virtual directory that serves files. The worker needs read access to the PFX and access to its password through the application environment. The PFX private key is loaded in memory for the life of the process.
+- Use `AesGcm` on restricted MonsterASP plans that support application secrets but cannot import a PFX or use user-scoped DPAPI. It uses .NET AES-256-GCM and requires a dedicated secret for the ring. Supply the same secret and persistent ring to every worker serving the application.
 - Provision a private, absolute key directory that survives app updates, publish cleanup, and pool recycles. Grant the worker identity permission to list, read, create, modify, rename, and delete files there. Keep the directory outside the web root and deployment target, and restrict access to the worker and authorized operators. Startup tests directory write access. Persistence across deployments is a hosting prerequisite.
 - Use HTTPS hostnames on the same site for the frontend and API, for example `https://hr.example.com` and `https://api.example.com`. The refresh cookie uses `SameSite=Strict`, so the browser must consider calls to the API same-site. Verify this with the actual hostnames before go-live.
-- Use `WindowsDpapi` only on a single Windows server with a stable app pool identity and loaded user profile. Ask the provider about `Load User Profile = True` and whether the identity and profile survive recycles and redeployments. The API tests user-scoped DPAPI at startup. `Certificate` mode uses the IIS identity's Windows certificate store.
+- `CertificateFile` remains available when the IIS worker can read a private PFX and import its private key in memory. `Certificate` uses the IIS identity's Windows certificate store. Use `WindowsDpapi` only on a single Windows server with a stable app pool identity and loaded user profile.
 
 ## MonsterASP environment variables
 
@@ -18,17 +18,50 @@ Set these in the host's application environment, for example through provider se
 | `Cors__Origin` | `https://hr.example.com`. Use the exact frontend HTTPS origin with no trailing slash or path. |
 | `Jwt__SecretKey` | A stable, randomly generated secret with at least 32 UTF-8 bytes. Supply it through the hosting secret configuration. |
 | `ConnectionStrings__HrisSys` | `Server=<sql-host>;Database=<db>;User ID=<api-user>;Password=<secret>;Encrypt=True;TrustServerCertificate=False`. Use the provider's SQL endpoint with a trusted server certificate and a least-privilege runtime login. |
-| `DataProtection__EncryptionMode` | `CertificateFile` for the shared IIS deployment above. |
-| `DataProtection__CertificatePath` | Absolute path to the uploaded PFX, for example `D:\Sites\site123570\private\certificates\hris-dataprotection.pfx` if the provider makes this directory available. |
-| `DataProtection__CertificatePassword` | The exact PFX export password. Set it through the host's application environment or secret settings. |
-| `DataProtection__KeyDirectory` | Keep the existing private, persistent key-ring path, for example `D:\Sites\site123570\private\keys` if the provider makes this directory available. |
+| `DataProtection__EncryptionMode` | `AesGcm` |
+| `DataProtection__MasterKey` | A dedicated 32-byte random secret encoded as standard Base64. Set it through the host's application secret settings. |
+| `DataProtection__KeyDirectory` | An absolute private, persistent, writable directory, for example `D:\Sites\site123570\private\keys-aesgcm` if the provider makes this location available. See the migration steps before pointing at an existing ring. |
 | `Documents__StoragePath` | Set a private, persistent, writable path for employee files and company logos if the default `App_Data/employee-documents` location is subject to publish cleanup. |
 
 `Jwt__Issuer` defaults to `HrisSys.Api`, `Jwt__Audience` defaults to `ui_hris`, and `Jwt__AccessTokenMinutes` defaults to 15 and accepts values from 1 to 60. Keep issuer and audience nonempty if overriding them. Keep the shipped Identity and Documents limits unless you need to tune them. Identity requires session hours from 1 to 168, refresh minutes from 1 to 1440, recent-authentication minutes from 1 to 60, minimum password length of at least 8, maximum password length between the minimum and 128, and client metadata retention from 1 to 365 days. Document limits are 1 KB to 100 MB and 1 to 500 versions.
 
 SSO and account recovery are disabled by default. If enabling SSO, configure at least one enabled `Sso__Providers__<key>` registration with a name, HTTPS authority, client ID, and secret reference. Supply the client secret through `SsoSecrets__<reference>` and register the API's HTTPS callback `/api/sso/callback/<key>` with the identity provider. If enabling `Identity__Recovery__Enabled`, supply `Identity__Recovery__FrontendOrigin` (HTTPS), `Identity__Recovery__From`, and the SMTP host, port, username, and password under `Identity__Recovery`. The port defaults to 587. Leave the default account-link lifetimes unless you need to tune them.
 
+## Configure AES-GCM on MonsterASP
+
+1. Provision the private key directory through the provider and grant the IIS worker read and write access. Keep it outside `wwwroot`, IIS virtual directories, and the publish target.
+2. Generate the master key once per ring. On a trusted Windows workstation with clipboard history and sync disabled, the following PowerShell command copies a fresh Base64 key to the clipboard without printing it.
+
+   ```powershell
+   $keyBytes = New-Object byte[] 32
+   $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+   try {
+       $rng.GetBytes($keyBytes)
+       Set-Clipboard -Value ([Convert]::ToBase64String($keyBytes))
+   } finally {
+       [Array]::Clear($keyBytes, 0, $keyBytes.Length)
+       $rng.Dispose()
+   }
+   ```
+
+3. Paste the key directly into `DataProtection__MasterKey` in the hosting secret configuration and save it in a secure password manager for recovery. Clear the clipboard afterward with `Set-Clipboard -Value ' '`. Use a separate key from the JWT signing secret. Keep the key out of source, published files, console transcripts, and logs.
+4. Set `DataProtection__EncryptionMode=AesGcm` and `DataProtection__KeyDirectory` to the approved path. Leave `DataProtection__MasterKeyId` unset on first deployment to use `default`. Publish, recycle the app pool, then run the checks below. Keep the same secret and key directory across redeployments.
+
+### Move from an existing key ring
+
+- Back up the original ring and preserve its decryption prerequisites before switching. Certificate keys need the original private key. DPAPI keys need the original compatible Windows identity and profile. `AesGcm` requires a dedicated ring and rejects legacy or plaintext entries. It neither converts nor deletes them.
+- If the old directory has no keys, use it for the initial AES-GCM setup. If it contains keys, keep it intact and provision a separate empty directory for a planned cutover. Data protected with the old ring, including stored MFA seeds and in-flight SSO state, cannot be opened with a new ring. Plan administrator access, MFA reset and re-enrollment through existing authorized recovery flows, and a fresh SSO sign-in. Verify the cutover in staging with representative data.
+- If existing protected data must remain readable, keep the old mode and ring on a host where the original keys can be decrypted until a separately tested migration can preserve that data. Keep a rollback copy of the original settings, secrets, and ring. Validate recovery or rollback before changing production, including how to handle MFA enrollments created after the cutover.
+
+### Rotate the AES-GCM master key
+
+1. Generate a new independent 32-byte key. Keep the outgoing secret under `DataProtection__PreviousMasterKeys__default`, substituting its actual ID if different.
+2. In the same configuration update, change `DataProtection__MasterKeyId` to a new ID such as `key-2027-02` and set `DataProtection__MasterKey` to the new secret. IDs use 1–64 lowercase letters, digits or hyphens. Keep the same directory. On multiple workers, first deploy the new secret as a previous key on all workers so they can read new entries during the rollout. Remove that staging entry when promoting it to active.
+3. Restart and verify old MFA data. Newly written Data Protection keys use the new master key. Existing XML keeps its original encryption, so retain all referenced previous master keys and their backups, including for expired Data Protection keys that still protect data. A missing or incorrect master key fails startup. Restore the matching secret or a known-good backup when validation fails.
+
 ## Generate and deploy a dedicated PFX
+
+Use this section when keeping `CertificateFile` mode. Set `DataProtection__EncryptionMode=CertificateFile`, `DataProtection__CertificatePath` to the absolute private PFX path, and `DataProtection__CertificatePassword` to its export password in the hosting secret configuration. Keep the existing private `DataProtection__KeyDirectory`.
 
 Run these commands in Windows PowerShell on a trusted administrative workstation. Use a strong, unique password generated and retained in a password manager. Enter it at the masked prompt. Keep the local directory private to authorized operators.
 
@@ -48,7 +81,7 @@ Export-PfxCertificate -Cert $certificate -FilePath $pfxPath -Password $pfxPasswo
 Remove-Variable pfxPassword
 ```
 
-Upload the PFX directly to the provider-approved private path using its secure file-transfer mechanism. Grant the app pool identity read access to the PFX and keep the file out of Web Deploy artifacts. Set the three `CertificateFile` settings in the table and keep the existing key directory. Publish the API, restart IIS, and run the checks below. The self-signed PFX is dedicated to Data Protection. Keep the existing trusted certificate for the public HTTPS binding.
+Upload the PFX directly to the provider-approved private path using its secure file-transfer mechanism. Grant the app pool identity read access to the PFX and keep the file out of Web Deploy artifacts. Publish the API, restart IIS, and run the checks below. The self-signed PFX is dedicated to Data Protection. Keep the existing trusted certificate for the public HTTPS binding.
 
 For a JSON configuration example, supply the password separately through the host's environment.
 
@@ -103,6 +136,6 @@ Install a currently valid certificate with an accessible private key in the API 
 
 1. Publish the API from the backend root with `dotnet publish src/HrisSys.Api -c Release -o artifacts/api`. Deploy the published API files to the IIS application. Keep the setup console outside the web root.
 2. Back up the database and initialize or upgrade it separately with the published DatabaseSetup console and a login with migration rights. For an already initialized database, `--reference-only` applies migrations and skips sample accounts. Fresh administrator bootstrap uses the full setup with `HRIS_ADMIN_PASSWORD`. That run also creates default employee accounts, which must be disabled or assigned unique credentials and reviewed before exposing the API. Confirm database connectivity and schema permissions with the runtime SQL login. API startup applies no migrations. [Migration and database setup](FRESH_MIGRATION_AND_DATABASE_SETUP.md)
-3. Keep the existing key directory and its backups when redeploying or changing mode. The mode controls encryption for newly generated keys. Existing keys keep their original protection and can still be needed by stored MFA credentials and SSO. Retain the certificates and private keys needed by older certificate-protected entries, or the same Windows host, identity, and profile needed by DPAPI-protected entries. Confirm recovery with the provider before using DPAPI where site restoration can move the application to another machine.
+3. Keep the existing key directory and its backups when redeploying. Before changing modes, follow the migration steps above and retain the old ring and its decryption prerequisites. Confirm recovery with the provider before using DPAPI where site restoration can move the application to another machine.
 4. Restart the IIS application and request the API's HTTPS `/health` endpoint. For startup failures, inspect IIS/ASP.NET Core startup logs for the configuration setting named in the error. An HTTP 200 from health checks the web process. Follow it with a real database-backed login, any configured MFA and SSO, a token refresh from the deployed frontend, and logout.
 5. Recycle the pool and repeat the login and MFA checks. Verify that the key files survive redeployment and that existing protected data still works. Back up the ring and preserve the corresponding decryption prerequisites together.

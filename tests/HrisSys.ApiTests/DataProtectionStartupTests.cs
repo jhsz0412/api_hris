@@ -44,7 +44,7 @@ public sealed class DataProtectionStartupTests : IDisposable
     {
         using var factory = CreateFactory(_keyDirectory, mode);
         var error = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
-        Assert.Contains("DataProtection:EncryptionMode must be Certificate, WindowsDpapi, or CertificateFile", error.Message);
+        Assert.Contains("DataProtection:EncryptionMode must be Certificate, WindowsDpapi, CertificateFile, or AesGcm", error.Message);
     }
 
     [Theory]
@@ -226,6 +226,196 @@ public sealed class DataProtectionStartupTests : IDisposable
 
         using var restartedAfterRotation = CreatePfxFactory(replacementPath, previousPath: originalPath);
         Assert.Equal("persisted payload", Protector(restartedAfterRotation).Unprotect(payload));
+    }
+
+    [Theory]
+    [InlineData("missing-key", "DataProtection:MasterKey")]
+    [InlineData("malformed-key", "DataProtection:MasterKey")]
+    [InlineData("short-key", "DataProtection:MasterKey")]
+    [InlineData("invalid-id", "master key identifiers")]
+    [InlineData("duplicate-id", "master key identifiers must be unique")]
+    [InlineData("invalid-previous-key", "DataProtection:PreviousMasterKeys:old")]
+    public void AesGcmRejectsInvalidConfiguration(string invalid, string expected)
+    {
+        var key = invalid switch
+        {
+            "missing-key" => "",
+            "malformed-key" => "bad-secret-that-must-not-appear-in-errors",
+            "short-key" => Convert.ToBase64String(RandomNumberGenerator.GetBytes(31)),
+            _ => NewMasterKey()
+        };
+        using var factory = CreateAesFactory(key, configure: builder =>
+        {
+            if (invalid == "invalid-id") builder.UseSetting("DataProtection:MasterKeyId", "invalid/id");
+            if (invalid == "duplicate-id") builder.UseSetting("DataProtection:PreviousMasterKeys:default", NewMasterKey());
+            if (invalid == "invalid-previous-key") builder.UseSetting("DataProtection:PreviousMasterKeys:old", "");
+        });
+        var error = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
+        Assert.Contains(expected, error.Message);
+        if (key.Length > 0) Assert.DoesNotContain(key, error.ToString());
+        Assert.Empty(Directory.GetFiles(_keyDirectory, "key-*.xml"));
+    }
+
+    [Fact]
+    public void AesGcmRejectsAKeyDirectoryInTheWebRoot()
+    {
+        Directory.CreateDirectory(_keyDirectory);
+        using var factory = CreateAesFactory(NewMasterKey(), configure: builder => builder.UseWebRoot(_keyDirectory));
+        var error = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
+        Assert.Contains("DataProtection:KeyDirectory must be outside the public web root and publish target", error.Message);
+        Assert.Empty(Directory.GetFileSystemEntries(_keyDirectory));
+    }
+
+    [Fact]
+    public void AesGcmPersistsEncryptedKeysAcrossRestartsAndUsesDifferentNonces()
+    {
+        var key = NewMasterKey();
+        string payload;
+        using (var original = CreateAesFactory(key))
+        {
+            payload = Protector(original).Protect("encrypted payload");
+            var now = DateTimeOffset.UtcNow;
+            original.Services.GetRequiredService<IKeyManager>().CreateNewKey(now.AddDays(1), now.AddDays(90));
+        }
+
+        var files = Directory.GetFiles(_keyDirectory, "key-*.xml");
+        Assert.Equal(2, files.Length);
+        var envelopes = files.Select(file =>
+        {
+            AssertEncryptedWith(file, "AesGcmXmlDecryptor");
+            var document = XDocument.Load(file);
+            Assert.Empty(document.Descendants("masterKey"));
+            Assert.DoesNotContain(key, File.ReadAllText(file));
+            return AesEnvelope(document);
+        }).ToArray();
+        Assert.All(envelopes, envelope =>
+        {
+            Assert.Equal("1", (string?)envelope.Attribute("version"));
+            Assert.Equal("default", (string?)envelope.Attribute("keyId"));
+            Assert.Equal(12, Convert.FromBase64String((string)envelope.Attribute("nonce")!).Length);
+            Assert.Equal(16, Convert.FromBase64String((string)envelope.Attribute("tag")!).Length);
+        });
+        Assert.NotEqual((string?)envelopes[0].Attribute("nonce"), (string?)envelopes[1].Attribute("nonce"));
+
+        using var restarted = CreateAesFactory(key);
+        Assert.Equal("encrypted payload", Protector(restarted).Unprotect(payload));
+    }
+
+    [Fact]
+    public void AesGcmRotatesMasterKeysAndRequiresThePreviousKeyForExistingEntries()
+    {
+        var originalKey = NewMasterKey();
+        var nextKey = NewMasterKey();
+        string payload;
+        using (var original = CreateAesFactory(originalKey))
+            payload = Protector(original).Protect("original payload");
+        var originalFile = Assert.Single(Directory.GetFiles(_keyDirectory, "key-*.xml"));
+        var originalXml = File.ReadAllText(originalFile);
+
+        using (var missingPrevious = CreateAesFactory(nextKey, "next"))
+        {
+            var error = Assert.Throws<InvalidOperationException>(() => missingPrevious.CreateClient());
+            Assert.Contains("master key required by the ring is unavailable", error.InnerException?.Message);
+            Assert.Equal(originalFile, Assert.Single(Directory.GetFiles(_keyDirectory, "key-*.xml")));
+        }
+
+        using (var rotated = CreateAesFactory(nextKey, "next", originalKey))
+        {
+            Assert.Equal("original payload", Protector(rotated).Unprotect(payload));
+            var now = DateTimeOffset.UtcNow;
+            var newKey = rotated.Services.GetRequiredService<IKeyManager>().CreateNewKey(now, now.AddDays(90));
+            var newFile = Path.Combine(_keyDirectory, $"key-{newKey.KeyId}.xml");
+            Assert.Equal("next", (string?)AesEnvelope(XDocument.Load(newFile)).Attribute("keyId"));
+        }
+
+        using var restarted = CreateAesFactory(nextKey, "next", originalKey);
+        Assert.Equal("original payload", Protector(restarted).Unprotect(payload));
+        Assert.Equal(originalXml, File.ReadAllText(originalFile));
+    }
+
+    [Theory]
+    [InlineData("ciphertext")]
+    [InlineData("tag")]
+    [InlineData("nonce")]
+    [InlineData("keyId")]
+    [InlineData("version")]
+    [InlineData("wrong-key")]
+    public void AesGcmRejectsTamperingOrWrongKeyAtStartup(string change)
+    {
+        var key = NewMasterKey();
+        using (var original = CreateAesFactory(key))
+            Protector(original).Protect("payload");
+        var file = Assert.Single(Directory.GetFiles(_keyDirectory, "key-*.xml"));
+        var document = XDocument.Load(file);
+        var envelope = AesEnvelope(document);
+        switch (change)
+        {
+            case "ciphertext":
+                envelope.Value = ModifyBase64(envelope.Value);
+                break;
+            case "tag" or "nonce":
+                envelope.SetAttributeValue(change, ModifyBase64((string)envelope.Attribute(change)!));
+                break;
+            case "keyId":
+                envelope.SetAttributeValue(change, "alias");
+                break;
+            case "version":
+                envelope.SetAttributeValue(change, "2");
+                break;
+        }
+        document.Save(file);
+        var savedXml = File.ReadAllText(file);
+
+        // The alias deliberately uses the same key to check that the identifier itself is authenticated.
+        using var restarted = CreateAesFactory(change == "wrong-key" ? NewMasterKey() : key,
+            configure: builder => builder.UseSetting("DataProtection:PreviousMasterKeys:alias", key));
+        var error = Assert.Throws<InvalidOperationException>(() => restarted.CreateClient());
+        Assert.Contains("Could not validate the AesGcm Data Protection key ring", error.Message);
+        Assert.IsAssignableFrom<CryptographicException>(error.InnerException);
+        Assert.DoesNotContain(key, error.ToString());
+        Assert.Equal(file, Assert.Single(Directory.GetFiles(_keyDirectory, "key-*.xml")));
+        Assert.Equal(savedXml, File.ReadAllText(file));
+    }
+
+    [Fact]
+    public void AesGcmRejectsAnExistingPfxRingWithoutChangingIt()
+    {
+        var path = Path.Combine(Directory.CreateDirectory(_keyDirectory).FullName, "old.pfx");
+        var now = DateTimeOffset.UtcNow;
+        using var certificate = CreateRsaCertificate(now.AddDays(-1), now.AddDays(1));
+        File.WriteAllBytes(path, certificate.Export(X509ContentType.Pfx, PfxPassword));
+        using (var original = CreatePfxFactory(path))
+            Protector(original).Protect("certificate payload");
+        var file = Assert.Single(Directory.GetFiles(_keyDirectory, "key-*.xml"));
+        var originalXml = File.ReadAllText(file);
+
+        using var switched = CreateAesFactory(NewMasterKey());
+        var error = Assert.Throws<InvalidOperationException>(() => switched.CreateClient());
+        Assert.Contains("incompatible key entry", error.InnerException?.Message);
+        Assert.Equal(file, Assert.Single(Directory.GetFiles(_keyDirectory, "key-*.xml")));
+        Assert.Equal(originalXml, File.ReadAllText(file));
+    }
+
+    private WebApplicationFactory<Program> CreateAesFactory(string key, string id = "default",
+        string? previous = null, Action<IWebHostBuilder>? configure = null) =>
+        CreateFactory(_keyDirectory, "AesGcm", configure: builder =>
+        {
+            builder.UseSetting("DataProtection:MasterKey", key);
+            builder.UseSetting("DataProtection:MasterKeyId", id);
+            if (previous is not null) builder.UseSetting("DataProtection:PreviousMasterKeys:default", previous);
+            configure?.Invoke(builder);
+        });
+
+    private static string NewMasterKey() => Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+
+    private static XElement AesEnvelope(XDocument document) =>
+        Assert.Single(document.Descendants(XName.Get("aesGcm", "urn:hrissys:data-protection")));
+
+    private static string ModifyBase64(string original)
+    {
+        var bytes = Convert.FromBase64String(original);
+        bytes[0] ^= 1;
+        return Convert.ToBase64String(bytes);
     }
 
     private WebApplicationFactory<Program> CreatePfxFactory(string path, string password = PfxPassword,

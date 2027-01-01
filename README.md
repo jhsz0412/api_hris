@@ -107,8 +107,10 @@ For additive upgrades and fresh database initialization, follow [Migration and d
 | `Jwt__Audience`                     | `ui_hris`                                                                                                            |
 | `Jwt__AccessTokenMinutes`           | 15 by default, allowed range 1–60                                                                                    |
 | `Cors__Origin`                      | `http://localhost:5174`. One exact frontend origin, without a trailing slash or path.                                |
-| `DataProtection__EncryptionMode`    | Defaults to `Certificate`. Use `CertificateFile` for shared IIS with a private PFX file, or `WindowsDpapi` for a compatible single-server Windows deployment. |
-| `DataProtection__KeyDirectory`      | Required outside Development and whenever using `CertificateFile` or `WindowsDpapi`. Use an absolute, persistent, private path writable by the API identity. |
+| `DataProtection__EncryptionMode`    | Defaults to `Certificate`. Use `AesGcm` for restricted shared IIS, `CertificateFile` for a private PFX, or `WindowsDpapi` for a compatible single-server Windows deployment. |
+| `DataProtection__KeyDirectory`      | Required outside Development and whenever using `AesGcm`, `CertificateFile`, or `WindowsDpapi`. Use an absolute, persistent, private path writable by the API identity. |
+| `DataProtection__MasterKey`         | Required in `AesGcm` mode. Supply a dedicated, randomly generated 32-byte Base64 key through the host's secret configuration. |
+| `DataProtection__MasterKeyId`       | Defaults to `default` in `AesGcm` mode. Use a new identifier on rotation and retain old keys under `DataProtection__PreviousMasterKeys__<id>`. |
 | `DataProtection__CertificateThumbprint` | Required outside Development in `Certificate` mode. Install the certificate and private key in the API identity's `CurrentUser\My` store. |
 | `DataProtection__CertificatePath` | Required in `CertificateFile` mode. Use an absolute path to a password-protected RSA PFX outside the web root and publish target. |
 | `DataProtection__CertificatePassword` | Required in `CertificateFile` mode. Inject the PFX password through the hosting secret configuration. |

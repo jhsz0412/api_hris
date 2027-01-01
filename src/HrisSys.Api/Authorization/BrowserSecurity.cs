@@ -29,12 +29,13 @@ internal static class BrowserSecurity
         var mode = config["DataProtection:EncryptionMode"] ?? "Certificate";
         var useDpapi = mode.Equals("WindowsDpapi", StringComparison.OrdinalIgnoreCase);
         var useCertificateFile = mode.Equals("CertificateFile", StringComparison.OrdinalIgnoreCase);
-        if (!useDpapi && !useCertificateFile && !mode.Equals("Certificate", StringComparison.OrdinalIgnoreCase))
-            throw new InvalidOperationException("DataProtection:EncryptionMode must be Certificate, WindowsDpapi, or CertificateFile.");
+        var useAesGcm = mode.Equals("AesGcm", StringComparison.OrdinalIgnoreCase);
+        if (!useDpapi && !useCertificateFile && !useAesGcm && !mode.Equals("Certificate", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("DataProtection:EncryptionMode must be Certificate, WindowsDpapi, CertificateFile, or AesGcm.");
 
         var protection = builder.Services.AddDataProtection().SetApplicationName("HrisSys.Identity");
         var directory = config["DataProtection:KeyDirectory"];
-        var requireKeyDirectory = !development || useDpapi || useCertificateFile;
+        var requireKeyDirectory = !development || useDpapi || useCertificateFile || useAesGcm;
         if (requireKeyDirectory || !string.IsNullOrEmpty(directory))
         {
             if (string.IsNullOrWhiteSpace(directory) || !Path.IsPathFullyQualified(directory))
@@ -42,6 +43,9 @@ internal static class BrowserSecurity
 
             try
             {
+                if (useAesGcm)
+                    directory = DataProtectionPaths.ResolveOutsideDeployment(builder.Environment, directory, directory: true) ??
+                        throw new InvalidOperationException("DataProtection:KeyDirectory must be outside the public web root and publish target.");
                 var keyDirectory = new DirectoryInfo(directory);
                 if (requireKeyDirectory)
                 {
@@ -60,6 +64,12 @@ internal static class BrowserSecurity
                 throw new InvalidOperationException(
                     "DataProtection:KeyDirectory must be a writable directory accessible to the API identity.", ex);
             }
+        }
+
+        if (useAesGcm)
+        {
+            AesGcmKeyEncryption.Configure(protection, config.GetSection("DataProtection"));
+            return null;
         }
 
         if (useCertificateFile)

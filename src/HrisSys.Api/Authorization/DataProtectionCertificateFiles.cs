@@ -44,20 +44,10 @@ internal sealed class DataProtectionCertificateFiles : IDisposable
         if (string.IsNullOrWhiteSpace(password))
             throw new InvalidOperationException($"Configure {passwordSetting.Path} with the PFX password.");
 
-        // IIS can serve directly from the content root. Also check an explicit web root and the
-        // published binaries directory when the content root has been customized.
         try
         {
-            path = NormalizePath(path);
-            var resolvedPath = ResolveLinks(path, directory: false);
-            foreach (var root in new[] { environment.ContentRootPath, environment.WebRootPath, AppContext.BaseDirectory })
-            {
-                if (string.IsNullOrEmpty(root)) continue;
-                var fullRoot = NormalizePath(root);
-                if (IsWithin(fullRoot, path) || IsWithin(ResolveLinks(fullRoot, directory: true), resolvedPath))
-                    throw new InvalidOperationException($"{pathSetting.Path} must be outside the public web root and publish target.");
-            }
-            path = resolvedPath;
+            path = DataProtectionPaths.ResolveOutsideDeployment(environment, path, directory: false) ??
+                throw new InvalidOperationException($"{pathSetting.Path} must be outside the public web root and publish target.");
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -112,46 +102,6 @@ internal sealed class DataProtectionCertificateFiles : IDisposable
             throw new InvalidOperationException($"The RSA private key at {pathSetting.Path} must support encryption and decryption.");
         }
         return certificate;
-    }
-
-    private static bool IsWithin(string root, string path)
-    {
-        var relative = Path.GetRelativePath(root, path);
-        return !Path.IsPathRooted(relative) && relative != ".." &&
-            !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal);
-    }
-
-    private static string NormalizePath(string path)
-    {
-        if (OperatingSystem.IsWindows())
-        {
-            path = path.Replace('/', '\\');
-            if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
-                path = @"\\" + path[8..];
-            else if (path.StartsWith(@"\\?\", StringComparison.Ordinal) && path.Length >= 7 &&
-                char.IsAsciiLetter(path[4]) && path[5] == ':' && path[6] == '\\')
-                path = path[4..];
-            else if (path.StartsWith(@"\\?\", StringComparison.Ordinal) || path.StartsWith(@"\\.\", StringComparison.Ordinal))
-                throw new NotSupportedException("A local or UNC file path is required.");
-        }
-        return Path.GetFullPath(path);
-    }
-
-    private static string ResolveLinks(string path, bool directory, int remainingLinks = 40)
-    {
-        if (remainingLinks == 0) throw new IOException("Too many symbolic links in the certificate path.");
-
-        path = Path.TrimEndingDirectorySeparator(path);
-        var parent = Path.GetDirectoryName(path);
-        if (parent is null) return path;
-
-        var resolvedParent = ResolveLinks(parent, directory: true, remainingLinks);
-        var resolvedPath = Path.Combine(resolvedParent, Path.GetFileName(path));
-        FileSystemInfo item = directory ? new DirectoryInfo(resolvedPath) : new FileInfo(resolvedPath);
-        return item.LinkTarget is { } target
-            ? ResolveLinks(NormalizePath(Path.IsPathFullyQualified(target) ? target : Path.Combine(resolvedParent, target)),
-                directory, remainingLinks - 1)
-            : resolvedPath;
     }
 
     public void Dispose()
