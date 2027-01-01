@@ -253,6 +253,8 @@ DTR applications reference published shifts and raw attendance. Approval stores 
 Excuse Tardiness and Undertime requests record approved exceptions based on published work and any available explicit punch evidence.
 
 Official Business uses its existing approval registration and stores authorized offsite work based on published working intervals.
+
+Biometrics Data extends the existing read-only Timekeeping route and the immutable `Timekeeping.time_in_out` store. See the [biometric attendance documentation](docs/BIOMETRIC_ATTENDANCE.md) for the storage, mapping and setup contracts.
 Remote Work validates planned shifts, breaks, and requested minutes against published schedules, including overnight and flexible shifts.
 Attendance Overview shows pending approval totals and a calendar of approved exceptions. Rest Day Work authorizes activity on published rest dates and directs compensation requests to Overtime.
 Employee 201 shows scoped attendance history, and Offboarding scheduling clearance checks outstanding attendance applications. The Timekeeping authorization reader exposes active approved snapshots for future reconciliation.

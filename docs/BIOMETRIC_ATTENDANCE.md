@@ -1,5 +1,9 @@
 # Biometric employee mapping and raw attendance
 
+## Biometrics Data inspection
+
+The existing raw attendance route, menu and read grant are reusable. The Organization ownership registry and Timekeeping's composite employee foreign key already support company-isolated matching. The previous setup sample covers two administrator punches on December 28, while the API supports employee and date filters with single-company access. The enhancement uses the existing importer and tables for an opt-in employee roster sample and adds filtering, sorting and summaries to the existing page.
+
 This foundation lets HR record a biometrics ID per employee and stores immutable raw biometric punch transactions for later timekeeping features. It covers employee Biometrics IDs, raw attendance persistence, company-scoped read APIs, development-only simulation data, and the source abstraction intended for a future ZKBioTime integration.
 
 This phase does **not** implement DTR calculations, attendance corrections, overtime, lateness, undertime, payroll, or live ZKBioTime synchronization. Raw punches are stored as received; they are not interpreted as worked time.
