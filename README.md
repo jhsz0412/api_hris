@@ -107,6 +107,9 @@ For additive upgrades and fresh database initialization, follow [Migration and d
 | `Jwt__Audience`                     | `ui_hris`                                                                                                            |
 | `Jwt__AccessTokenMinutes`           | 15 by default, allowed range 1–60                                                                                    |
 | `Cors__Origin`                      | `http://localhost:5174`. One exact frontend origin, without a trailing slash or path.                                |
+| `DataProtection__EncryptionMode`    | Defaults to `Certificate`. Set `WindowsDpapi` explicitly for a compatible single-server Windows deployment. |
+| `DataProtection__KeyDirectory`      | Required outside Development and whenever using `WindowsDpapi`. Use an absolute, persistent, private path writable by the API identity. |
+| `DataProtection__CertificateThumbprint` | Required outside Development in `Certificate` mode. Install the certificate and private key in the API identity's `CurrentUser\My` store. |
 | `Documents__StoragePath`            | Optional private folder for employee documents and company logos. Empty uses `App_Data/employee-documents` under the API content root. |
 | `Documents__MaxFileSizeBytes`       | Optional maximum upload size in bytes. Default `10485760` (10 MB).                                                   |
 | `Documents__MaxVersionsPerDocument` | Optional maximum document versions. Default `50`.                                                                    |
@@ -156,6 +159,8 @@ Employee 201/Employee Files phase verification, the current backend test-suite e
 Keep migrations and snapshots in the owning Infrastructure project's `Persistence/Migrations` folder. Review generated SQL, data transformations and the cross-schema employee foreign key before applying changes. Navigation owns the separate `Navigation` SQL schema and has no cross-context foreign keys. Timekeeping owns the separate `Timekeeping` SQL schema; its `time_in_out` table has a cross-schema company foreign key and a nullable composite employee reference to Organization. Personnel Management owns the separate `PersonnelManagement` SQL schema; its reference tables have cross-schema company foreign keys to Organization, and `EmploymentContracts` references `Organization.Employees` together with `ContractTypes` by company.
 
 ## Deployment
+
+For Windows IIS shared hosting, including MonsterASP, follow the [IIS production deployment guide](docs/IIS_PRODUCTION_DEPLOYMENT.md).
 
 1. Build and test the reviewed revision in a clean workspace. Publish the API and setup console separately. Framework-dependent deployments require the .NET 10 ASP.NET Core runtime.
 2. Inspect the output for environment files and credentials. Inject production settings at runtime using the deployment platform's secret store. Use `ASPNETCORE_ENVIRONMENT=Production`, a trusted SQL Server certificate with `TrustServerCertificate=False`, a unique signing key shared by API instances and the exact HTTPS frontend origin.
