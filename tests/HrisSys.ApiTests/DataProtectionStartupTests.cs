@@ -152,10 +152,11 @@ public sealed class DataProtectionStartupTests : IDisposable
     [InlineData("ec-key", "must contain an accessible RSA private key")]
     public void CertificateFileRejectsInvalidPfx(string invalid, string expected)
     {
+        const string malformedContents = "Private file contents that must not appear in a startup error.";
         var path = Path.Combine(Directory.CreateDirectory(_keyDirectory).FullName, "data-protection.pfx");
         var now = DateTimeOffset.UtcNow;
         if (invalid == "malformed")
-            File.WriteAllText(path, "This is not a PFX.");
+            File.WriteAllText(path, malformedContents);
         else if (invalid == "ec-key")
         {
             using var ec = ECDsa.Create(ECCurve.NamedCurves.nistP256);
@@ -177,7 +178,14 @@ public sealed class DataProtectionStartupTests : IDisposable
         using var factory = CreatePfxFactory(path, password);
         var error = Assert.Throws<InvalidOperationException>(() => factory.CreateClient());
         Assert.Contains(expected, error.Message);
+        if (invalid is "wrong-password" or "malformed")
+        {
+            var inner = Assert.IsAssignableFrom<CryptographicException>(error.InnerException);
+            Assert.Contains($"EphemeralKeySet (HRESULT 0x{inner.HResult:X8})", error.Message);
+        }
         Assert.DoesNotContain(password, error.ToString());
+        Assert.DoesNotContain(PfxPassword, error.ToString());
+        Assert.DoesNotContain(malformedContents, error.ToString());
         Assert.Empty(Directory.GetFiles(_keyDirectory, "key-*.xml"));
     }
 

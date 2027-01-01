@@ -79,9 +79,11 @@ internal sealed class DataProtectionCertificateFiles : IDisposable
         {
             certificate = X509CertificateLoader.LoadPkcs12(pfx, password, X509KeyStorageFlags.EphemeralKeySet);
         }
-        catch (CryptographicException)
+        catch (CryptographicException ex)
         {
-            throw new InvalidOperationException($"Could not load the PFX from {pathSetting.Path}. Check the file format and {passwordSetting.Path}.");
+            throw new InvalidOperationException(
+                $"Could not load the PFX from {pathSetting.Path} with EphemeralKeySet (HRESULT 0x{ex.HResult:X8}). " +
+                $"Check the file format and {passwordSetting.Path}.", ex);
         }
         finally
         {

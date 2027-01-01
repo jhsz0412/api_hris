@@ -39,6 +39,7 @@ $pfxPath = Join-Path $pfxDirectory 'hris-dataprotection.pfx'
 $pfxPassword = Read-Host 'Enter the dedicated PFX password' -AsSecureString
 $certificate = New-SelfSignedCertificate -Type Custom `
     -Subject 'CN=HrisSys Data Protection' -CertStoreLocation 'Cert:\CurrentUser\My' `
+    -Provider 'Microsoft Software Key Storage Provider' `
     -KeyAlgorithm RSA -KeyLength 3072 -HashAlgorithm SHA256 `
     -KeyUsage KeyEncipherment,DataEncipherment -KeyUsageProperty Decrypt,Sign -KeyExportPolicy ExportableEncrypted `
     -NotAfter (Get-Date).AddYears(2)
@@ -60,6 +61,21 @@ For a JSON configuration example, supply the password separately through the hos
   }
 }
 ```
+
+### Verify a PFX with .NET 10
+
+From the backend checkout with the .NET 10 SDK installed, pass the absolute path to the PFX you uploaded. Enter its export password at the hidden prompt. The verifier prints the .NET runtime version and reports either success or the import HRESULT. It exercises the API's byte-array `X509CertificateLoader.LoadPkcs12` call with `EphemeralKeySet`. The API also checks certificate dates and RSA key usability during startup.
+
+```powershell
+$pfxPath = Join-Path $env:LOCALAPPDATA 'HrisSys\DataProtection\hris-dataprotection.pfx'
+dotnet run --file tools/VerifyDataProtectionPfx.cs -- "$pfxPath"
+```
+
+The Windows PowerShell export above uses `AES256_SHA256`. `Export-PfxCertificate` also supports the legacy `TripleDES_SHA1` format. Keep the explicit AES export and verify the resulting file with the .NET command. Export encryption protects the PFX itself. Successful `Get-PfxData` output verifies that PowerShell can read the archive, while .NET's import also depends on the Windows cryptographic provider's ability to open the private key in memory. Compatibility can vary with the Windows version, provider, .NET patch level, and export format.
+
+- If the verifier fails locally, check the exact export password and use a trusted local copy of the uploaded file. For example, the Windows loader returned `0x80070056` in a local wrong-password test. Re-export the same certificate with its RSA private key using the command above if the archive is damaged or from a different exporter. Preserve the existing PFX and key ring for recovery.
+- If local verification succeeds and IIS fails, compare SHA-256 file hashes privately before and after upload. Confirm the application received the exact password as a secret, including any special characters, and recycle the app pool after updating it.
+- If the failure persists, capture the API startup HRESULT and inner exception type and message. Ask the provider to confirm the Windows version and .NET 10 patch level used by the worker and whether its cryptographic provider supports ephemeral private-key import for that PFX. Share the diagnostic details through the provider's support channel while keeping the password, PFX, and private key in private storage.
 
 ### Certificate-store configuration example
 
