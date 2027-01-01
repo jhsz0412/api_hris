@@ -77,6 +77,7 @@ if (!args.Contains("--reference-only"))
     defaultAccounts = await new OrganizationDefaultDataSeeder(organization).SeedAsync();
 var companyIds = await organization.Companies.IgnoreQueryFilters().Select(company => company.Id).ToArrayAsync();
 await new LeaveReferenceSeeder(leave).SeedAsync(companyIds);
+await new SchedulingReferenceSeeder(scheduling).SeedAsync(companyIds);
 await new PersonnelReferenceSeeder(personnel).SeedAsync(companyIds);
 await new EmployeeRelationsReferenceSeeder(employeeRelations).SeedAsync(companyIds);
 await new RecruitmentSeeder(recruitment).SeedAsync(companyIds);
