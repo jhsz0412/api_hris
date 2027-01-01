@@ -1,4 +1,5 @@
 using Organization.Application.Interfaces;
+using Timekeeping.Domain;
 
 namespace Timekeeping.Application;
 
@@ -13,48 +14,60 @@ public sealed class RawAttendanceService(
         query.Validate();
         var actor = access.RequireAttendanceRead();
         var scope = scopes.Resolve(TimekeepingPermissions.AttendanceRead);
-        Guid[]? visibleEmployeeIds = null;
-        if (!scope.HasGlobalAccess)
+        Guid[]? visible = null;
+        var search = query.Search?.Trim();
+        if (query.DepartmentId.HasValue || !string.IsNullOrEmpty(search))
         {
-            visibleEmployeeIds = await organization.VisibleEmployeeIdsAsync(actor.CompanyId, scope, ct);
-            if (query.EmployeeId is Guid requested && !visibleEmployeeIds.Contains(requested))
-                return new RawAttendancePageResponse([], 0, query.Page, query.PageSize);
+            visible = (await organization.VisibleEmployeesAsync(actor.CompanyId, scope, ct))
+                .Where(employee => (!query.DepartmentId.HasValue || employee.DepartmentId == query.DepartmentId) &&
+                    (string.IsNullOrEmpty(search) || Matches(employee, search)))
+                .Select(employee => employee.Id).ToArray();
         }
+        else if (!scope.HasGlobalAccess)
+            visible = await organization.VisibleEmployeeIdsAsync(actor.CompanyId, scope, ct);
 
-        var result = await repository.ReadAsync(new RawAttendanceReadRequest(
-            actor.CompanyId, query.EmployeeId, visibleEmployeeIds, query.FromDate, query.ToDate,
-            query.Page, query.PageSize), ct);
-        var employeeIds = result.Items.Where(row => row.Transaction.EmployeeId.HasValue)
-            .Select(row => row.Transaction.EmployeeId!.Value).Distinct().ToArray();
+        var result = await repository.ReadAsync(actor.CompanyId, visible, query, ct);
+        var employeeIds = result.Items.Select(row => row.EmployeeId).OfType<Guid>().Distinct().ToArray();
         var employees = await organization.EmployeesByIdsAsync(actor.CompanyId, employeeIds, ct);
+        var company = await organization.CompanyAsync(actor.CompanyId, ct);
         var items = result.Items.Select(row =>
         {
-            employees.TryGetValue(row.Transaction.EmployeeId ?? Guid.Empty, out var employee);
-            return ToResponse(row.Transaction, employee?.EmployeeNumber ?? row.EmployeeNumber,
-                employee?.Name ?? row.EmployeeName);
+            employees.TryGetValue(row.EmployeeId ?? Guid.Empty, out var employee);
+            return ToResponse(row, company.Name, employee);
         }).ToArray();
-        return new RawAttendancePageResponse(items, result.Total, query.Page, query.PageSize);
+        return new RawAttendancePageResponse(items, result.Total, query.Page, query.PageSize, result.Summary);
     }
 
     public async Task<RawAttendanceOptionsResponse> OptionsAsync(CancellationToken ct)
     {
         var actor = access.RequireAttendanceRead();
         var scope = scopes.Resolve(TimekeepingPermissions.AttendanceRead);
-        var timeZoneId = await organization.TimeZoneAsync(actor.CompanyId, ct);
+        var company = await organization.CompanyAsync(actor.CompanyId, ct);
         var employees = await organization.VisibleEmployeesAsync(actor.CompanyId, scope, ct);
+        var departments = employees.Where(employee => employee.DepartmentId.HasValue && employee.DepartmentName != null)
+            .Select(employee => new RawAttendanceDepartment(employee.DepartmentId!.Value, employee.DepartmentName!))
+            .Distinct().OrderBy(department => department.Name).ToArray();
+        var devices = await repository.DevicesAsync(actor.CompanyId,
+            scope.HasGlobalAccess ? null : employees.Select(employee => employee.Id).ToArray(), ct);
         return new RawAttendanceOptionsResponse(
             employees.Select(employee => new RawAttendanceEmployeeOption(employee.Id, employee.EmployeeNumber,
-                employee.Name, employee.BiometricsId)).ToArray(),
-            timeZoneId);
+                employee.Name, employee.BiometricsId, employee.DepartmentId)).ToArray(),
+            company.TimeZoneId, company.Name, departments, devices);
     }
 
-    private static RawAttendanceLogResponse ToResponse(Timekeeping.Domain.RawAttendanceTransaction transaction,
-        string? employeeNumber, string? employeeName) =>
+    private static bool Matches(TimekeepingOrganizationEmployee employee, string search) =>
+        employee.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+        employee.EmployeeNumber.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+        employee.BiometricsId?.Contains(search, StringComparison.OrdinalIgnoreCase) == true;
+
+    private static RawAttendanceLogResponse ToResponse(RawAttendanceTransaction transaction, string companyName,
+        TimekeepingOrganizationEmployee? employee) =>
         new(transaction.CompanyId, transaction.SourceSystem, transaction.SourceInstance,
             transaction.SourceTransactionId, transaction.SourceRecordId, transaction.EmployeeId,
-            employeeNumber, employeeName, transaction.EmpCode, transaction.PunchTime, transaction.PunchTimeUtc,
+            employee?.EmployeeNumber, employee?.Name, transaction.EmpCode, transaction.PunchTime, transaction.PunchTimeUtc,
             transaction.SourceTimeZoneId, transaction.PunchState, transaction.VerifyType, transaction.WorkCode,
             transaction.TerminalSn, transaction.TerminalAlias, transaction.AreaAlias, transaction.UploadTime,
             transaction.ImportedAtUtc,
-            string.Equals(transaction.SourceSystem, "Simulation", StringComparison.OrdinalIgnoreCase));
+            string.Equals(transaction.SourceSystem, "Simulation", StringComparison.OrdinalIgnoreCase),
+            companyName, employee?.DepartmentName);
 }

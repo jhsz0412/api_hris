@@ -161,6 +161,8 @@ public sealed class ExpectedWorkServiceTests
         public Task<LeaveOrganizationEmployment[]> EmploymentsAsync(Guid companyId, DateOnly date, Guid[]? ids, CancellationToken ct) =>
             Task.FromResult<LeaveOrganizationEmployment[]>([new(VisibleEmployee, Guid.NewGuid(), null, Guid.NewGuid(), "E-1", "Employee", true)]);
         public Task<string> TimeZoneAsync(Guid companyId, CancellationToken ct) => Task.FromResult("Asia/Manila");
+        public Task<TimekeepingOrganizationCompany> CompanyAsync(Guid companyId, CancellationToken ct) =>
+            Task.FromResult(new TimekeepingOrganizationCompany("Company", "Asia/Manila"));
         public Task<Dictionary<string, Guid>> ResolveBiometricEmployeesAsync(Guid companyId, string[] biometricsIds,
             CancellationToken ct) => Task.FromResult(new Dictionary<string, Guid>());
         public Task<Guid[]> VisibleEmployeeIdsAsync(Guid companyId, EmployeeReadScope scope, CancellationToken ct) =>

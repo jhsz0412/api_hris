@@ -45,7 +45,7 @@ public sealed class AttendanceWorkContextService(IExpectedWorkSource schedules, 
         if (to > end) end = to.Value;
         // Include a bounded margin for early or late device events and keep the original timestamps.
         var found = await raw.BetweenAsync(company, employee, start.AddHours(-2).UtcDateTime, end.AddHours(2).UtcDateTime, ct);
-        if (found.Length > 200) throw new InvalidOperationException("Too many punches are present for this work date. Review Raw Attendance Logs.");
+        if (found.Length > 200) throw new InvalidOperationException("Too many punches are present for this work date. Review Biometrics Data.");
         var punches = found.Select(row => new AttendancePunch(
             JsonSerializer.Serialize(new[] { row.SourceSystem, row.SourceInstance, row.SourceTransactionId }),
             row.PunchState, TimeZoneInfo.ConvertTime(new DateTimeOffset(row.PunchTimeUtc, TimeSpan.Zero), zone),

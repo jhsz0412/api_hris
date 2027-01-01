@@ -6,11 +6,15 @@ namespace Organization.Infrastructure.Persistence.Repositories;
 public sealed class TimekeepingOrganizationDirectory(OrganizationDbContext db, ICompanyContext? scope = null)
     : ITimekeepingOrganizationDirectory
 {
-    public async Task<string> TimeZoneAsync(Guid companyId, CancellationToken ct)
+    public async Task<string> TimeZoneAsync(Guid companyId, CancellationToken ct) =>
+        (await CompanyAsync(companyId, ct)).TimeZoneId;
+
+    public async Task<TimekeepingOrganizationCompany> CompanyAsync(Guid companyId, CancellationToken ct)
     {
         EnsureCompany(companyId);
         return await db.Companies.IgnoreQueryFilters()
-                   .Where(x => x.Id == companyId && x.IsActive).Select(x => x.TimeZone).SingleOrDefaultAsync(ct)
+                   .Where(x => x.Id == companyId && x.IsActive)
+                   .Select(x => new TimekeepingOrganizationCompany(x.DisplayName, x.TimeZone)).SingleOrDefaultAsync(ct)
                ?? throw new KeyNotFoundException("Company not found.");
     }
 
@@ -43,13 +47,7 @@ public sealed class TimekeepingOrganizationDirectory(OrganizationDbContext db, I
         EnsureCompany(companyId);
         var query = OrganizationRepository.ApplyEmployeeReadScope(
             db.Employees.IgnoreQueryFilters().AsNoTracking().Where(e => e.CompanyId == companyId), readScope);
-        var rows = await query
-            .OrderBy(e => e.LastName).ThenBy(e => e.FirstName).ThenBy(e => e.Id)
-            .Select(e => new { e.Id, e.EmployeeNumber, e.FirstName, e.MiddleName, e.LastName, e.NameSuffix, e.BiometricsId })
-            .ToListAsync(ct);
-        return rows.Select(e => new TimekeepingOrganizationEmployee(e.Id, e.EmployeeNumber,
-            string.Join(" ", new[] { e.FirstName, e.MiddleName, e.LastName, e.NameSuffix }
-                .Where(part => !string.IsNullOrWhiteSpace(part))), e.BiometricsId)).ToArray();
+        return await ReadEmployeesAsync(query, companyId, ct);
     }
 
     public async Task<Dictionary<Guid, TimekeepingOrganizationEmployee>> EmployeesByIdsAsync(Guid companyId,
@@ -58,13 +56,27 @@ public sealed class TimekeepingOrganizationDirectory(OrganizationDbContext db, I
         EnsureCompany(companyId);
         var ids = employeeIds.Distinct().ToArray();
         if (ids.Length == 0) return [];
-        var rows = await db.Employees.IgnoreQueryFilters().AsNoTracking()
-            .Where(e => e.CompanyId == companyId && ids.Contains(e.Id))
-            .Select(e => new { e.Id, e.EmployeeNumber, e.FirstName, e.MiddleName, e.LastName, e.NameSuffix, e.BiometricsId })
-            .ToListAsync(ct);
-        return rows.ToDictionary(e => e.Id, e => new TimekeepingOrganizationEmployee(e.Id, e.EmployeeNumber,
+        var query = db.Employees.IgnoreQueryFilters().AsNoTracking().Where(e => e.CompanyId == companyId && ids.Contains(e.Id));
+        return (await ReadEmployeesAsync(query, companyId, ct)).ToDictionary(e => e.Id);
+    }
+
+    private async Task<TimekeepingOrganizationEmployee[]> ReadEmployeesAsync(
+        IQueryable<Organization.Domain.Entities.Employee> employees, Guid companyId, CancellationToken ct)
+    {
+        var departments = db.Departments.IgnoreQueryFilters().AsNoTracking().Where(department => department.CompanyId == companyId);
+        var rows = await (from employee in employees
+                          join department in departments on employee.DepartmentId equals department.Id into groupRows
+                          from department in groupRows.DefaultIfEmpty()
+                          orderby employee.LastName, employee.FirstName, employee.Id
+                          select new
+                          {
+                              employee.Id, employee.EmployeeNumber, employee.FirstName, employee.MiddleName, employee.LastName,
+                              employee.NameSuffix, employee.BiometricsId, employee.DepartmentId,
+                              DepartmentName = department != null ? department.Name : null
+                          }).ToArrayAsync(ct);
+        return rows.Select(e => new TimekeepingOrganizationEmployee(e.Id, e.EmployeeNumber,
             string.Join(" ", new[] { e.FirstName, e.MiddleName, e.LastName, e.NameSuffix }
-                .Where(part => !string.IsNullOrWhiteSpace(part))), e.BiometricsId));
+                .Where(part => !string.IsNullOrWhiteSpace(part))), e.BiometricsId, e.DepartmentId, e.DepartmentName)).ToArray();
     }
 
     private void EnsureCompany(Guid companyId)

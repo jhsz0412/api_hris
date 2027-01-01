@@ -106,35 +106,13 @@ Existing biometric IDs are preserved. The allocator gives eligible employees wit
 
 ## Read API and access rules
 
-Endpoints are under `/api/timekeeping/attendance` and require `timekeeping.attendance.read` plus the existing company and employee read-scope conventions.
+`GET /api/timekeeping/attendance` accepts `employeeId`, `search` (employee name, number or Biometrics ID), `departmentId`, inclusive `fromDate` and `toDate`, `punchKind`, `device`, `mapping`, `dataSource`, `sort`, `page` and `pageSize`. Date filters use the original punch date. Supported sorts are `Newest`, `Oldest` and `BiometricsId`, with stable source identity as the final tie-breaker. The response returns individual rows and totals across the filtered result before pagination. States beyond Time In and Time Out remain visible with their original value. The `/options` endpoint returns scoped employee, department and device choices.
 
-| Endpoint | Query parameters | Response |
-| --- | --- | --- |
-| `GET /api/timekeeping/attendance` | `employeeId`, `fromDate`, `toDate`, `page` (default 1), `pageSize` (default 50, max 100) | `{ items, total, page, pageSize }` |
-| `GET /api/timekeeping/attendance/options` | none | `{ employees: [{ id, employeeNumber, name, biometricsId }], timeZoneId }` |
-
-Behavior:
-
-- Exactly one company must be selected with `X-Company-Id`. Missing, multiple or unauthorized company selection is rejected with `400` (`ArgumentException`) or `401`/`403` through the normal authentication and permission pipeline. `timekeeping.attendance.read` must be granted globally or in that selected company.
-- `fromDate` and `toDate` are inclusive calendar dates applied to the original local `punch_time`, not UTC. `fromDate > toDate` is rejected. Results are ordered newest first by `punch_time`, then `punch_time_utc`, then source identity.
-- Rows include company, source identity, raw source record ID, matched employee ID/number/name (null when unresolved), `biometricId` (the raw `emp_code`), `punchTime`, `punchTimeUtc`, `sourceTimeZoneId`, `punchState`, terminal/area and verification/work fields, `uploadTime`, `importedAtUtc` and `isSimulated` (`true` when `sourceSystem` equals `Simulation`, case-insensitive).
-- Global readers (including company-wide scope) see all raw rows for the selected company, including unmatched punches. Non-global scopes (own, team, department) resolve visible employee IDs through the Organization read-scope adapter and see only rows whose `employee_id` is in that visible set; unmatched rows have no employee and therefore remain hidden from scoped readers. Requesting an out-of-scope `employeeId` returns an empty page.
-- The options endpoint lists only employees visible under the same read scope with their Biometrics ID and returns the selected company's time zone.
-- Organization employee IDs and names are enriched by `RawAttendanceService` through `ITimekeepingOrganizationDirectory` from Organization data, not by joining another module's `DbContext`.
-- Timekeeping uses its own `AuditLogs` table for write auditing; raw transactions are append-only.
+Both endpoints require `timekeeping.attendance.read` and one authorized selected company. Unmatched records are visible only with company-wide employee scope. Department, employee and text searches operate on visible Organization employments. Company and department labels use current Organization data, while punch mapping uses the stored employee ID. Filtering and summaries apply the same authorization scope as the rows.
 
 ## Frontend
 
-The portal route is `/timekeeping/attendance` (**Workspace → Workshift & Schedules → Raw Attendance Logs**), declared in `ui_hris/src/features/timekeeping/module.ts` with permission `timekeeping.attendance.read` and a `Fingerprint` icon. The seeded Navigation item is `timekeeping.attendance` with sort order 70 under the Workshift & Schedules group.
-
-The page is read-only and shows:
-
-- Employee name/number or **Unmatched punch**, Biometric ID, punch timestamp in the original local time with source time zone, punch state label, device/terminal and area, source system and a **Simulated** badge for simulated rows.
-- A page notice explaining that simulated rows are development demonstration data when any simulated row is present.
-- Server-side filters for employee, inclusive from/to dates, clear filters, rows per page and pagination.
-- A notice instead of data unless exactly one company is selected, matching the backend requirement.
-
-Employee create/edit forms include an optional **Biometrics ID** field with trim and 50-character validation; the employee directory, details dialog, profile overview and employment tab display the value, preserving leading zeros.
+Open **Timekeeping → Biometrics Data** or `/timekeeping/attendance`. Setup renames the existing default menu item in place. The workspace shows each raw punch with its employee mapping, company and department, source-local date and time, verification type, device and source. Sample rows are labeled. The table offers employee search, company, department, date, punch state, device, mapping and source filters, plus server-side sorting and pagination.
 
 ## Migrations, verification and non-goals
 

@@ -14,6 +14,11 @@ public interface ITimekeepingAccess
     TimekeepingActor RequireAttendanceRead();
 }
 
+public enum RawPunchKind { TimeIn = 1, TimeOut }
+public enum RawMapping { Matched = 1, Unmatched }
+public enum RawDataSource { Sample = 1, Real }
+public enum RawAttendanceSort { Newest = 0, Oldest, BiometricsId }
+
 public sealed class RawAttendanceQuery
 {
     public const int MaximumPageSize = 100;
@@ -23,20 +28,36 @@ public sealed class RawAttendanceQuery
     public DateOnly? ToDate { get; init; }
     public int Page { get; init; } = 1;
     public int PageSize { get; init; } = 50;
+    public Guid? DepartmentId { get; init; }
+    public string? Search { get; init; }
+    public string? Device { get; init; }
+    public RawPunchKind? PunchKind { get; init; }
+    public RawMapping? Mapping { get; init; }
+    public RawDataSource? DataSource { get; init; }
+    public RawAttendanceSort Sort { get; init; }
 
     public void Validate()
     {
         if (Page < 1) throw new ArgumentException("Page must be at least 1.");
         if (PageSize is < 1 or > MaximumPageSize)
             throw new ArgumentException($"Page size must be between 1 and {MaximumPageSize}.");
+        if ((long)(Page - 1) * PageSize > int.MaxValue)
+            throw new ArgumentException("Page is outside the supported range.");
         if (FromDate is DateOnly from && ToDate is DateOnly to && from > to)
             throw new ArgumentException("From date cannot be after to date.");
+        if (Search?.Length > 150 || Device?.Length > 100 ||
+            (PunchKind is { } kind && !Enum.IsDefined(kind)) || (Mapping is { } mapping && !Enum.IsDefined(mapping)) ||
+            (DataSource is { } source && !Enum.IsDefined(source)) || !Enum.IsDefined(Sort))
+            throw new ArgumentException("Select valid attendance filters.");
     }
 }
 
-public sealed record RawAttendanceEmployeeOption(Guid Id, string EmployeeNumber, string Name, string? BiometricsId);
+public sealed record RawAttendanceEmployeeOption(Guid Id, string EmployeeNumber, string Name, string? BiometricsId, Guid? DepartmentId);
+public sealed record RawAttendanceDepartment(Guid Id, string Name);
+public sealed record RawAttendanceDevice(string Id, string Name);
 
-public sealed record RawAttendanceOptionsResponse(RawAttendanceEmployeeOption[] Employees, string TimeZoneId);
+public sealed record RawAttendanceOptionsResponse(RawAttendanceEmployeeOption[] Employees, string TimeZoneId,
+    string CompanyName, RawAttendanceDepartment[] Departments, RawAttendanceDevice[] Devices);
 
 public sealed record RawAttendanceLogResponse(
     Guid CompanyId,
@@ -59,9 +80,13 @@ public sealed record RawAttendanceLogResponse(
     string? AreaAlias,
     DateTime? UploadTime,
     DateTime ImportedAtUtc,
-    bool IsSimulated);
+    bool IsSimulated,
+    string CompanyName,
+    string? DepartmentName);
 
-public sealed record RawAttendancePageResponse(RawAttendanceLogResponse[] Items, int Total, int Page, int PageSize);
+public sealed record RawAttendanceSummary(int TimeIn, int TimeOut, int Unmatched);
+public sealed record RawAttendancePageResponse(RawAttendanceLogResponse[] Items, int Total, int Page, int PageSize,
+    RawAttendanceSummary Summary);
 
 public sealed record RawAttendanceSourceRecord(
     long? SourceRecordId,
@@ -91,21 +116,7 @@ public interface IRawAttendanceSource
 
 public sealed record RawAttendanceImportResult(int Imported, int Skipped, int Matched, int Unmatched);
 
-public sealed record RawAttendanceReadRequest(
-    Guid CompanyId,
-    Guid? EmployeeId,
-    Guid[]? AllowedEmployeeIds,
-    DateOnly? FromDate,
-    DateOnly? ToDate,
-    int Page,
-    int PageSize);
-
-public sealed record RawAttendanceStoredRow(
-    RawAttendanceTransaction Transaction,
-    string? EmployeeNumber,
-    string? EmployeeName);
-
-public sealed record RawAttendanceReadResult(RawAttendanceStoredRow[] Items, int Total);
+public sealed record RawAttendanceReadResult(RawAttendanceTransaction[] Items, int Total, RawAttendanceSummary Summary);
 
 public interface IRawAttendanceRepository
 {
@@ -113,5 +124,6 @@ public interface IRawAttendanceRepository
         string[] transactionIds, CancellationToken ct);
     void Add(RawAttendanceTransaction transaction);
     Task SaveAsync(CancellationToken ct);
-    Task<RawAttendanceReadResult> ReadAsync(RawAttendanceReadRequest request, CancellationToken ct);
+    Task<RawAttendanceReadResult> ReadAsync(Guid company, Guid[]? visibleEmployees, RawAttendanceQuery filter, CancellationToken ct);
+    Task<RawAttendanceDevice[]> DevicesAsync(Guid company, Guid[]? visibleEmployees, CancellationToken ct);
 }

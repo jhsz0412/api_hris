@@ -28,31 +28,69 @@ public sealed class RawAttendanceRepository(TimekeepingDbContext db) : IRawAtten
 
     public Task SaveAsync(CancellationToken ct) => db.SaveChangesAsync(ct);
 
-    public async Task<RawAttendanceReadResult> ReadAsync(RawAttendanceReadRequest request, CancellationToken ct)
+    private static readonly string[] InStates = ["0", "IN", "CHECK IN", "CHECK-IN", "TIME IN"];
+    private static readonly string[] OutStates = ["1", "OUT", "CHECK OUT", "CHECK-OUT", "TIME OUT"];
+
+    private IQueryable<RawAttendanceTransaction> Visible(Guid company, Guid[]? employees)
     {
-        var query = db.RawAttendanceTransactions.IgnoreQueryFilters().AsNoTracking()
-            .Where(x => x.CompanyId == request.CompanyId);
-        if (request.AllowedEmployeeIds is Guid[] allowed)
-            query = query.Where(x => x.EmployeeId != null && allowed.Contains(x.EmployeeId.Value));
-        if (request.EmployeeId is Guid employeeId)
-            query = query.Where(x => x.EmployeeId == employeeId);
-        if (request.FromDate is DateOnly from)
+        var query = db.RawAttendanceTransactions.IgnoreQueryFilters().AsNoTracking().Where(row => row.CompanyId == company);
+        return employees is null ? query : query.Where(row => row.EmployeeId != null && employees.Contains(row.EmployeeId.Value));
+    }
+
+    public async Task<RawAttendanceDevice[]> DevicesAsync(Guid company, Guid[]? visibleEmployees, CancellationToken ct)
+    {
+        var devices = await Visible(company, visibleEmployees)
+            .Where(row => row.TerminalSn != null || row.TerminalAlias != null)
+            .Select(row => new { Id = (row.TerminalSn ?? row.TerminalAlias)!, row.TerminalAlias }).Distinct().ToArrayAsync(ct);
+        return devices.GroupBy(device => device.Id)
+            .Select(group => new RawAttendanceDevice(group.Key,
+                group.Select(device => device.TerminalAlias).OfType<string>().Order().FirstOrDefault() ?? group.Key))
+            .OrderBy(device => device.Name).ThenBy(device => device.Id).ToArray();
+    }
+
+    public async Task<RawAttendanceReadResult> ReadAsync(Guid company, Guid[]? visibleEmployees, RawAttendanceQuery filter, CancellationToken ct)
+    {
+        var query = Visible(company, visibleEmployees);
+        if (filter.EmployeeId is Guid employee)
+            query = query.Where(row => row.EmployeeId == employee);
+        if (filter.FromDate is DateOnly from)
         {
             var start = from.ToDateTime(TimeOnly.MinValue);
-            query = query.Where(x => x.PunchTime >= start);
+            query = query.Where(row => row.PunchTime >= start);
         }
-        if (request.ToDate is DateOnly to)
+        if (filter.ToDate is DateOnly to && to != DateOnly.MaxValue)
         {
             var end = to.AddDays(1).ToDateTime(TimeOnly.MinValue);
-            query = query.Where(x => x.PunchTime < end);
+            query = query.Where(row => row.PunchTime < end);
+        }
+        if (!string.IsNullOrWhiteSpace(filter.Device))
+            query = query.Where(row => (row.TerminalSn ?? row.TerminalAlias) == filter.Device.Trim());
+        if (filter.Mapping is { } mapping)
+            query = query.Where(row => (row.EmployeeId != null) == (mapping == RawMapping.Matched));
+        if (filter.DataSource is { } source)
+            query = query.Where(row => (row.SourceSystem.ToUpper() == "SIMULATION") == (source == RawDataSource.Sample));
+        if (filter.PunchKind is { } kind)
+        {
+            var states = kind == RawPunchKind.TimeIn ? InStates : OutStates;
+            query = query.Where(row => states.Contains(row.PunchState.ToUpper()));
         }
 
-        var total = await query.CountAsync(ct);
-        var rows = await query
-            .OrderByDescending(x => x.PunchTime).ThenByDescending(x => x.PunchTimeUtc)
-            .ThenBy(x => x.SourceSystem).ThenBy(x => x.SourceInstance).ThenBy(x => x.SourceTransactionId)
-            .Skip((request.Page - 1) * request.PageSize).Take(request.PageSize).ToListAsync(ct);
-        return new RawAttendanceReadResult(rows.Select(row => new RawAttendanceStoredRow(row, null, null)).ToArray(),
-            total);
+        var counts = await query.GroupBy(_ => 1).Select(group => new
+        {
+            Total = group.Count(),
+            TimeIn = group.Count(row => InStates.Contains(row.PunchState.ToUpper())),
+            TimeOut = group.Count(row => OutStates.Contains(row.PunchState.ToUpper())),
+            Unmatched = group.Count(row => row.EmployeeId == null)
+        }).SingleOrDefaultAsync(ct);
+        if (counts is null) return new([], 0, new(0, 0, 0));
+        var sorted = filter.Sort switch
+        {
+            RawAttendanceSort.Oldest => query.OrderBy(row => row.PunchTime).ThenBy(row => row.PunchTimeUtc),
+            RawAttendanceSort.BiometricsId => query.OrderBy(row => row.EmpCode).ThenByDescending(row => row.PunchTime),
+            _ => query.OrderByDescending(row => row.PunchTime).ThenByDescending(row => row.PunchTimeUtc)
+        };
+        var items = await sorted.ThenBy(row => row.SourceSystem).ThenBy(row => row.SourceInstance)
+            .ThenBy(row => row.SourceTransactionId).Skip((filter.Page - 1) * filter.PageSize).Take(filter.PageSize).ToArrayAsync(ct);
+        return new(items, counts.Total, new(counts.TimeIn, counts.TimeOut, counts.Unmatched));
     }
 }

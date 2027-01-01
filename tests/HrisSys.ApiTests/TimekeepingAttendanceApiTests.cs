@@ -453,6 +453,7 @@ public sealed class TimekeepingAttendanceApiTests : WebApplicationFactory<Progra
         await LoginAsync(global, "tk.global", password);
         var all = await global.GetFromJsonAsync<RawAttendancePageResponse>("/api/timekeeping/attendance");
         Assert.Equal(7, all!.Total);
+        Assert.Equal(new RawAttendanceSummary(6, 1, 1), all.Summary);
         Assert.All(all.Items, item => Assert.Equal(Company.DefaultId, item.CompanyId));
         var simulated = all.Items.Single(x => x.SourceTransactionId == "SIM-20261228-0002");
         Assert.True(simulated.IsSimulated);
@@ -474,6 +475,15 @@ public sealed class TimekeepingAttendanceApiTests : WebApplicationFactory<Progra
         Assert.Null(unmatched.EmployeeName);
         Assert.Equal("999999", unmatched.BiometricId);
 
+        var filteredPunches = await global.GetFromJsonAsync<RawAttendancePageResponse>(
+            $"/api/timekeeping/attendance?search=Mina&departmentId={OrganizationSeeder.HrDepartmentId}&punchKind=TimeOut&dataSource=Sample&mapping=Matched&device=SIM-TERMINAL-01");
+        Assert.Equal(simulated.SourceTransactionId, Assert.Single(filteredPunches!.Items).SourceTransactionId);
+        Assert.Equal("Default Company", simulated.CompanyName);
+        Assert.False(string.IsNullOrWhiteSpace(simulated.DepartmentName));
+        var realUnmatched = await global.GetFromJsonAsync<RawAttendancePageResponse>(
+            "/api/timekeeping/attendance?mapping=Unmatched&dataSource=Real&sort=Oldest");
+        Assert.Equal(unmatched.SourceTransactionId, Assert.Single(realUnmatched!.Items).SourceTransactionId);
+
         var oneDay = await global.GetFromJsonAsync<RawAttendancePageResponse>(
             "/api/timekeeping/attendance?fromDate=2026-12-28&toDate=2026-12-28");
         Assert.Equal(6, oneDay!.Total);
@@ -485,6 +495,7 @@ public sealed class TimekeepingAttendanceApiTests : WebApplicationFactory<Progra
             "/api/timekeeping/attendance?page=1&pageSize=2");
         Assert.Equal(7, sorted!.Total);
         Assert.Equal(2, sorted.Items.Length);
+        Assert.Equal(all.Summary, sorted.Summary);
         Assert.Equal("ZK-M2", sorted.Items[0].SourceTransactionId);
         Assert.Equal("SIM-20261228-0002", sorted.Items[1].SourceTransactionId);
         var lastPage = await global.GetFromJsonAsync<RawAttendancePageResponse>(
@@ -501,6 +512,7 @@ public sealed class TimekeepingAttendanceApiTests : WebApplicationFactory<Progra
         Assert.Contains(globalOptions.Employees,
             x => x.Id == manager.Id && x.BiometricsId == "000700" && x.EmployeeNumber == "API-TK-M");
         Assert.DoesNotContain(globalOptions.Employees, x => x.Id == companyBEmployeeId);
+        Assert.Contains(globalOptions.Devices, device => device.Id == "SIM-TERMINAL-01");
 
         using var team = CreateBrowserClient();
         await LoginAsync(team, "tk.team", password);
@@ -514,6 +526,8 @@ public sealed class TimekeepingAttendanceApiTests : WebApplicationFactory<Progra
             $"/api/timekeeping/attendance?employeeId={peer.Id}");
         Assert.Equal(0, hidden!.Total);
         Assert.Empty(hidden.Items);
+        var hiddenUnmatched = await team.GetFromJsonAsync<RawAttendancePageResponse>("/api/timekeeping/attendance?mapping=Unmatched");
+        Assert.Equal(new RawAttendanceSummary(0, 0, 0), hiddenUnmatched!.Summary);
         var teamOptions = await team.GetFromJsonAsync<RawAttendanceOptionsResponse>(
             "/api/timekeeping/attendance/options");
         Assert.Equal(2, teamOptions!.Employees.Length);

@@ -5,6 +5,7 @@ using Timekeeping.Application;
 namespace Timekeeping.Presentation;
 
 [ApiController, Route("api/timekeeping/attendance")]
+[ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
 public sealed class RawAttendanceController(RawAttendanceService service) : ControllerBase
 {
     [HttpGet, Authorize(Policy = "permission:" + TimekeepingPermissions.AttendanceRead)]
