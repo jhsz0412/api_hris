@@ -75,10 +75,15 @@ await organizationSeeder.SeedAsync();
 IReadOnlyList<(Guid CompanyId, string CompanyCode, Guid EmployeeId, string Username, string Email)> defaultAccounts = [];
 if (!args.Contains("--reference-only"))
     defaultAccounts = await new OrganizationDefaultDataSeeder(organization).SeedAsync();
-var companyIds = await organization.Companies.IgnoreQueryFilters().Select(company => company.Id).ToArrayAsync();
+var companies = await organization.Companies.IgnoreQueryFilters()
+    .Select(company => new { company.Id, company.Country }).ToArrayAsync();
+var companyIds = companies.Select(company => company.Id).ToArray();
 await ApprovalWorkflowSetup.SeedAsync(organization, approvals);
 await new LeaveReferenceSeeder(leave).SeedAsync(companyIds);
 await new SchedulingReferenceSeeder(scheduling).SeedAsync(companyIds);
+await new PhilippineHolidaySeeder(scheduling).SeedAsync(companies
+    .Where(company => string.Equals(company.Country, "PH", StringComparison.OrdinalIgnoreCase))
+    .Select(company => company.Id));
 await new PersonnelReferenceSeeder(personnel).SeedAsync(companyIds);
 await new EmployeeRelationsReferenceSeeder(employeeRelations).SeedAsync(companyIds);
 await new RecruitmentSeeder(recruitment).SeedAsync(companyIds);
