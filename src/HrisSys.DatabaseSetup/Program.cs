@@ -76,6 +76,7 @@ IReadOnlyList<(Guid CompanyId, string CompanyCode, Guid EmployeeId, string Usern
 if (!args.Contains("--reference-only"))
     defaultAccounts = await new OrganizationDefaultDataSeeder(organization).SeedAsync();
 var companyIds = await organization.Companies.IgnoreQueryFilters().Select(company => company.Id).ToArrayAsync();
+await ApprovalWorkflowSetup.SeedAsync(organization, approvals);
 await new LeaveReferenceSeeder(leave).SeedAsync(companyIds);
 await new SchedulingReferenceSeeder(scheduling).SeedAsync(companyIds);
 await new PersonnelReferenceSeeder(personnel).SeedAsync(companyIds);
